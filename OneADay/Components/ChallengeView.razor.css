@@ -125,6 +125,54 @@
     color: var(--red);
 }
 
+/* The closeness meter (PRD 02): three steps that fill up to the band, like a thermometer.
+   Equal thirds of the box at any width, so a phone's narrow column only makes them shorter. */
+.cv-meter {
+    display: flex;
+    gap: 0.3rem;
+    margin-top: 0.55rem;
+    max-width: 24rem;
+}
+
+.cv-meter-step {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0.3rem 0.25rem;
+    border-radius: 999px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    color: var(--ink-soft);
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-align: center;
+    letter-spacing: 0.02em;
+}
+
+/* Lit steps are solid, so the bar reads as filled up to the band. Each pair passes 4.5:1. */
+.cv-meter-cold.cv-meter-on {
+    background: var(--blue-deep);
+    border-color: var(--blue-deep);
+    color: #fff;
+}
+
+.cv-meter-warm.cv-meter-on {
+    background: var(--gold);
+    border-color: var(--gold);
+    color: var(--ink);
+}
+
+.cv-meter-close.cv-meter-on {
+    background: var(--red);
+    border-color: var(--red);
+    color: #fff;
+}
+
+.cv-meter-note {
+    margin-top: 0.45rem;
+    font-size: 0.9rem;
+    color: var(--ink-soft);
+}
+
 .cv-locked-note {
     margin-top: 0.6rem;
     font-size: 0.9rem;

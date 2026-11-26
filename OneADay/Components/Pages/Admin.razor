@@ -68,6 +68,15 @@
                    @bind="_form.NotAccepted" />
         </div>
 
+        @* PRD 02: a wrong number gets Cold, Warm or Close. On by default where the answer allows. *@
+        <div class="oad-field">
+            <span class="oad-pin">
+                <InputCheckbox id="no-meter" @bind-Value="_form.NoClosenessMeter" />
+                <label for="no-meter">No closeness meter</label>
+            </span>
+            <span class="oad-field-note oad-meter-note">@MeterNote</span>
+        </div>
+
         <div class="oad-field">
             <label for="tags">Tags (optional)</label>
             <input id="tags" type="text" placeholder="Comma-separated labels, e.g. logic, wordplay, math" @bind="_tagsText" @bind:event="oninput" />
@@ -209,7 +218,13 @@
                                         <span class="oad-cell-muted">none</span>
                                     }
                                 </td>
-                                <td>@Truncate(teaser.Answer, 30)</td>
+                                <td>
+                                    @Truncate(teaser.Answer, 30)
+                                    @if (teaser.NoClosenessMeter)
+                                    {
+                                        <span class="oad-tag-chip oad-no-meter-chip">no meter</span>
+                                    }
+                                </td>
                                 <td class="oad-cell-stats">@StatsSummary(teaser.Id)</td>
                                 <td class="oad-cell-stats">@ShowSummary(teaser.Id)</td>
                                 <td class="oad-cell-actions">
@@ -544,6 +559,15 @@
 
     private bool PictureNeedsDescription =>
         !string.IsNullOrWhiteSpace(_form.ImageFileName) && string.IsNullOrWhiteSpace(_form.ImageAlt);
+
+    /// <summary>Whether this question gets a closeness meter, and why, under the tick (PRD 02).</summary>
+    private string MeterNote => _form.ClosenessAnswer() is not { } answer
+        ? "This answer gets no meter either way: only a first answer that's a single number of 10 or more does."
+        : _form.NoClosenessMeter
+            ? "Off. A wrong number gets the usual \"Not quite\" and nothing more."
+            : $"On. A wrong number gets Cold, Warm or Close, measured from {answer:0.###}. Tick this where a " +
+              "classic wrong answer is close to the right one, so Close would be a hint, or where the number " +
+              "isn't an amount, like the next term of a sequence.";
     private DateOnly _today;
     private IReadOnlyList<BrainTeaser> _all = [];
     private IReadOnlyList<TeaserSuggestion> _suggestions = [];
@@ -824,6 +848,7 @@
             Hint = teaser.Hint,
             Solution = teaser.Solution,
             SuggestedBy = teaser.SuggestedBy,
+            NoClosenessMeter = teaser.NoClosenessMeter,
         };
         _savedMessage = null;
         _dateWarning = null;

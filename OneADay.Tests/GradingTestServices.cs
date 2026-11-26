@@ -46,6 +46,7 @@ public static class GradingTestServices
         services.AddSingleton(new JudgedAnswerStore(env));
         services.AddSingleton(Options.Create(options ?? new JevOptions()));
         services.AddSingleton<AnswerGrader>();
+        services.AddSingleton<ClosenessMeter>();
         return judge;
     }
 

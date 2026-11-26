@@ -6,6 +6,7 @@
 @inject CurrentTeaserContext TeaserContext
 @inject MetricsCounter Metrics
 @inject AnswerGrader Grader
+@inject ClosenessMeter Meter
 @inject IHttpContextAccessor HttpAccessor
 @implements IDisposable
 
@@ -74,6 +75,26 @@
         @if (_feedback is not null && !_revealed)
         {
             <p class="cv-feedback @(_solved ? "cv-correct" : "cv-incorrect")">@_feedback</p>
+        }
+
+        @* How close a wrong number came (PRD 02). The words above say it for a screen reader,
+           so the bar is only for the eye. *@
+        @if (!_solved && !_revealed && _reading is { Band: { } band })
+        {
+            <div class="cv-meter" aria-hidden="true">
+                @foreach (var step in Enum.GetValues<ClosenessBand>())
+                {
+                    <span class="cv-meter-step cv-meter-@step.ToString().ToLowerInvariant() @(step <= band ? "cv-meter-on" : null)">@step</span>
+                }
+            </div>
+            @if (_direction is not null)
+            {
+                <p class="cv-meter-note">@_direction</p>
+            }
+        }
+        else if (!_solved && !_revealed && _reading is { IsUsedUp: true })
+        {
+            <p class="cv-meter-note">That's all the closeness readings for today. Your answers are still checked.</p>
         }
 
         @* While a challenge is live its answer stays sealed — set expectations
@@ -221,6 +242,19 @@
 
     /// <summary>While an answer is with the grader, which can wait up to five seconds on Jev (PRD 02).</summary>
     private bool _checking;
+
+    /// <summary>The closeness meter's reading on the last wrong answer; null when it had none (PRD 02).</summary>
+    private ClosenessReading? _reading;
+
+    /// <summary>
+    /// The band of the last reading on this page, for "warmer" or "colder" when the band changes.
+    /// Not kept anywhere else, so a refresh starts without one. The count of readings is the
+    /// server's, so a refresh doesn't reset that.
+    /// </summary>
+    private ClosenessBand? _lastBand;
+
+    /// <summary>"Warmer" or "colder", shown only when the band changed since the last reading.</summary>
+    private string? _direction;
     private StatsSnapshot? _stats;
     private Timer? _countdownTimer;
     private DateOnly _solvedOn;
@@ -254,6 +288,9 @@
         _revealed = false;
         _attempts = 0;
         _showSolved = false;
+        _reading = null;
+        _lastBand = null;
+        _direction = null;
         _stats = Stats.Get(Teaser.Id);
         StopCountdown();
         // Let "Report an issue" name the question being viewed.
@@ -400,18 +437,21 @@
         _attempts++;
         bool correct;
         _checking = true;
+        // What was sent, even if they carry on typing while it's checked: the closeness meter
+        // reads it after Jev's wait too. The address is for this visitor's share of today's
+        // questions to Jev, and of the meter's readings.
+        var submitted = _submission;
+        var visitor = VisitorAddress.Key(HttpAccessor.HttpContext?.Connection.RemoteIpAddress);
         try
         {
-            // What was sent, even if they carry on typing while it's checked. The address is
-            // for this visitor's share of today's questions to Jev.
-            correct = await Grader.IsCorrectAsync(Teaser, _submission,
-                VisitorAddress.Key(HttpAccessor.HttpContext?.Connection.RemoteIpAddress));
+            correct = await Grader.IsCorrectAsync(Teaser, submitted, visitor);
         }
         finally
         {
             _checking = false;
         }
 
+        _direction = null;
         if (correct)
         {
             _solved = true;
@@ -425,9 +465,23 @@
         }
         else
         {
-            _feedback = CanReveal
-                ? "Not quite. Try again, or reveal the solution."
-                : "Not quite. Stretch that brain and try again!";
+            _reading = Meter.Read(Teaser, submitted, visitor);
+            if (_reading is { Band: { } band })
+            {
+                // Which way only when the band changed: every guess would be a binary search.
+                _feedback = $"Not quite. {BandLine(band, again: _lastBand == band)}";
+                if (_lastBand is { } last && last != band)
+                {
+                    _direction = band > last ? "You're moving in the right direction." : "You've drifted further off.";
+                }
+                _lastBand = band;
+            }
+            else
+            {
+                _feedback = CanReveal
+                    ? "Not quite. Try again, or reveal the solution."
+                    : "Not quite. Stretch that brain and try again!";
+            }
 
             // Struggling. Offer a change of scene rather than letting them grind —
             // and only after several genuine tries, so it never reads as "give up".
@@ -453,6 +507,17 @@
             await JS.InvokeVoidAsync("oadCelebrate");
         }
     }
+
+    /// <summary>What the meter says after "Not quite.", with "Still" when the band hasn't moved.</summary>
+    private static string BandLine(ClosenessBand band, bool again) => (band, again) switch
+    {
+        (ClosenessBand.Close, false) => "Close, but no cigar!",
+        (ClosenessBand.Close, true) => "Still close, but no cigar!",
+        (ClosenessBand.Warm, false) => "Warm, but not close yet.",
+        (ClosenessBand.Warm, true) => "Still warm.",
+        (_, false) => "Cold. Way off.",
+        (_, true) => "Still cold.",
+    };
 
     /// <summary>Any keystroke counts as activity — someone typing is not stuck.</summary>
     private void OnTyping() => RestartIdleTimer();

@@ -50,7 +50,8 @@ It never shows the puzzle's own date: puzzles get recycled, and the date would g
   request can't get round it. 600 because a whole method didn't fit in 300 *(author's decision,
   2026-11-12)*; other questions' answers are a word or a number, so they keep 300. How answers
   are judged: [PRD 02](02-answer-evaluation.md).
-- **Wrong** → an encouraging message; unlimited retries.
+- **Wrong** → an encouraging message; unlimited retries. A wrong number on a question whose answer
+  is a number says how close it came instead, a few times a day ([PRD 02](02-answer-evaluation.md#the-closeness-meter)).
 - **Right** → *"Correct! Solved in N attempts."*, the box locks, and the author's explanation
   shows if there is one. **Confetti** fires — self-contained (no outside library), and skipped for
   anyone whose device asks for reduced motion.

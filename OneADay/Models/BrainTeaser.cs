@@ -70,6 +70,62 @@ public class BrainTeaser
     /// </summary>
     public string? SuggestedBy { get; set; }
 
+    /// <summary>
+    /// Turns the closeness meter off for this question (PRD 02), for one whose classic wrong
+    /// answer sits close to the right one, so Close would be a hint, or whose number isn't a
+    /// quantity, like the next term of a sequence. Unticked by default, so a question that can
+    /// have a meter has one (author's decision, 2026-11-26). Teasers saved before the field load
+    /// unticked.
+    /// </summary>
+    public bool NoClosenessMeter { get; set; }
+
+    /// <summary>
+    /// The number a closeness meter measures wrong answers from, whether or not
+    /// <see cref="NoClosenessMeter"/> is ticked; null where the question can't have one (PRD 02).
+    /// That's the first accepted answer, when it's a single number of at least
+    /// <see cref="Closeness.SmallestAnswer"/>, alone or with a unit ("212", "35 mph"). Never on
+    /// an explanation or formula question, nor where another accepted answer gives a different
+    /// number ("12; 15"). Other wordings naming the same number more exactly ("212.5") or with
+    /// a second one beside it ("70 apples and 30 pears") don't stop it.
+    /// </summary>
+    public decimal? ClosenessAnswer()
+    {
+        var answers = AcceptedAnswers();
+        if (answers.Count == 0 || IsExplanationQuestion())
+        {
+            return null;
+        }
+
+        var accepted = answers.SelectMany(Variants).ToList();
+        if (accepted.Any(a => Arithmetic.TryEvaluate(a, out _) && !TryParseNumber(a, out _)))
+        {
+            return null;
+        }
+
+        if (NumberIn(answers[0]) is not { } target || Math.Abs(target) < Closeness.SmallestAnswer)
+        {
+            return null;
+        }
+        return accepted.Any(a => NumberIn(a) is { } other && Math.Abs(other - target) >= 1) ? null : target;
+    }
+
+    /// <summary>Whether a wrong number on this question gets a closeness reading.</summary>
+    public bool ShowsClosenessMeter() => !NoClosenessMeter && ClosenessAnswer() is not null;
+
+    /// <summary>
+    /// The number <paramref name="submission"/> gives, where this question shows a closeness
+    /// meter and the submission names exactly one number ("500", "it's 500 marbles", "five
+    /// hundred"). Null for words, or for "500 or 520", so one answer can't ask about two.
+    /// </summary>
+    public decimal? NumberForMeter(string submission)
+    {
+        if (!ShowsClosenessMeter())
+        {
+            return null;
+        }
+        return NumbersIn(submission).Distinct().ToList() is [var guess] ? guess : null;
+    }
+
     public bool AcceptsAnswer(string submission) => Accepts(Answer, submission);
 
     /// <summary>Whether the author has ruled <paramref name="submission"/> wrong.</summary>
