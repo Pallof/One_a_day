@@ -89,6 +89,7 @@
 }
 
 .cv-submit-row {
+    position: relative;   /* the closeness flair floats from here */
     display: flex;
     gap: 0.75rem;
     margin-top: 0.75rem;
@@ -125,52 +126,63 @@
     color: var(--red);
 }
 
-/* The closeness meter (PRD 02): three steps that fill up to the band, like a thermometer.
-   Equal thirds of the box at any width, so a phone's narrow column only makes them shorter. */
-.cv-meter {
-    display: flex;
-    gap: 0.3rem;
-    margin-top: 0.55rem;
-    max-width: 24rem;
+/* The closeness flair (PRD 02): a speech bubble that pops up over the Submit button, in the
+   band's colour, and fades. Floating, so it never moves the page, and it lets clicks through to
+   the box beneath. The page takes it away after ChallengeView.FlairShowsFor (5 seconds); the
+   fade here lasts as long, so it has faded by the time it goes. */
+.cv-flair-slot {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 0.6rem);
+    z-index: 3;
+    pointer-events: none;
 }
 
-.cv-meter-step {
-    flex: 1 1 0;
-    min-width: 0;
-    padding: 0.3rem 0.25rem;
-    border-radius: 999px;
-    background: var(--paper);
-    border: 1px solid var(--line);
-    color: var(--ink-soft);
-    font-size: 0.8rem;
+.cv-flair {
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    max-width: 100%;
+    padding: 0.55rem 0.9rem;
+    border-radius: 12px;
+    box-shadow: 0 6px 18px rgba(34, 51, 77, .2);
+    font-size: 0.95rem;
     font-weight: 700;
-    text-align: center;
-    letter-spacing: 0.02em;
+    line-height: 1.35;
+    animation: cv-flair 5s ease forwards;
 }
 
-/* Lit steps are solid, so the bar reads as filled up to the band. Each pair passes 4.5:1. */
-.cv-meter-cold.cv-meter-on {
-    background: var(--blue-deep);
-    border-color: var(--blue-deep);
-    color: #fff;
+/* The tail, pointing down at the button. */
+.cv-flair::after {
+    content: "";
+    position: absolute;
+    left: 1.6rem;
+    bottom: -5px;
+    width: 12px;
+    height: 12px;
+    background: inherit;
+    transform: rotate(45deg);
+    border-radius: 2px;
 }
 
-.cv-meter-warm.cv-meter-on {
-    background: var(--gold);
-    border-color: var(--gold);
-    color: var(--ink);
+.cv-flair-direction {
+    font-size: 0.85rem;
+    font-weight: 600;
 }
 
-.cv-meter-close.cv-meter-on {
-    background: var(--red);
-    border-color: var(--red);
-    color: #fff;
-}
+/* Each pair passes 4.5:1. */
+.cv-flair-cold { background: var(--blue-deep); color: #fff; }
+.cv-flair-warm { background: var(--gold); color: var(--ink); }
+.cv-flair-close { background: var(--red); color: #fff; }
+.cv-flair-quiet { background: var(--ink); color: #fff; }
 
-.cv-meter-note {
-    margin-top: 0.45rem;
-    font-size: 0.9rem;
-    color: var(--ink-soft);
+@keyframes cv-flair {
+    0%   { opacity: 0; transform: translateY(6px) scale(.92); }
+    5%   { opacity: 1; transform: none; }
+    86%  { opacity: 1; }
+    100% { opacity: 0; }
 }
 
 .cv-locked-note {
@@ -351,7 +363,8 @@
 
 @media (prefers-reduced-motion: reduce) {
     .cv-solved,
-    .cv-solved-backdrop { animation: none; }
+    .cv-solved-backdrop,
+    .cv-flair { animation: none; }
 }
 
 /* ------------------------------------------------------------- post-solve --- */

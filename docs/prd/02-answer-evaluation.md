@@ -229,8 +229,13 @@ author's decision, 2026-10-27), `Endpoint`. The key goes in user-secrets locally
 
 A wrong number on a question whose answer is a number says how close it came, without turning the
 question into guess-and-check *(issue 72; author's decisions, 2026-11-26)*. For an answer of 533, a
-typed 500 reads *"Not quite. Close, but no cigar!"*, with a three-step bar (Cold, Warm, Close)
-filled up to its band.
+typed 500 gets a flair, *"Close, but no cigar!"*, that pops up over the Submit button in the band's
+colour and goes away after 5 seconds. Only that one band is shown, never a meter of all three
+*(author's decision, 2026-11-26: a three-step bar was built first and taken out)*. The line under
+the button stays the usual *"Not quite"*, so the closeness lives only in the flair. The page takes
+the flair away itself rather than relying on the fade, since a visitor who asks for less motion has
+every animation switched off; for them it simply appears and goes. It's announced to screen
+readers. A missed flair costs nothing: the same number again reads again for free.
 
 - **Which questions.** Those whose first accepted answer is a single number of 10 or more, alone
   or with a unit (`212`, `35 mph`). Other wordings of the same number (`212.5`, `212 and a half`,
@@ -252,17 +257,16 @@ filled up to its band.
   | Warm | within 30% | 374 to 692 | 1 to 31 |
   | Cold | further | | |
 
-- **Warmer or colder only when the band changes:** *"You're moving in the right direction."* or
-  *"You've drifted further off."* The same band again reads *"Still close, but no cigar!"*, *"Still
+- **Warmer or colder only when the band changes,** as a second line in the flair: *"You're moving
+  in the right direction."* or *"You've drifted further off."* The same band again reads *"Still close, but no cigar!"*, *"Still
   warm."* or *"Still cold."*, so 501 after 500 says no more than 500 did. Saying which way on every
   guess would be a binary search: about 10 guesses pins down 533. The last band is the page's own,
   so a refresh forgets it and the next reading has no direction.
 - **Five readings a question a day for each visitor address**, counted on the server, so a refresh
   doesn't reset them; a restart does, as for Jev's caps. Bands have edges that depend on the
   answer, so without a cap a patient guesser could find where Close starts and stops and work the
-  answer out. The same number again costs nothing. After five, a new number gets the usual
-  *"Not quite"* and *"That's all the closeness readings for today. Your answers are still
-  checked."* A household shares its five, and visitors with no known address share one five, as
+  answer out. The same number again costs nothing. After five, a new number gets a plain flair,
+  *"That's all the closeness readings for today. Your answers are still checked."* A household shares its five, and visitors with no known address share one five, as
   they share Jev's allowance. At most 20,000 visitors are tracked a day, a few megabytes; past
   that a new visitor simply gets no meter, and the log says so once a day.
 - **The author can turn it off per question** with *No closeness meter* in admin
@@ -337,9 +341,11 @@ cases:
 - [x] **The closeness meter**, each test mutation-verified on 2026-11-26: `ClosenessTests.cs`
       (the bands and their edges, the floor of 50, which questions and typed answers get a
       reading, five a question a day per address, repeats free, a new day, the visitor limit),
-      `ClosenessMeterPageTests.cs` (what the page says and lights up, warmer or colder only on a
-      new band, the five surviving a refresh, each address its own, no reading where there's
-      nothing to measure or the author ticked it off, what was sent read after Jev's wait) and
+      `ClosenessMeterPageTests.cs` (the flair and its colour, never all three bands, gone after
+      5 seconds and when the page or question changes, announced, floating and faded in the
+      stylesheet with no pop for less motion, warmer or colder only on a new band, the five
+      surviving a refresh, each address its own, no flair where there's nothing to measure or the
+      author ticked it off, what was sent read after Jev's wait) and
       `ClosenessAdminTests.cs` (the tick, its note, the list's chip, older banks loading with the
       meter on)
 - [ ] Jev on the live site, and a week of verdicts reviewed before the 70% bar is settled

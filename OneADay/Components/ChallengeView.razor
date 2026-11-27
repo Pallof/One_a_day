@@ -7,6 +7,7 @@
 @inject MetricsCounter Metrics
 @inject AnswerGrader Grader
 @inject ClosenessMeter Meter
+@inject TimeProvider Clock
 @inject IHttpContextAccessor HttpAccessor
 @implements IDisposable
 
@@ -70,31 +71,26 @@
             {
                 <button class="cv-reveal" @onclick="() => _revealed = true">Reveal solution</button>
             }
+
+            @* How close a wrong number came (PRD 02): a flair that pops up over the button and
+               goes away by itself. The slot is always there, so a screen reader hears each one. *@
+            <div class="cv-flair-slot" role="status">
+                @if (_flair is { } flair)
+                {
+                    <div class="cv-flair cv-flair-@flair.Tone" @key="_flairCount" data-reading="@_flairCount">
+                        <span class="cv-flair-text">@flair.Text</span>
+                        @if (flair.Direction is not null)
+                        {
+                            <span class="cv-flair-direction">@flair.Direction</span>
+                        }
+                    </div>
+                }
+            </div>
         </div>
 
         @if (_feedback is not null && !_revealed)
         {
             <p class="cv-feedback @(_solved ? "cv-correct" : "cv-incorrect")">@_feedback</p>
-        }
-
-        @* How close a wrong number came (PRD 02). The words above say it for a screen reader,
-           so the bar is only for the eye. *@
-        @if (!_solved && !_revealed && _reading is { Band: { } band })
-        {
-            <div class="cv-meter" aria-hidden="true">
-                @foreach (var step in Enum.GetValues<ClosenessBand>())
-                {
-                    <span class="cv-meter-step cv-meter-@step.ToString().ToLowerInvariant() @(step <= band ? "cv-meter-on" : null)">@step</span>
-                }
-            </div>
-            @if (_direction is not null)
-            {
-                <p class="cv-meter-note">@_direction</p>
-            }
-        }
-        else if (!_solved && !_revealed && _reading is { IsUsedUp: true })
-        {
-            <p class="cv-meter-note">That's all the closeness readings for today. Your answers are still checked.</p>
         }
 
         @* While a challenge is live its answer stays sealed — set expectations
@@ -243,8 +239,24 @@
     /// <summary>While an answer is with the grader, which can wait up to five seconds on Jev (PRD 02).</summary>
     private bool _checking;
 
-    /// <summary>The closeness meter's reading on the last wrong answer; null when it had none (PRD 02).</summary>
-    private ClosenessReading? _reading;
+    /// <summary>
+    /// How long the closeness flair stays up before it goes (PRD 02). The page takes it away
+    /// itself rather than leaving it to the fade in the stylesheet: a visitor who asks for less
+    /// motion has every animation switched off, and the flair would never leave. The fade's
+    /// length in ChallengeView.razor.css matches this.
+    /// </summary>
+    public static readonly TimeSpan FlairShowsFor = TimeSpan.FromSeconds(5);
+
+    /// <summary>What the closeness flair says: the band, "warmer" or "colder", and its colour.</summary>
+    private sealed record Flair(string Text, string? Direction, string Tone);
+
+    /// <summary>The closeness flair showing now; null once it has gone (PRD 02).</summary>
+    private Flair? _flair;
+
+    /// <summary>Counts flairs, so each new one is a new element and pops up afresh.</summary>
+    private int _flairCount;
+
+    private ITimer? _flairTimer;
 
     /// <summary>
     /// The band of the last reading on this page, for "warmer" or "colder" when the band changes.
@@ -252,9 +264,6 @@
     /// server's, so a refresh doesn't reset that.
     /// </summary>
     private ClosenessBand? _lastBand;
-
-    /// <summary>"Warmer" or "colder", shown only when the band changed since the last reading.</summary>
-    private string? _direction;
     private StatsSnapshot? _stats;
     private Timer? _countdownTimer;
     private DateOnly _solvedOn;
@@ -288,9 +297,8 @@
         _revealed = false;
         _attempts = 0;
         _showSolved = false;
-        _reading = null;
+        HideFlair();
         _lastBand = null;
-        _direction = null;
         _stats = Stats.Get(Teaser.Id);
         StopCountdown();
         // Let "Report an issue" name the question being viewed.
@@ -451,7 +459,7 @@
             _checking = false;
         }
 
-        _direction = null;
+        HideFlair();
         if (correct)
         {
             _solved = true;
@@ -465,22 +473,23 @@
         }
         else
         {
-            _reading = Meter.Read(Teaser, submitted, visitor);
-            if (_reading is { Band: { } band })
+            _feedback = CanReveal
+                ? "Not quite. Try again, or reveal the solution."
+                : "Not quite. Stretch that brain and try again!";
+
+            switch (Meter.Read(Teaser, submitted, visitor))
             {
-                // Which way only when the band changed: every guess would be a binary search.
-                _feedback = $"Not quite. {BandLine(band, again: _lastBand == band)}";
-                if (_lastBand is { } last && last != band)
-                {
-                    _direction = band > last ? "You're moving in the right direction." : "You've drifted further off.";
-                }
-                _lastBand = band;
-            }
-            else
-            {
-                _feedback = CanReveal
-                    ? "Not quite. Try again, or reveal the solution."
-                    : "Not quite. Stretch that brain and try again!";
+                case { Band: { } band }:
+                    // Which way only when the band changed: every guess would be a binary search.
+                    var direction = _lastBand is { } last && last != band
+                        ? band > last ? "You're moving in the right direction." : "You've drifted further off."
+                        : null;
+                    ShowFlair(new Flair(BandLine(band, again: _lastBand == band), direction, band.ToString().ToLowerInvariant()));
+                    _lastBand = band;
+                    break;
+                case { IsUsedUp: true }:
+                    ShowFlair(new Flair("That's all the closeness readings for today. Your answers are still checked.", null, "quiet"));
+                    break;
             }
 
             // Struggling. Offer a change of scene rather than letting them grind —
@@ -508,7 +517,31 @@
         }
     }
 
-    /// <summary>What the meter says after "Not quite.", with "Still" when the band hasn't moved.</summary>
+    /// <summary>Pops up a new flair, and takes it away after <see cref="FlairShowsFor"/>.</summary>
+    private void ShowFlair(Flair flair)
+    {
+        HideFlair();
+        _flair = flair;
+        var shown = ++_flairCount;
+        _flairTimer = Clock.CreateTimer(_ => InvokeAsync(() =>
+        {
+            // A timer already let go can still fire once; it mustn't take a newer flair away.
+            if (_flairCount == shown)
+            {
+                HideFlair();
+                StateHasChanged();
+            }
+        }), null, FlairShowsFor, Timeout.InfiniteTimeSpan);
+    }
+
+    private void HideFlair()
+    {
+        _flair = null;
+        _flairTimer?.Dispose();
+        _flairTimer = null;
+    }
+
+    /// <summary>What the flair says about the band, with "Still" when it hasn't moved.</summary>
     private static string BandLine(ClosenessBand band, bool again) => (band, again) switch
     {
         (ClosenessBand.Close, false) => "Close, but no cigar!",
@@ -556,6 +589,7 @@
         // Without this the idle timer outlives the component and fires into a dead
         // circuit five minutes after someone navigates away.
         StopIdleTimer();
+        HideFlair();
         // Navigating away: stop attributing issue reports to this question.
         TeaserContext.Clear(_renderedTeaserId);
     }
