@@ -143,8 +143,8 @@ so there's no text to parse and nothing it can be talked into saying.
    means case, spacing and punctuation, but never the symbols or spaces inside a number: `2-1`,
    `2 1` and `21` are three answers, as are `2.5` and `25`. (Kept as one, Jev's yes to `2-1` once
    made a typed `21` right. PR 74 review.) What's kept is Jev's chance, not a yes or no, and it's
-   held against today's bar: moving the bar regrades every kept answer at once, without asking
-   Jev again. A verdict also records the question and accepted answers Jev saw. **Edit either and
+   held against its question's bar today (step 6): moving a bar regrades every kept answer on that
+   kind of question at once, without asking Jev again. A verdict also records the question and accepted answers Jev saw. **Edit either and
    that question's verdicts no longer count**: each answer is asked about again the next time
    it's typed, and the new verdict replaces the old. Editing the picture, the solution, the date
    or the rulings changes nothing.
@@ -162,10 +162,37 @@ so there's no text to parse and nothing it can be talked into saying.
 
    Past either, the checker alone decides until midnight Pacific. At 10,000 kept verdicts, each
    new one pushes out the oldest, so a full file never switches Jev off.
-6. **The answer counts as right if Jev's chance is 70% or more.** The chance is kept either way.
-   Ninety was the first choice. On 2026-10-28, 47 trial answers to 17 questions, each sent twice,
-   put every wrong one at 0.49 or less and every right one at 0.73 or more; ninety would have
-   failed 8 of the 27 right ones, among them `a beach towel` and `right behind the leader`.
+6. **The answer counts as right if Jev's chance reaches its question's bar** *(issue 75; author's
+   decision, 2026-11-26)*. The chance is kept either way.
+
+   | Kind of question | Told by | Bar |
+   |---|---|---|
+   | Number | every accepted answer is one amount: a number on its own (`30`, `thirty`), with a symbol or a unit stuck on (`50%`, `$5`, `10kg`), or followed by up to three words with no other number in them (`30 mph`, `12 metres per second`, `24 legs`) | **80%** |
+   | Explanation | every accepted answer is 10 words or more (above) | 70% |
+   | Word | everything else: a mix like `2; twice`, a ratio (`2:1`, `3 to 1`), two amounts (`6 red and 4 blue`), a time (`3:15`), a sentence | 70% |
+
+   What counts as one amount was tightened after the review of issue 75 (author's decision,
+   2026-11-27): until then anything starting with a number counted, so `2 : 1`, `3 to 1` and
+   sentences were number questions while `50%` and `$5` weren't. `seven seas` still counts, since
+   nothing tells it apart from `seven days`. This is separate from the older rule above on when a
+   typed answer must name a number before Jev is asked, which didn't change: there `50%` counts
+   as a word answer, so `half` can still be asked about.
+
+   Formula questions never reach Jev, so they need no bar. Seventy came first, for every
+   question; ninety was the first choice before that. On 2026-10-28, 47 trial answers to 17
+   questions, each sent twice, put every wrong one at 0.49 or less and every right one at 0.73
+   or more; ninety would have failed 8 of the 27 right ones, among them `a beach towel` and
+   `right behind the leader`.
+   - **Number questions sit higher** because the number rules already stop every wrong number
+     before Jev, so all that's left to catch is a wrong unit (`30 km/h` for `30 mph`) or the
+     right number for the wrong thing (`30 hours`). Not 85: right answers in the trial went as
+     low as 0.73.
+   - **Explanation questions stay at 70**, not the 65 first suggested. Wrong-reason answers on a
+     yes-or-no question reached 0.60 (one scored 0.51, then 0.60 on the next run), too close to
+     65. And since reworded accepted answers went in (2026-11-12), right methods score 0.78 to
+     0.98: more wordings fixed it, not a lower bar. No bar stops a bare `No` on a yes-or-no
+     question (0.95 or more); only *Ruled wrong* does.
+   - **No bar for a single question.** Ruled wrong and Accept… already fix single answers.
    If Jev doesn't answer within **5 seconds**, or fails, the answer is wrong and nothing is kept,
    so it's asked about again next time. The answer button reads "Checking…" while it waits. A
    verdict that can't be saved (a full disk, say) still counts, and is held in memory until the
@@ -179,10 +206,16 @@ anything, which is why the request names asking to be marked correct as a "no".
 
 **The author reviews Jev's verdicts in admin** ([PRD 05](05-authoring-and-admin.md)). The live
 site keeps them in `judged-answers.json`; `deploy/pull-live-data.sh` copies it down
-([PRD 10](10-admin-authentication.md)), over the copy the Mac's own site keeps when testing. Each verdict still in force and not yet dealt with has two
-buttons, **Agree with Jev** and one of the other two:
+([PRD 10](10-admin-authentication.md)), over the copy the Mac's own site keeps when testing. Each
+row says whether the answer counts as right and which bar decided it ("Number question, 80%
+bar"). Jev's chance shows as a whole percentage, with decimals only where rounding would put it
+on the wrong side of the bar: `79.6%`, not an `80%` beside an 80% bar and "Counts as wrong".
+Each verdict still in force and not yet dealt with has two buttons, **Agree with Jev** and one
+of the other two:
 - **Agree with Jev** clears the row and changes nothing else. Which rows were cleared is kept in
-  `agreed-verdicts.json` on the author's Mac, which is never uploaded.
+  `agreed-verdicts.json` on the author's Mac, which is never uploaded, with whether each counted
+  as right then and the kind of question, so the replay below knows what was agreed with after a
+  bar moves.
 - **Rule it wrong**, shown only where the answer counts as right, adds what was typed to the
   teaser's *Ruled wrong* list in `teasers.json`, so publishing the bank puts it live. A `;` in it
   becomes a `,` and brackets become spaces, so it stays one ruling: kept as typed, `second place
@@ -192,6 +225,9 @@ buttons, **Agree with Jev** and one of the other two:
   written-out method shows whole, as it does in the row above. The author rewords it and presses **Add**,
   which adds it to the teaser's accepted answers in `teasers.json`; publishing the bank puts it
   live, and admin says so. **Cancel** closes the box. Add is greyed out while the box is empty.
+  Add also notes the verdict in `agreed-verdicts.json` as accepted, with the kind of question
+  before the new answer went in: the wording is usually the author's, so the checker accepting
+  it later can't be traced back to what was typed, and the replay would miss the ruling.
   Before it's added, a `;` becomes a `,` and brackets become spaces, as for a ruling, so it stays
   one answer: kept as typed, `the runner (just) behind the leader; trailing` would also have made
   `trailing` and `just` right. Add adds nothing, and says why, if the checker already accepts the
@@ -218,8 +254,49 @@ file.
 `second place` and `16th day`. Tried on 123 typical answers, wrong verdicts went from 54 to one
 (the `21` that rule 9 then fixed).
 
+**Trying other bars: the replay** (`tools/jev-replay.cs`, issue 75). From the repo folder, after
+`sh deploy/pull-live-data.sh` for the live verdicts:
+
+    ~/.dotnet/dotnet run tools/jev-replay.cs
+    ~/.dotnet/dotnet run tools/jev-replay.cs -- --scheme 0.7,0.85,0.65
+
+It replays every kept verdict against the shipped bars and each scheme (word, number and
+explanation bars), and scores each against the author's own rulings: an answer ruled wrong is
+wrong, one accepted with Accept… (noted in `agreed-verdicts.json`) or that the checker now
+accepts (added with Edit) is right, and one agreed with counts as it did then (at 70% for
+agreements from before 2026-11-26). Each verdict is held to the bar for the kind its question
+was when Jev judged it, since an answer accepted later can turn a number question into a word
+question: each new verdict keeps its kind in `judged-answers.json`, and an agreement or Accept
+keeps it too. Verdicts kept before that have no such note, so one made before an edit takes
+its question's kind today, and the report says how many did. It also counts Jev's chances in
+bands by kind of question, and the verdicts a scheme would change for visitors: only those the
+live site still reuses, so not one ruled wrong, accepted, or no longer allowed to reach Jev. It
+only reads App_Data, and prints counts and dates, never a typed answer or a question.
+
+This replay is the A/B test (author's decision, 2026-11-26). A live split would give two visitors
+different verdicts for the same answer, with far too little traffic to measure anything. Nor is
+a shadow log needed: a kept verdict holds Jev's chance, and a scheme's verdict depends on nothing
+else but the question, so the verdicts file already says what any scheme would have decided.
+
+**Findings, 2026-11-26**, on the 22 live verdicts (9 questions, judged 28 Oct to 24 Nov; 13 ruled
+on by the author): every scheme tried (the shipped bars, the one 70% bar, and the issue's 65%
+explanation bar with 80% or 85% for numbers) decides all 22 the same way, so none changes what a
+visitor is told. No verdict sits between 0.65 and 0.70, and Jev has been asked about one number
+question, at under 0.50. The two right answers Jev missed were explanations at 0.59 and 0.63:
+an explanation bar of 0.6 would have passed one, 0.55 both. Both were judged before the reworded accepted answers
+went in on 2026-11-12, and no explanation verdict still in force sits between 0.55 and 0.70.
+Rerun on 2026-11-27 with the fixes from the cold review (each verdict held to its kind when
+judged, reworded Accepts counted, flips only where a visitor can still be given the verdict): the
+same results. Half the 22 were made before an edit and predate the kind being kept, so they take
+their question's kind today. The tightened number rule changed none of these 9 questions' kinds,
+though 4 of the bank's 17 number questions became word questions, all with a second number in an
+accepted answer.
+
 **Settings** (`Jev` in appsettings.json): `Enabled`, `Model` (pinned at `typesafe/jev-1.14`, so a
-newer model can't quietly move the line), `Threshold` (0.7: author's decision, 2026-10-28, from the trial in step 6), `MaxPerDay` (1000),
+newer model can't quietly move the line), `Threshold` (the word bar, 0.7: author's decision, 2026-10-28, from the trial in step 6),
+`NumberThreshold` (0.8) and `ExplanationThreshold` (0.7) (author's decision, 2026-11-26; each a
+chance from 0 to 1, or the site won't start: an `80` meant as 0.8 would fail every answer Jev
+judges without a word), `MaxPerDay` (1000),
 `MaxPerAddressPerDay` (30), `TimeoutSeconds`
 (5: two was the first choice, raised so a slow network doesn't mark a right answer wrong;
 author's decision, 2026-10-27), `Endpoint`. The key goes in user-secrets locally and `Jev__ApiKey` on the server
@@ -271,8 +348,22 @@ cases:
       enough (no `criteria`), the chance comes back at `answers.same_answer.noul`, and replies
       took 130 to 340 ms, well inside the 5 second wait
 - [x] **The bar**, set from the 2026-10-28 trial: `AnswerGraderTests.cs` checks the shipped
-      bar sits in the gap the trial found, that exactly the bar passes, and that a kept verdict
+      bars sit where the trials put them, that exactly the bar passes, and that a kept verdict
       follows today's bar; `JudgedAnswersAdminTests.cs` checks admin labels each verdict by it
+- [x] **Bars by kind of question** (issue 75), each test mutation-verified on 2026-11-26, and
+      the fixes from the cold review of 2026-11-27 the same way: `JevBarTests.cs` (which
+      questions are number questions: symbols, units stuck on, up to three words, no second
+      number; the rule on naming a number left as it was; each kind held to its own bar with
+      exactly the bar passing; a new verdict keeping its kind; a kept verdict judged against its
+      question's bar today; a bar outside 0 to 1 refused by name, and the site not starting with
+      one), `AnswerGraderTests.cs` (the shipped bars), `JudgedAnswersAdminTests.cs` (each row's
+      bar, moving one kind's bar, the chance never rounding onto the wrong side of it, Agree
+      keeping what the verdict counted as and its kind, Accept noting the verdict with the kind
+      it had, nothing worked out saved to the file) and `JevReplayTests.cs` (scoring against the
+      rulings, a reworded Accept counted as one, a ruling beating an agreement, older agreements
+      read at 70% with exactly 70% passing, each verdict held to the kind its question had when
+      judged, flips only where a visitor can still be given the verdict, bands, schemes and NaN
+      refused, App_Data only read, and no typed answer or question in the report)
 - [x] **Accept…**, each test mutation-verified on 2026-11-11: `JudgedAnswersAdminTests.cs`
       (offered only where the answer counts as wrong, the box filled in with what was typed and
       nothing saved yet, Add greyed out or refusing without an answer, the author's wording saved

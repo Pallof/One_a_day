@@ -82,15 +82,24 @@ public sealed class AnswerGraderTests : IDisposable
     }
 
     [Fact]
-    public void The_shipped_bar_sits_between_the_trial_answers_wrong_and_right()
+    public void The_shipped_bars_sit_where_the_trials_put_them()
     {
         // 2026-10-28, 47 answers sent twice: no wrong one scored above 0.49 and no right one
-        // below 0.73. A bar outside that gap marks a tried answer the wrong way.
+        // below 0.73, so a word bar outside that gap marks a tried answer the wrong way. On an
+        // explanation question a wrong-reason answer reached 0.60, so that bar sits above it too.
+        // The number bar is higher (author's decision, 2026-11-26, issue 75), but under 0.85,
+        // which turns down loosely worded right answers. The code's defaults are the same, so a
+        // test or a missing setting grades as the live site does.
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(FindRepoRoot(), "OneADay", "appsettings.json")));
-        var shipped = doc.RootElement.GetProperty(JevOptions.Section).GetProperty("Threshold").GetDouble();
+        var jev = doc.RootElement.GetProperty(JevOptions.Section);
+        var (word, number, explanation) = (jev.GetProperty("Threshold").GetDouble(),
+            jev.GetProperty("NumberThreshold").GetDouble(), jev.GetProperty("ExplanationThreshold").GetDouble());
 
-        Assert.InRange(shipped, 0.5, 0.73);
-        Assert.Equal(shipped, new JevOptions().Threshold);
+        Assert.InRange(word, 0.5, 0.73);
+        Assert.InRange(explanation, 0.61, 0.73);
+        Assert.InRange(number, word + 0.01, 0.84);
+        var defaults = new JevOptions();
+        Assert.Equal((word, number, explanation), (defaults.Threshold, defaults.NumberThreshold, defaults.ExplanationThreshold));
     }
 
     [Fact]

@@ -471,13 +471,16 @@
             {
                 @foreach (var (judged, teaser) in _toReview)
                 {
-                    var passes = JevSettings.Value.Passes(judged.Chance);
+                    var kind = JevOptions.KindOf(teaser);
+                    var passes = JevSettings.Value.Passes(judged.Chance, kind);
                     <div class="oad-issue jv-judged" @key="(judged.TeaserId, judged.Submission)">
                         <div class="oad-issue-meta">
                             <span class="oad-issue-status jv-verdict @(passes ? "oad-status-solved" : "oad-status-wontsolve")">
                                 @(passes ? "Counts as right" : "Counts as wrong")
                             </span>
-                            <span>Jev: @judged.Chance.ToString("0%", System.Globalization.CultureInfo.InvariantCulture) same answer</span>
+                            @* Which bar decided it: each kind of question has its own (PRD 02). *@
+                            <span class="jv-bar">@BarLabel(kind)</span>
+                            <span class="jv-chance">Jev: @ChanceLabel(judged.Chance, JevSettings.Value.BarFor(kind)) same answer</span>
                             <span>@judged.JudgedAt.ToString("d MMM yyyy, h:mm tt") PT</span>
                         </div>
                         <p class="oad-issue-details jv-typed">@judged.Submission</p>
@@ -631,8 +634,37 @@
     /// </summary>
     private void AgreeWithJev(JudgedAnswer judged)
     {
-        Agreed.Add(judged);
+        // With what the row said, so a bar moved later can't change what was agreed with.
+        if (Store.GetById(judged.TeaserId) is { } teaser)
+        {
+            var kind = JevOptions.KindOf(teaser);
+            Agreed.Add(judged, JevSettings.Value.Passes(judged.Chance, kind), kind);
+        }
         Refresh();
+    }
+
+    /// <summary>"Number question, 80% bar": the kind of question, and the bar it holds Jev to.</summary>
+    private string BarLabel(JevQuestionKind kind) =>
+        $"{kind} question, {JevSettings.Value.BarFor(kind).ToString("0.##%", System.Globalization.CultureInfo.InvariantCulture)} bar";
+
+    /// <summary>
+    /// Jev's chance as a percentage, whole where that's clear, with decimals where the whole
+    /// number would read as reaching the bar when it doesn't, or the other way round: 0.796 on
+    /// an 80% bar is "79.6%", not an "80%" beside "Counts as wrong" (review of issue 75).
+    /// </summary>
+    public static string ChanceLabel(double chance, double bar)
+    {
+        var passes = chance >= bar;
+        for (var places = 0; places <= 4; places++)
+        {
+            var shown = Math.Round(chance * 100, places, MidpointRounding.AwayFromZero);
+            if ((shown >= bar * 100) == passes)
+            {
+                return shown.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) + "%";
+            }
+        }
+        // A hair either side of the bar, closer than four places can show.
+        return (passes ? "just over " : "just under ") + (bar * 100).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) + "%";
     }
 
     /// <summary>Rules the answer wrong, which beats Jev's verdict on it, whatever that was.</summary>
@@ -701,6 +733,11 @@
         }
 
         var others = _toReview.Count(r => r.Teaser.Id == teaser.Id && r.Judged.Submission != judged.Submission);
+        // Noted for the replay with the kind the question has before this answer changes it: the
+        // wording is usually reworded, so the checker accepting it later can't be traced back
+        // to what was typed (review of issue 75).
+        var kind = JevOptions.KindOf(teaser);
+        Agreed.AddAccepted(judged, JevSettings.Value.Passes(judged.Chance, kind), kind);
         Rule(judged, t => t.Answer = string.IsNullOrWhiteSpace(t.Answer) ? answer : $"{t.Answer}; {answer}");
         CloseAccept();
         _acceptedNote = $"Added \"{answer}\" to the accepted answers. Publish teasers.json afterwards." + others switch

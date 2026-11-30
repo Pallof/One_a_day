@@ -144,7 +144,7 @@ public class JudgedAnswersAdminTests : BunitContext
     {
         // Asked again after the question was edited, the new verdict comes back for review.
         var agreed = new AgreedVerdictStore(_env);
-        agreed.Add(Judged("right behind the leader", 0.95));
+        agreed.Add(Judged("right behind the leader", 0.95), countedAsRight: true, JevQuestionKind.Word);
 
         Assert.True(agreed.Contains(Judged("Right behind the leader!", 0.95)));
         Assert.False(agreed.Contains(Judged("right behind the leader", 0.95, against: "FEDCBA9876543210")));
@@ -520,6 +520,154 @@ public class JudgedAnswersAdminTests : BunitContext
         var page = Render<Admin>();
 
         Assert.Equal(question, page.Find(".jv-judged .jv-question em").TextContent);
+    }
+
+    // ----- The bar each row was judged against (issue 75) -----
+
+    private static readonly BrainTeaser Wordy = new()
+    {
+        Id = Guid.Parse("5a1c2e3f-4b6d-4e8f-9a0b-1c2d3e4f5a61"), Date = new DateOnly(2026, 9, 4),
+        Question = "Which fruit did the farmer leave in the barn?", Answer = "the pear; pear",
+    };
+
+    private static readonly BrainTeaser Counting = new()
+    {
+        Id = Guid.Parse("5a1c2e3f-4b6d-4e8f-9a0b-1c2d3e4f5a62"), Date = new DateOnly(2026, 9, 5),
+        Question = "How many legs do three spiders have between them?", Answer = "24; 24 legs",
+    };
+
+    private static readonly BrainTeaser Method = new()
+    {
+        Id = Guid.Parse("5a1c2e3f-4b6d-4e8f-9a0b-1c2d3e4f5a63"), Date = new DateOnly(2026, 9, 6),
+        Question = "How can you find the one light coin among nine in two weighings?",
+        Answer = "Split the coins into three groups of three and weigh two of the groups",
+    };
+
+    /// <summary>
+    /// One verdict at 75% on each kind of question, newest first in the order word, number,
+    /// explanation. At the shipped bars only the number question's counts as wrong.
+    /// </summary>
+    private void WithEachKindAt75(double numberChance = 0.75)
+    {
+        _env.SeedTeasers(Wordy, Counting, Method);
+        _env.WriteDataFile(JudgedAnswerStore.FileName, JsonSerializer.Serialize(
+            new[] { (Wordy, "a ripe pear", 0.75, 3), (Counting, "24 of them", numberChance, 2), (Method, "three piles, weigh two", 0.75, 1) }
+                .Select(v => new JudgedAnswer
+                {
+                    TeaserId = v.Item1.Id, Submission = v.Item2, Chance = v.Item3,
+                    Against = v.Item1.Fingerprint(), JudgedAt = new DateTime(2026, 9, 7, v.Item4, 0, 0),
+                })));
+        Services.AddSingleton(_env.NewTeaserStore());       // the last registration wins
+        Services.AddSingleton(new JudgedAnswerStore(_env));
+    }
+
+    [Fact]
+    public void Each_row_says_which_bar_it_was_judged_against()
+    {
+        WithEachKindAt75();
+        Services.AddSingleton(Options.Create(new JevOptions()));   // the shipped bars
+
+        var page = Render<Admin>();
+
+        Assert.Equal(["Word question, 70% bar", "Number question, 80% bar", "Explanation question, 70% bar"],
+            page.FindAll(".jv-judged .jv-bar").Select(s => s.TextContent.Trim()));
+        Assert.Equal(["Counts as right", "Counts as wrong", "Counts as right"],
+            page.FindAll(".jv-judged .jv-verdict").Select(s => s.TextContent.Trim()));
+    }
+
+    [Fact]
+    public void Moving_one_kinds_bar_relabels_only_its_rows()
+    {
+        WithEachKindAt75();
+        Services.AddSingleton(Options.Create(new JevOptions { Threshold = 0.9, NumberThreshold = 0.625, ExplanationThreshold = 0.8 }));
+
+        var page = Render<Admin>();
+
+        Assert.Equal(["Word question, 90% bar", "Number question, 62.5% bar", "Explanation question, 80% bar"],
+            page.FindAll(".jv-judged .jv-bar").Select(s => s.TextContent.Trim()));
+        Assert.Equal(["Counts as wrong", "Counts as right", "Counts as wrong"],
+            page.FindAll(".jv-judged .jv-verdict").Select(s => s.TextContent.Trim()));
+    }
+
+    [Fact]
+    public void Agreeing_keeps_what_the_verdict_counted_as()
+    {
+        // So the replay knows what the author agreed with after a bar has moved: the same 75%
+        // counts as right on the word question and wrong on the number question.
+        WithEachKindAt75();
+        Services.AddSingleton(Options.Create(new JevOptions()));
+        var page = Render<Admin>();
+
+        Press(page, 1, "jv-agree");   // the number question's
+        Press(page, 0, "jv-agree");   // the word question's
+
+        var kept = JsonSerializer.Deserialize<List<AgreedVerdict>>(_env.ReadDataFile(AgreedVerdictStore.FileName))!;
+        Assert.Equal(
+            [("24 of them", (bool?)false, (JevQuestionKind?)JevQuestionKind.Number, false), ("a ripe pear", true, JevQuestionKind.Word, false)],
+            kept.Select(a => (a.Submission, a.CountedAsRight, a.Kind, a.Accepted)));
+    }
+
+    [Fact]
+    public void Accepting_notes_the_verdict_for_the_replay_with_the_kind_it_had()
+    {
+        // The author's wording seldom matches what was typed, so only this note ties the new
+        // accepted answer to Jev's verdict. A word wording makes the number question a word
+        // question, and the note keeps the kind it had when Jev judged it.
+        WithEachKindAt75();
+        Services.AddSingleton(Options.Create(new JevOptions()));
+        var page = Render<Admin>();
+
+        page.FindAll(".jv-judged")[1].QuerySelector("button.jv-accept")!.Click();   // the number question's 75%
+        page.Find("textarea.jv-accept-text").Input("a couple dozen");
+        page.Find("button.jv-accept-add").Click();
+
+        Assert.Equal(JevQuestionKind.Word, JevOptions.KindOf(Services.GetRequiredService<TeaserStore>().GetById(Counting.Id)!));
+        var kept = Assert.Single(JsonSerializer.Deserialize<List<AgreedVerdict>>(_env.ReadDataFile(AgreedVerdictStore.FileName))!);
+        Assert.Equal(("24 of them", true, (JevQuestionKind?)JevQuestionKind.Number, (bool?)false, true),
+            (kept.Submission, kept.Accepted, kept.Kind, kept.CountedAsRight, kept.AuthorSaysRight));
+    }
+
+    [Fact]
+    public void The_file_keeps_what_was_decided_not_what_follows_from_it()
+    {
+        // AuthorSaysRight is worked out from the rest each time it's read.
+        new AgreedVerdictStore(_env).Add(Judged("right behind the leader", 0.95), countedAsRight: true, JevQuestionKind.Word);
+
+        var text = _env.ReadDataFile(AgreedVerdictStore.FileName);
+
+        Assert.Contains("\"CountedAsRight\": true", text);
+        Assert.Contains("\"Kind\": \"Word\"", text);
+        Assert.DoesNotContain(nameof(AgreedVerdict.AuthorSaysRight), text);
+    }
+
+    [Fact]
+    public void A_chance_just_under_the_bar_never_reads_as_reaching_it()
+    {
+        // 79.6% rounds to 80%, which beside an 80% bar and "Counts as wrong" read as a mistake.
+        WithEachKindAt75(numberChance: 0.796);
+        Services.AddSingleton(Options.Create(new JevOptions()));
+
+        var page = Render<Admin>();
+
+        var row = page.FindAll(".jv-judged")[1];
+        Assert.Equal("Number question, 80% bar", row.QuerySelector(".jv-bar")!.TextContent.Trim());
+        Assert.Equal("Counts as wrong", row.QuerySelector(".jv-verdict")!.TextContent.Trim());
+        Assert.Equal("Jev: 79.6% same answer", row.QuerySelector(".jv-chance")!.TextContent.Trim());
+        Assert.Equal("Jev: 75% same answer", page.FindAll(".jv-judged")[0].QuerySelector(".jv-chance")!.TextContent.Trim());
+    }
+
+    [Theory]
+    [InlineData(0.75, 0.8, "75%")]       // whole where whole is clear
+    [InlineData(0.796, 0.8, "79.6%")]    // not "80%": it fails
+    [InlineData(0.8, 0.8, "80%")]        // exactly the bar passes
+    [InlineData(0.8049, 0.8, "80%")]     // rounds down, still on the bar
+    [InlineData(0.6996, 0.7, "69.96%")]  // two places where one would read 70.0%
+    [InlineData(0.824, 0.825, "82%")]    // a bar between whole numbers
+    [InlineData(0.8245, 0.8245, "82.5%")]   // passes, so it may round up past the bar
+    [InlineData(0.6999999999, 0.7, "just under 70%")]
+    public void A_chance_shows_as_many_places_as_its_side_of_the_bar_needs(double chance, double bar, string shown)
+    {
+        Assert.Equal(shown, Admin.ChanceLabel(chance, bar));
     }
 
     protected override void Dispose(bool disposing)

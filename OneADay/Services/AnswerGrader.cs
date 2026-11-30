@@ -46,8 +46,8 @@ public sealed class AnswerGrader(
 
         if (judged.Find(teaser.Id, submission) is { } earlier && earlier.StillStandsFor(teaser))
         {
-            // Judged against today's bar, not the one in force when Jev was asked.
-            return settings.Passes(earlier.Chance);
+            // Judged against the question's bar today, not the one in force when Jev was asked.
+            return settings.Passes(earlier.Chance, teaser);
         }
 
         if (!TakeTodaysSlot(visitor))
@@ -69,6 +69,7 @@ public sealed class AnswerGrader(
                 TeaserId = teaser.Id,
                 Submission = submission.Trim(),
                 Chance = verdict,
+                Kind = JevOptions.KindOf(teaser),
                 Against = teaser.Fingerprint(),
                 JudgedAt = AppTime.NowPacific,
             });
@@ -80,7 +81,7 @@ public sealed class AnswerGrader(
             // it's reused until the next restart. Not which answer: the log is no place for it.
             log.LogWarning("Couldn't save a verdict of Jev's ({Error}). It's kept until the next restart.", e.GetType().Name);
         }
-        return settings.Passes(verdict);
+        return settings.Passes(verdict, teaser);
     }
 
     /// <summary>
