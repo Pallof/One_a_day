@@ -134,6 +134,8 @@ public class ClosenessAdminTests : BunitContext
     {
         Start(Jar);
         var page = Render<Admin>();
+        page.Find("#answer").Change("533");
+        Assert.StartsWith("On.", Note(page));   // so the note below is the answer's doing, not a blank form's
 
         page.Find("#answer").Change(answer);
 
@@ -153,14 +155,18 @@ public class ClosenessAdminTests : BunitContext
     [Fact]
     public void A_bank_saved_before_the_tick_existed_loads_with_the_meter_on()
     {
+        // Beside a teaser saved with the tick, so the field is read from the file, not just defaulted.
         _env.WriteDataFile("teasers.json", """
             [{ "Id": "4b1f0c2e-8a57-4d2b-9c61-1e3f5a7b9d02", "Date": "2026-09-01",
-               "Question": "How many marbles are in the jar?", "Answer": "533" }]
+               "Question": "How many marbles are in the jar?", "Answer": "533" },
+             { "Id": "9e8d7c6b-5a49-4382-a716-5f4e3d2c1b0a", "Date": "2026-09-02",
+               "Question": "What comes next: 2, 12, 1112, ...?", "Answer": "3112", "NoClosenessMeter": true }]
             """);
 
-        var teaser = _env.NewTeaserStore().GetById(Jar.Id)!;
+        var store = _env.NewTeaserStore();
 
-        Assert.False(teaser.NoClosenessMeter);
-        Assert.True(teaser.ShowsClosenessMeter());
+        Assert.True(store.GetById(Jar.Id)!.ShowsClosenessMeter());
+        Assert.True(store.GetById(Sequence.Id)!.NoClosenessMeter);
+        Assert.False(store.GetById(Sequence.Id)!.ShowsClosenessMeter());
     }
 }

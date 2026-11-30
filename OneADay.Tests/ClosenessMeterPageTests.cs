@@ -13,7 +13,7 @@ namespace OneADay.Tests;
 /// <summary>
 /// The closeness meter on the challenge page (PRD 02; author's decisions, 2026-11-26): a wrong
 /// number gets a flair that pops up over the button, says Cold, Warm or Close, and goes away by
-/// itself. No bar of all three. "Warmer" or "colder" only when the band changes, and five
+/// itself. No bar of all three. "Warmer" or "colder" only when the band changes, and two
 /// readings a question a day for each address, kept by the server so a refresh doesn't reset
 /// them. Every question here is made up.
 /// </summary>
@@ -152,69 +152,34 @@ public class ClosenessMeterPageTests : BunitContext
         Assert.Empty(slot.Children);
     }
 
-    [Fact]
-    public void Warmer_or_colder_only_when_the_band_changes()
+    [Theory]
+    [InlineData("100", "420", "Warm, but not close yet.", "You're moving in the right direction.", "warm")]
+    [InlineData("100", "500", "Close, but no cigar!", "You're moving in the right direction.", "close")]
+    [InlineData("500", "420", "Warm, but not close yet.", "You've drifted further off.", "warm")]
+    [InlineData("500", "300", "Cold. Way off.", "You've drifted further off.", "cold")]
+    [InlineData("100", "200", "Still cold.", null, "cold")]
+    [InlineData("420", "430", "Still warm.", null, "warm")]
+    // The author's example: 501 after 500 is no closer as far as the meter says, since which
+    // way on every guess would be a binary search to the answer.
+    [InlineData("500", "501", "Still close, but no cigar!", null, "close")]
+    public void Warmer_or_colder_only_when_the_band_changes(string first, string second, string flair, string? direction, string tone)
     {
         var cut = RenderPuzzle();
+        Answer(cut, first);
 
-        Answer(cut, "100");
-        Assert.Equal("Cold. Way off.", Flair(cut));
-        Assert.Null(Direction(cut));
+        Answer(cut, second);
 
-        Answer(cut, "420");
-        Assert.Equal("Warm, but not close yet.", Flair(cut));
-        Assert.Equal("You're moving in the right direction.", Direction(cut));
-
-        Answer(cut, "430");
-        Assert.Equal("Still warm.", Flair(cut));
-        Assert.Null(Direction(cut));
-
-        Answer(cut, "500");
-        Assert.Equal("Close, but no cigar!", Flair(cut));
-        Assert.Equal("You're moving in the right direction.", Direction(cut));
-
-        // The author's example: 501 after 500 is no closer as far as the meter says, since
-        // which way on every guess would be a binary search to the answer.
-        Answer(cut, "501");
-        Assert.Equal("Still close, but no cigar!", Flair(cut));
-        Assert.Null(Direction(cut));
-        Assert.Equal("close", Tone(cut));
+        Assert.Equal(flair, Flair(cut));
+        Assert.Equal(direction, Direction(cut));
+        Assert.Equal(tone, Tone(cut));
     }
 
     [Fact]
-    public void The_same_band_again_says_still()
+    public void After_two_readings_the_flair_says_so_and_answers_are_still_checked()
     {
         var cut = RenderPuzzle();
-
         Answer(cut, "100");
         Answer(cut, "200");
-
-        Assert.Equal("Still cold.", Flair(cut));
-        Assert.Null(Direction(cut));
-        Assert.Equal("cold", Tone(cut));
-    }
-
-    [Fact]
-    public void Drifting_away_says_so()
-    {
-        var cut = RenderPuzzle();
-
-        Answer(cut, "500");
-        Answer(cut, "300");
-
-        Assert.Equal("Cold. Way off.", Flair(cut));
-        Assert.Equal("You've drifted further off.", Direction(cut));
-        Assert.Equal("cold", Tone(cut));
-    }
-
-    [Fact]
-    public void After_five_readings_the_flair_says_so_and_answers_are_still_checked()
-    {
-        var cut = RenderPuzzle();
-        foreach (var guess in new[] { "100", "200", "300", "400", "500" })
-        {
-            Answer(cut, guess);
-        }
 
         Answer(cut, "600");
 
@@ -230,13 +195,11 @@ public class ClosenessMeterPageTests : BunitContext
     }
 
     [Fact]
-    public void A_number_already_read_is_read_again_after_the_five_are_spent()
+    public void A_number_already_read_is_read_again_after_the_two_are_spent()
     {
         var cut = RenderPuzzle();
-        foreach (var guess in new[] { "100", "200", "300", "400", "500" })
-        {
-            Answer(cut, guess);
-        }
+        Answer(cut, "100");
+        Answer(cut, "500");
         Answer(cut, "600");
 
         Answer(cut, "500");
@@ -251,16 +214,55 @@ public class ClosenessMeterPageTests : BunitContext
     public async Task A_refresh_keeps_the_count()
     {
         var first = RenderPuzzle();
-        foreach (var guess in new[] { "100", "200", "300", "400", "500" })
-        {
-            Answer(first, guess);
-        }
+        Answer(first, "100");
+        Answer(first, "200");
         await DisposeComponentsAsync();
 
         var refreshed = RenderPuzzle();
         Answer(refreshed, "600");
 
-        Assert.Equal(UsedUp, Flair(refreshed));
+        // No reading: they're spent. And no "That's all", since this page never had one.
+        Assert.Empty(refreshed.FindAll(".cv-flair"));
+        Answer(refreshed, "100");   // read before, so free
+        Assert.Equal("Cold. Way off.", Flair(refreshed));
+    }
+
+    [Fact]
+    public void A_first_guess_on_an_address_already_spent_isnt_told_its_had_them_all()
+    {
+        // Cold review of 2026-11-27: a shared or unknown address can be spent by someone else.
+        var housemate = RenderPuzzle();
+        Answer(housemate, "100");
+        Answer(housemate, "200");
+
+        var cut = RenderPuzzle();
+        Answer(cut, "600");
+        Assert.Empty(cut.FindAll(".cv-flair"));
+        Assert.Equal(Usual, Feedback(cut));
+
+        // Once this page has had a reading, it does say so.
+        Answer(cut, "200");
+        Answer(cut, "700");
+        Assert.Equal(UsedUp, Flair(cut));
+    }
+
+    [Fact]
+    public void The_right_number_with_other_words_says_the_number_is_right()
+    {
+        // Jev is asked about "about 533" and gives no verdict, as when it's down, so it's wrong.
+        var cut = RenderPuzzle();
+
+        Answer(cut, "about 533");
+
+        Assert.Equal(Usual, Feedback(cut));
+        Assert.Equal("That number's right. Try typing just the answer.", Flair(cut));
+        Assert.Equal("right", Tone(cut));
+        Assert.Null(Direction(cut));
+
+        // It cost no reading: two more still read.
+        Answer(cut, "100");
+        Answer(cut, "420");
+        Assert.Equal("Warm, but not close yet.", Flair(cut));
     }
 
     [Fact]
@@ -306,13 +308,11 @@ public class ClosenessMeterPageTests : BunitContext
     }
 
     [Fact]
-    public void Each_address_has_its_own_five()
+    public void Each_address_has_its_own_two()
     {
         var cut = RenderPuzzle();
-        foreach (var guess in new[] { "100", "200", "300", "400", "500" })
-        {
-            Answer(cut, guess);
-        }
+        Answer(cut, "100");
+        Answer(cut, "500");
 
         _address.Set("198.51.100.9");   // another household, on the same page for brevity
         Answer(cut, "600");
@@ -386,7 +386,7 @@ public class ClosenessMeterPageTests : BunitContext
         cut.Find("textarea.cv-input").Input("100");
         _jev.Hold.SetResult();
 
-        cut.WaitForAssertion(() => Assert.Equal("Close, but no cigar!", Flair(cut)));
+        cut.WaitForAssertion(() => Assert.Equal("That number's right. Try typing just the answer.", Flair(cut)));
         Assert.Equal(["533 glass marbles"], _jev.Asked);
     }
 

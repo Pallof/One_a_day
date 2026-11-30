@@ -177,6 +177,7 @@
 .cv-flair-warm { background: var(--gold); color: var(--ink); }
 .cv-flair-close { background: var(--red); color: #fff; }
 .cv-flair-quiet { background: var(--ink); color: #fff; }
+.cv-flair-right { background: var(--green-deep); color: #fff; }
 
 @keyframes cv-flair {
     0%   { opacity: 0; transform: translateY(6px) scale(.92); }

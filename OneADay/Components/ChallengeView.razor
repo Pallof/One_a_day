@@ -264,6 +264,13 @@
     /// server's, so a refresh doesn't reset that.
     /// </summary>
     private ClosenessBand? _lastBand;
+
+    /// <summary>
+    /// Whether this page has shown a band. Only then does a spent allowance say so: on a shared
+    /// or unknown address the readings can be gone before someone's first guess, and "That's
+    /// all" would be news of readings they never had (cold review of 2026-11-27).
+    /// </summary>
+    private bool _hadReading;
     private StatsSnapshot? _stats;
     private Timer? _countdownTimer;
     private DateOnly _solvedOn;
@@ -299,6 +306,7 @@
         _showSolved = false;
         HideFlair();
         _lastBand = null;
+        _hadReading = false;
         _stats = Stats.Get(Teaser.Id);
         StopCountdown();
         // Let "Report an issue" name the question being viewed.
@@ -486,8 +494,12 @@
                         : null;
                     ShowFlair(new Flair(BandLine(band, again: _lastBand == band), direction, band.ToString().ToLowerInvariant()));
                     _lastBand = band;
+                    _hadReading = true;
                     break;
-                case { IsUsedUp: true }:
+                case { IsRightNumber: true }:
+                    ShowFlair(new Flair("That number's right. Try typing just the answer.", null, "right"));
+                    break;
+                case { IsUsedUp: true } when _hadReading:
                     ShowFlair(new Flair("That's all the closeness readings for today. Your answers are still checked.", null, "quiet"));
                     break;
             }

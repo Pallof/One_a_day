@@ -35,10 +35,13 @@ public static class Closeness
 
     /// <summary>
     /// Readings each visitor address gets on a question in a Pacific day. Bands have edges that
-    /// depend on the answer, so without a cap a patient guesser could find where Close starts
-    /// and stops and work the answer out. The same number again costs nothing.
+    /// depend on the answer, so each reading near an edge is a yes or no, and enough of them
+    /// pin the answer down. With five, a guesser who knew the rules could narrow an answer
+    /// under 50 to one or two numbers, and one under 1,000 to about 40; with two, to about 9
+    /// and 280 (cold review of 2026-11-27; author's decision, two). The same number again costs
+    /// nothing, and the second reading can still say warmer or colder.
     /// </summary>
-    public const int ReadingsPerDay = 5;
+    public const int ReadingsPerDay = 2;
 
     /// <summary>The band <paramref name="guess"/> falls in, for an answer of <paramref name="answer"/>.</summary>
     public static ClosenessBand Band(decimal answer, decimal guess)
@@ -97,13 +100,17 @@ public sealed class ClosenessReadings(int maxVisitors = ClosenessReadings.MaxVis
     public const int MaxVisitorsPerDay = 20_000;
 
     private readonly Dictionary<(string Visitor, Guid Teaser), HashSet<decimal>> _read = [];
+
+    /// <summary>The visitors tracked today, whatever questions they read: the limit counts people, not pairs.</summary>
+    private readonly HashSet<string> _visitors = [];
     private DateOnly _day;
 
     /// <summary>Spends one of the visitor's readings on <paramref name="guess"/>, unless it was read already.</summary>
     public ReadingAllowance Take(string? visitor, Guid teaser, decimal guess, DateOnly today)
     {
         Roll(today);
-        var key = (VisitorAddress.OrUnknown(visitor), teaser);
+        var who = VisitorAddress.OrUnknown(visitor);
+        var key = (who, teaser);
         var number = Arithmetic.Round(guess);
 
         if (_read.TryGetValue(key, out var numbers))
@@ -120,10 +127,11 @@ public sealed class ClosenessReadings(int maxVisitors = ClosenessReadings.MaxVis
             return ReadingAllowance.Granted;
         }
 
-        if (_read.Count >= maxVisitors)
+        if (!_visitors.Contains(who) && _visitors.Count >= maxVisitors)
         {
             return ReadingAllowance.Unavailable;
         }
+        _visitors.Add(who);
         _read[key] = [number];
         return ReadingAllowance.Granted;
     }
@@ -135,6 +143,7 @@ public sealed class ClosenessReadings(int maxVisitors = ClosenessReadings.MaxVis
         {
             _day = today;
             _read.Clear();
+            _visitors.Clear();
         }
     }
 }

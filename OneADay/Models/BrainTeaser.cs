@@ -102,12 +102,34 @@ public class BrainTeaser
             return null;
         }
 
-        if (NumberIn(answers[0]) is not { } target || Math.Abs(target) < Closeness.SmallestAnswer)
+        var first = answers[0];
+        if (NumberIn(first) is not { } target || Math.Abs(target) < Closeness.SmallestAnswer)
+        {
+            return null;
+        }
+
+        // One number, as PRD 02 says: "15 and 20", "25 to 1" and "12 : 30" name two. Nor is "15
+        // million" a 15 with a unit: measured from 15, a typed 15,000,000 would read Cold (cold
+        // review of 2026-11-27).
+        if (NumbersIn(first).Distinct().Count() != 1 ||
+            (!TryParseNumber(first, out _) && TrySplitNumberAndUnit(first, out _, out var unit) && ScaleWord.IsMatch(unit)))
         {
             return null;
         }
         return accepted.Any(a => NumberIn(a) is { } other && Math.Abs(other - target) >= 1) ? null : target;
     }
+
+    /// <summary>A unit that is really part of the number: "15 million", "3 thousand marbles".</summary>
+    private static readonly Regex ScaleWord = new(@"^(?:hundred|thousand|million|billion)s?\b", RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// Whether <paramref name="number"/> is the number one of the accepted answers gives: 533 for
+    /// "533; 533 marbles". A typed "about 533" can be graded wrong (Jev off, unsure or out of
+    /// today's share), and the meter then says the number is right instead of "Close" (author's
+    /// decision, 2026-11-27).
+    /// </summary>
+    public bool IsAcceptedNumber(decimal number) =>
+        AcceptedAnswers().SelectMany(Variants).Any(a => NumberIn(a) is { } value && Arithmetic.ValuesClose(value, number));
 
     /// <summary>Whether a wrong number on this question gets a closeness reading.</summary>
     public bool ShowsClosenessMeter() => !NoClosenessMeter && ClosenessAnswer() is not null;
@@ -115,15 +137,52 @@ public class BrainTeaser
     /// <summary>
     /// The number <paramref name="submission"/> gives, where this question shows a closeness
     /// meter and the submission names exactly one number ("500", "it's 500 marbles", "five
-    /// hundred"). Null for words, or for "500 or 520", so one answer can't ask about two.
+    /// hundred", "-38", "minus 35"). Null for words, or for "500 or 520" and "five, six", so one
+    /// answer can't ask about two. A number with commas in it, "500,520", counts only where the
+    /// answer is 1,000 or more: below that it's likelier two numbers than one.
     /// </summary>
     public decimal? NumberForMeter(string submission)
     {
-        if (!ShowsClosenessMeter())
+        if (!ShowsClosenessMeter() || ClosenessAnswer() is not { } answer)
         {
             return null;
         }
-        return NumbersIn(submission).Distinct().ToList() is [var guess] ? guess : null;
+        var numbers = MeterNumbersIn(submission);
+        if (numbers.Select(n => n.Value).Distinct().ToList() is not [var guess])
+        {
+            return null;
+        }
+        return numbers.Any(n => n.Grouped) && Math.Abs(answer) < 1000 ? null : guess;
+    }
+
+    /// <summary>
+    /// The numbers in a typed answer, for the closeness meter, with their signs: a minus joined
+    /// to the number ("-38", "it's -38") or the word before it ("minus 35", "negative 35"). Split
+    /// first at commas that don't sit between two digits, so "five, six" is two numbers, not 11.
+    /// <see cref="NumbersIn"/> stays as it is: the rules for Jev read it.
+    /// </summary>
+    private static List<(decimal Value, bool Grouped)> MeterNumbersIn(string text)
+    {
+        var found = new List<(decimal, bool)>();
+        foreach (var part in Regex.Split(text, @"(?<!\d),|,(?!\d)|;"))
+        {
+            // A lone "one" is far likelier "no one" than a guess: no answer the meter reads is under 10.
+            foreach (var (at, value, grouped) in NumbersAt(part, loneOneCounts: false))
+            {
+                found.Add((IsNegative(part, at) ? -value : value, grouped));
+            }
+        }
+        return found;
+    }
+
+    /// <summary>A minus joined to the number at <paramref name="at"/>, not between two numbers ("2-1"), or the word "minus" or "negative" before it.</summary>
+    private static bool IsNegative(string text, int at)
+    {
+        if (at >= 1 && text[at - 1] is '-' or '\u2212')
+        {
+            return at == 1 || !char.IsLetterOrDigit(text[at - 2]);
+        }
+        return Regex.IsMatch(text[..at], @"(?:^|\W)(?:minus|negative)\s+$", RegexOptions.IgnoreCase);
     }
 
     public bool AcceptsAnswer(string submission) => Accepts(Answer, submission);
@@ -283,14 +342,21 @@ public class BrainTeaser
     /// Every number in free text, in the order written: in digits ("48", "1,000", the 2 of
     /// "2nd", both parts of "2:1") or in words ("forty-eight").
     /// </summary>
-    private static List<decimal> NumbersIn(string text, bool loneOneCounts = true)
+    private static List<decimal> NumbersIn(string text, bool loneOneCounts = true) =>
+        NumbersAt(text, loneOneCounts).Select(n => n.Value).ToList();
+
+    /// <summary>
+    /// <see cref="NumbersIn"/>, with where each number starts and whether it was written with
+    /// commas between its digits ("1,000").
+    /// </summary>
+    private static List<(int At, decimal Value, bool Grouped)> NumbersAt(string text, bool loneOneCounts = true)
     {
-        var found = new List<(int At, decimal Value)>();
+        var found = new List<(int At, decimal Value, bool Grouped)>();
         foreach (Match digits in Regex.Matches(text, @"\d[\d,]*(?:\.\d+)?"))
         {
             if (decimal.TryParse(digits.Value.Replace(",", ""), NumberStyles.Number, CultureInfo.InvariantCulture, out var value))
             {
-                found.Add((digits.Index, value));
+                found.Add((digits.Index, value, digits.Value.TrimEnd(',').Contains(',')));
             }
         }
 
@@ -307,12 +373,12 @@ public class BrainTeaser
             if (run.Count > 0 && (loneOneCounts || !loneOne) &&
                 TryParseNumberWords(string.Join(' ', run.Select(w => w.Value)), out var value))
             {
-                found.Add((run[0].Index, value));
+                found.Add((run[0].Index, value, false));
             }
             run.Clear();
         }
 
-        return found.OrderBy(f => f.At).Select(f => f.Value).ToList();
+        return found.OrderBy(f => f.At).ToList();
     }
 
     /// <summary>Whether <paramref name="submission"/> matches one of the ';'-separated <paramref name="answers"/>.</summary>

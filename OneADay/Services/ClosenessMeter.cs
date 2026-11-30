@@ -3,15 +3,19 @@ using OneADay.Models;
 namespace OneADay.Services;
 
 /// <summary>
-/// A reading of the closeness meter (PRD 02): the band a wrong number fell in, or none when the
-/// visitor has had today's readings on the question.
+/// A reading of the closeness meter (PRD 02): the band a wrong number fell in; that the number
+/// itself is right, though the answer was graded wrong; or none when the visitor has had
+/// today's readings on the question.
 /// </summary>
-public sealed record ClosenessReading(ClosenessBand? Band)
+public sealed record ClosenessReading(ClosenessBand? Band, bool IsRightNumber = false)
 {
     /// <summary>Today's readings on this question are spent; the answer is still checked.</summary>
     public static readonly ClosenessReading UsedUp = new((ClosenessBand?)null);
 
-    public bool IsUsedUp => Band is null;
+    /// <summary>The number typed is the answer's: "about 533" for 533, graded wrong for its other words.</summary>
+    public static readonly ClosenessReading RightNumber = new(null, IsRightNumber: true);
+
+    public bool IsUsedUp => Band is null && !IsRightNumber;
 }
 
 /// <summary>
@@ -39,6 +43,12 @@ public sealed class ClosenessMeter(ILogger<ClosenessMeter> log, ClosenessReading
         if (teaser.ClosenessAnswer() is not { } answer || teaser.NumberForMeter(submission) is not { } guess)
         {
             return null;
+        }
+
+        // Free: they already have it, and "Close" would send them away from the answer.
+        if (teaser.IsAcceptedNumber(guess))
+        {
+            return ClosenessReading.RightNumber;
         }
 
         lock (_lock)
