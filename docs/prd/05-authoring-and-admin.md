@@ -97,9 +97,12 @@ and nothing here waits on the author. Its header counts them as "3 new from Jev"
 (author's decision, 2026-10-28). It lists the answers the checker turned down and Jev then judged, newest
 first, leaving out any the author has already dealt with and any made before the question was
 last edited. Each shows what was typed and the whole question, however long, Jev's chance and whether it counts as right
-at today's bar, with two buttons:
+at its question's bar today, and which bar that is ("Number question, 80% bar":
+[PRD 02](02-answer-evaluation.md#the-second-opinion-jev)). The chance has decimals only where a
+whole number would read as reaching the bar when it doesn't (`79.6%` on an 80% bar). Two buttons:
 - **Agree with Jev** clears the row and changes nothing else. It's remembered in
-  `agreed-verdicts.json` on this Mac only.
+  `agreed-verdicts.json` on this Mac only, with whether the answer counted as right then and
+  the kind of question.
 - **Rule it wrong**, shown only where the answer counts as right, adds what was typed to the
   teaser's *Ruled wrong* list. A `;` in it becomes a
   `,`, so it stays one ruling.
@@ -108,7 +111,9 @@ at today's bar, with two buttons:
   wraps and grows so a long answer shows whole; the author rewords it and presses **Add**, and that wording joins the teaser's accepted answers.
   It's cleaned the same way as a ruling, and refused if the checker already accepts it or it's
   ruled wrong. Every verdict on that question then leaves the list, since changing the accepted
-  answers retires them all. On a question whose answers are all methods written out, the box
+  answers retires them all. The verdict is noted in `agreed-verdicts.json` as accepted, so the
+  bar replay counts the ruling though the wording differs from what was typed. On a question
+  whose answers are all methods written out, the box
   warns when the wording is under 10 words, since one short answer changes how the question is
   graded and revealed ([PRD 02](02-answer-evaluation.md#the-second-opinion-jev)).
 

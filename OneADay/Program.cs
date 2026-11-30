@@ -113,7 +113,7 @@ builder.Services.AddHostedService<MetricsFlusher>();
 
 // A second opinion from Jev on answers the checker turns down (PRD 02). Nothing is sent
 // without Jev__ApiKey; judged-answers.json remembers each verdict for admin to review.
-builder.Services.Configure<JevOptions>(builder.Configuration.GetSection(JevOptions.Section));
+JevOptions.Register(builder.Services, builder.Configuration);
 builder.Services.AddHttpClient(JevClient.HttpClientName);
 builder.Services.AddSingleton<IAnswerJudge, JevClient>();
 builder.Services.AddSingleton<JudgedAnswerStore>();

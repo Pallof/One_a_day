@@ -14,9 +14,17 @@ public sealed class JudgedAnswer
 
     /// <summary>
     /// Jev's chance, from 0 to 1, that it gives the same answer as the accepted ones. Kept instead
-    /// of a yes or no, so right or wrong is decided against today's bar (<see cref="JevOptions.Passes"/>).
+    /// of a yes or no, so right or wrong is decided against the question's bar today (<see cref="JevOptions.Passes(double, BrainTeaser)"/>).
     /// </summary>
     public double Chance { get; set; }
+
+    /// <summary>
+    /// The kind of question it was when Jev judged it. Not for grading, which goes by the
+    /// question as it is now, but for tools/jev-replay.cs: a verdict made before an edit is
+    /// replayed against the bar its question had then, since an accepted answer added since
+    /// can change the kind (review of issue 75). Null on verdicts made before it was kept.
+    /// </summary>
+    public JevQuestionKind? Kind { get; set; }
 
     /// <summary>
     /// What Jev was shown, as <see cref="BrainTeaser.Fingerprint"/>. The verdict stands only

@@ -161,6 +161,14 @@ sh deploy/pull-live-data.sh
 
 Start the site again and open `/admin` → **Site metrics** ([PRD 16](docs/prd/16-site-metrics.md)).
 
+**Trying other Jev bars.** After a pull, this replays every answer Jev judged against other bars
+and scores each set against your own rulings, printing counts only
+([PRD 02](docs/prd/02-answer-evaluation.md#the-second-opinion-jev)):
+
+```bash
+~/.dotnet/dotnet run tools/jev-replay.cs -- --scheme 0.7,0.8,0.65
+```
+
 **If the site gets busy.** The machine holds 300 open tabs at once (`hard_limit` in
 `fly.toml`). Visitors past that find the page won't load until someone leaves, while the site
 stays up for everyone already on it. When a spike is coming or happening (a streamer, a big

@@ -228,7 +228,7 @@ public class BrainTeaser
         }
 
         var accepted = AcceptedAnswers().SelectMany(Variants).ToList();
-        if (accepted.Any(a => Arithmetic.TryEvaluate(a, out _) && !TryParseNumber(a, out _)))
+        if (accepted.Any(IsFormula))
         {
             return false;
         }
@@ -254,6 +254,55 @@ public class BrainTeaser
         }
         return acceptedNumbers.Any(numbers => InOrderWithin(typedNumbers, numbers));
     }
+
+    /// <summary>
+    /// Whether every accepted answer is one amount, so Jev's bar is higher on the question (PRD 02):
+    /// a number on its own ("48", "forty-eight"), with a symbol ("50%", "$5"), with letters stuck
+    /// on ("10kg", "16th"), or followed by up to <see cref="MostUnitWords"/> words with no other
+    /// number in them ("30 mph", "12 metres per second", "24 legs"). Not a ratio or two amounts
+    /// ("2 : 1", "3 to 1", "6 red and 4 blue"), a time ("3:15"), a sentence, a mix with a word
+    /// answer ("2; twice", "12 (a dozen)"), a formula, or an explanation question (author's
+    /// decision, 2026-11-27). "seven seas" counts, since nothing tells it from "seven days".
+    /// </summary>
+    /// <remarks>
+    /// Not the rule on whether a typed answer must name a number before Jev is asked
+    /// (<see cref="AllowsSecondOpinion"/>), which is older, looser and unchanged: there "50%"
+    /// is a word answer, so "half" can still be asked about.
+    /// </remarks>
+    public bool IsNumberQuestion()
+    {
+        var accepted = AcceptedAnswers().SelectMany(Variants).ToList();
+        // A formula or a method written out never passes as one amount, so needs no rule of its own.
+        return accepted.Count > 0 && accepted.All(IsOneAmount);
+    }
+
+    /// <summary>The most words after the number in an amount: "12 metres per second" (author's decision, 2026-11-27).</summary>
+    public const int MostUnitWords = 3;
+
+    /// <summary>"$5", "£3.50", "50%", "-3°C", "10kg", "30mph", "12th": an amount written as one word.</summary>
+    private static readonly Regex AmountInOneWord = new(
+        @"^(?:[$£€¥]-?\d[\d,]*(?:\.\d+)?|-?\d[\d,]*(?:\.\d+)?(?:%|°[CF]?|[A-Za-z][A-Za-z/.]*))$");
+
+    /// <summary>See <see cref="IsNumberQuestion"/>.</summary>
+    private static bool IsOneAmount(string accepted)
+    {
+        var words = accepted.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        // The longest run of leading words that is a number: "one hundred and one" before "one".
+        for (var take = words.Length; take >= 1; take--)
+        {
+            var lead = string.Join(' ', words[..take]);
+            if (TryParseNumber(lead, out _) || AmountInOneWord.IsMatch(lead))
+            {
+                var unit = words[take..];
+                return unit.Length <= MostUnitWords && !unit.Any(w => w.Any(char.IsDigit));
+            }
+        }
+        return false;
+    }
+
+    /// <summary>A sum to work out, as "5*(5-(1/5))" is, rather than a number written down.</summary>
+    private static bool IsFormula(string accepted) =>
+        Arithmetic.TryEvaluate(accepted, out _) && !TryParseNumber(accepted, out _);
 
     /// <summary>
     /// The fewest words an accepted answer has when it's a method written out rather than a
