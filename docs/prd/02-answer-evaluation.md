@@ -225,6 +225,87 @@ newer model can't quietly move the line), `Threshold` (0.7: author's decision, 2
 author's decision, 2026-10-27), `Endpoint`. The key goes in user-secrets locally and `Jev__ApiKey` on the server
 ([PRD 11](11-deployment.md)).
 
+### The closeness meter
+
+A wrong number on a question whose answer is a number says how close it came, without turning the
+question into guess-and-check *(issue 72; author's decisions, 2026-11-26)*. For an answer of 533, a
+typed 500 gets a flair, *"Close, but no cigar!"*, that pops up over the Submit button in the band's
+colour and goes away after 5 seconds. Only that one band is shown, never a meter of all three
+*(author's decision, 2026-11-26: a three-step bar was built first and taken out)*. The line under
+the button stays the usual *"Not quite"*, so the closeness lives only in the flair. The page takes
+the flair away itself rather than relying on the fade, since a visitor who asks for less motion has
+every animation switched off; for them it simply appears and goes. It's announced to screen
+readers. A missed flair costs nothing: the same number again reads again for free.
+
+- **Which questions.** Those whose first accepted answer is a single number of 10 or more, alone
+  or with a unit (`212`, `35 mph`, `-40`). Other wordings of the same number (`212.5`, `212 and a
+  half`, `70 apples and 30 pears`) don't stop it; another accepted number (`12; 15`) does. Never
+  on an explanation or formula question, a ratio or time (`2:1`, `3:15`), a first answer naming
+  two numbers (`15 and 20`, `25 to 1`), a number with a scale word (`15 million`, which would be
+  measured from 15), a word answer, or an answer under 10, where so few candidates are left that
+  "Close" would light up for nearly any guess. *(The two-number and scale-word cases got a meter
+  until the cold review of 2026-11-27.)*
+  Jev's in-between chances (0.4 to 0.7) are never read as "close": they mean Jev is unsure, and
+  on a riddle "close" would give it away.
+- **Which typed answers.** One that names exactly one number: `500`, `I think it's 500`,
+  `500 marbles`, `five hundred`, and with its sign, `-38` or `minus 35`. `500 or 520` and `five,
+  six` get no reading, so one answer can't ask about two. Commas between digits (`14,500`) count
+  only where the answer is 1,000 or more: for 533, `500,520` is likelier two guesses than one.
+  Only an answer already graded wrong is read; a reading never makes one right.
+- **The right number says so.** The answer's own number with other words around it (`about 533`)
+  can be graded wrong, when Jev is off, unsure or past the visitor's share. Read as Close, it
+  would send them away from the answer, so the flair says *"That number's right. Try typing just
+  the answer."* instead, and costs no reading *(author's decision, 2026-11-27)*. They already have
+  the number, so nothing is given away.
+- **Three bands, never the distance and never higher or lower.** Distance is measured against the
+  answer, or against 50 when the answer is smaller, so a small answer never gets a pinpoint
+  reading:
+
+  | Band | Distance | For 533 | For 16 |
+  |---|---|---|---|
+  | Close | within 10% | 480 to 586 | 11 to 21 |
+  | Warm | within 30% | 374 to 692 | 1 to 31 |
+  | Cold | further | | |
+
+- **Warmer or colder only when the band changes,** as a second line in the flair: *"You're moving
+  in the right direction."* or *"You've drifted further off."* The same band again reads *"Still close, but no cigar!"*, *"Still
+  warm."* or *"Still cold."*, so 501 after 500 says no more than 500 did. Saying which way on every
+  guess would be a binary search: about 10 guesses pins down 533. The last band is the page's own,
+  so a refresh forgets it and the next reading has no direction.
+- **Two readings a question a day for each visitor address** *(author's decision, 2026-11-27; five
+  until then)*, counted on the server, so a refresh doesn't reset them; a restart does, as for
+  Jev's caps. Bands have edges that depend on the answer, so a reading near an edge is a yes or
+  no, and enough of them pin the answer down. The cold review of 2026-11-27 measured it for a
+  guesser who knows these rules (they're public) and picks each number to narrow things most:
+
+  | Readings | Answers 10 to 50 | 10 to 200 | 10 to 1,000 |
+  |---|---|---|---|
+  | five | 2 left | 5 left | about 40 left |
+  | two | 9 left | 50 left | about 280 left |
+
+  Each number left can still be typed and checked, so that's how many guesses remain at worst; a
+  solver who doesn't know the edges learns far less. Fuzzy edges per visitor, or Close and nothing
+  else, gave away a little less again but cost Warm, Cold or "moving in the right direction", or
+  meant one miss reading differently for different people. The second reading can still say
+  warmer or colder. The same number again costs nothing. After two, a new number gets a plain
+  flair, *"That's all the closeness readings for today. Your answers are still checked."*, but
+  only on a page that has had a reading: a household shares its two, and visitors with no known
+  address share one two, as they share Jev's allowance, so someone else may have spent them
+  before a first guess, and that guess is told nothing rather than "That's all". At most 20,000
+  visitors are tracked a day, a few megabytes, counted as people, whatever questions they read;
+  past that a new visitor simply gets no meter, and the log says so once a day.
+- **What no flair tells a visitor.** A typed number that gets no flair suggests the answer is
+  under 10, a word, or ticked off. Accepted *(author's decision, 2026-11-27)*: an answer under 10
+  takes ten guesses at most anyway.
+- **The author can turn it off per question** with *No closeness meter* in admin
+  ([PRD 05](05-authoring-and-admin.md)). It's on by default: tick it where a classic wrong answer
+  sits close to the right one, so "Close" would be the hint (the slip most solvers make, landing
+  a few percent off), or where the number isn't an amount, like the next term of a sequence.
+
+The meter is `BrainTeaser.ClosenessAnswer` and `NumberForMeter`, `Models/Closeness.cs` (the
+bands and the daily readings) and `Services/ClosenessMeter.cs`. Addresses are counted in memory
+only, never stored or logged, like Jev's.
+
 ### Guarantees
 
 - Ordinary words never become numbers (`banana`, or `thousand` on its own).
@@ -285,6 +366,19 @@ cases:
       question shown on each row)
 - [x] **600 characters on an explanation question**: `AnswerLengthTests.cs` and the Accept box
       test in `JudgedAnswersAdminTests.cs`, each mutation-verified on 2026-11-12
+- [x] **The closeness meter**, each test mutation-verified on 2026-11-26: `ClosenessTests.cs`
+      (the bands and their edges, the floor of 50, which questions and typed answers get a
+      reading, minus signs, commas and scale words, the right number, two a question a day per
+      address, repeats free, a new day, the visitor limit counting people), each fix from the cold
+      review of 2026-11-27 mutation-verified the same way,
+      `ClosenessMeterPageTests.cs` (the flair and its colour, never all three bands, gone after
+      5 seconds and when the page or question changes, announced, floating and faded in the
+      stylesheet with no pop for less motion, warmer or colder only on a new band, the two
+      surviving a refresh, a spent address's first guess told nothing, the right number said so,
+      each address its own, no flair where there's nothing to measure or the author ticked it
+      off, what was sent read after Jev's wait) and
+      `ClosenessAdminTests.cs` (the tick, its note, the list's chip, older banks loading with the
+      meter on)
 - [ ] Jev on the live site, and a week of verdicts reviewed before the 70% bar is settled
 
 > **History:** a running total of tests used to be a criterion here. It read 144 while the suite

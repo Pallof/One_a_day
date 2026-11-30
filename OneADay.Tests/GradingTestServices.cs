@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using OneADay.Services;
 
@@ -46,6 +47,8 @@ public static class GradingTestServices
         services.AddSingleton(new JudgedAnswerStore(env));
         services.AddSingleton(Options.Create(options ?? new JevOptions()));
         services.AddSingleton<AnswerGrader>();
+        services.AddSingleton<ClosenessMeter>();
+        services.TryAddSingleton(TimeProvider.System);   // the closeness flair's clock; tests may put their own in first
         return judge;
     }
 
