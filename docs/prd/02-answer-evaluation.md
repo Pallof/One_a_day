@@ -169,7 +169,7 @@ so there's no text to parse and nothing it can be talked into saying.
    |---|---|---|
    | Number | every accepted answer is one amount: a number on its own (`30`, `thirty`), with a symbol or a unit stuck on (`50%`, `$5`, `10kg`), or followed by up to three words with no other number in them (`30 mph`, `12 metres per second`, `24 legs`) | **80%** |
    | Explanation | every accepted answer is 10 words or more (above) | 70% |
-   | Word | everything else: a mix like `2; twice`, a ratio (`2:1`, `3 to 1`), two amounts (`6 red and 4 blue`), a time (`3:15`), a sentence | 70% |
+   | Word | everything else: a mix like `2; twice`, a ratio (`2:1`, `3 to 1`), two amounts (`6 red and 4 blue`), a time (`3:15`, `10am`), a number going on into a scale word (`15 million`), a sentence | 70% |
 
    What counts as one amount was tightened after the review of issue 75 (author's decision,
    2026-11-27): until then anything starting with a number counted, so `2 : 1`, `3 to 1` and
@@ -177,6 +177,12 @@ so there's no text to parse and nothing it can be talked into saying.
    nothing tells it apart from `seven days`. This is separate from the older rule above on when a
    typed answer must name a number before Jev is asked, which didn't change: there `50%` counts
    as a word answer, so `half` can still be asked about.
+
+   **One test of an amount, for this bar and the closeness meter** (below): `BrainTeaser.OneAmountIn`,
+   so the site never calls an answer one amount for one and not the other (2026-11-30, once the
+   meter had merged). Each keeps its own rule on the rest: this bar wants every accepted answer to
+   be an amount, so `12 (a dozen)` is a word question, while the meter wants only the first, so it
+   measures from 12. Making it one test changed no bank question's bar or meter.
 
    Formula questions never reach Jev, so they need no bar. Seventy came first, for every
    question; ninety was the first choice before that. On 2026-10-28, 47 trial answers to 17
@@ -314,16 +320,19 @@ the flair away itself rather than relying on the fade, since a visitor who asks 
 every animation switched off; for them it simply appears and goes. It's announced to screen
 readers. A missed flair costs nothing: the same number again reads again for free.
 
-- **Which questions.** Those whose first accepted answer is a single number of 10 or more, alone
-  or with a unit (`212`, `35 mph`, `-40`). Other wordings of the same number (`212.5`, `212 and a
-  half`, `70 apples and 30 pears`) don't stop it; another accepted number (`12; 15`) does. Never
-  on an explanation or formula question, a ratio or time (`2:1`, `3:15`), a first answer naming
-  two numbers (`15 and 20`, `25 to 1`), a number with a scale word (`15 million`, which would be
-  measured from 15), a word answer, or an answer under 10, where so few candidates are left that
-  "Close" would light up for nearly any guess. *(The two-number and scale-word cases got a meter
-  until the cold review of 2026-11-27.)*
-  Jev's in-between chances (0.4 to 0.7) are never read as "close": they mean Jev is unsure, and
-  on a riddle "close" would give it away.
+- **Which questions.** Those whose first accepted answer is one amount of 10 or more, by the same
+  test as Jev's number bar (step 6): `212`, `35 mph`, `-40`, `50%`. Other wordings of the same
+  number (`212.5`, `212 and a half`, `70 apples and 30 pears`) don't stop it; another accepted
+  number (`12; 15`, `25; 40%`) does. Never on an explanation or formula question, a ratio or time
+  (`2:1`, `3:15`, `10am`), a first answer naming two numbers (`15 and 20`, `25 to 1`), a number with
+  a scale word (`15 million`, which would be measured from 15), more than three words after the
+  number, a word answer, or an answer under 10, where so few candidates are left that "Close"
+  would light up for nearly any guess. *(The two-number and scale-word cases got a meter until
+  the cold review of 2026-11-27. Symbols and units stuck on, `50%` or `10kg`, got none, and more
+  than three words after the number got one, until the two tests became one on 2026-11-30.)*
+  Jev's in-between chances, from 0.4 up to the question's bar (0.7, or 0.8 on a number
+  question), are never read as "close": they mean Jev is unsure, and on a riddle "close" would
+  give it away.
 - **Which typed answers.** One that names exactly one number: `500`, `I think it's 500`,
   `500 marbles`, `five hundred`, and with its sign, `-38` or `minus 35`. `500 or 520` and `five,
   six` get no reading, so one answer can't ask about two. Commas between digits (`14,500`) count
@@ -379,7 +388,8 @@ readers. A missed flair costs nothing: the same number again reads again for fre
   sits close to the right one, so "Close" would be the hint (the slip most solvers make, landing
   a few percent off), or where the number isn't an amount, like the next term of a sequence.
 
-The meter is `BrainTeaser.ClosenessAnswer` and `NumberForMeter`, `Models/Closeness.cs` (the
+The meter is `BrainTeaser.ClosenessAnswer` (with `OneAmountIn`, shared with Jev's number bar)
+and `NumberForMeter`, `Models/Closeness.cs` (the
 bands and the daily readings) and `Services/ClosenessMeter.cs`. Addresses are counted in memory
 only, never stored or logged, like Jev's.
 
@@ -444,7 +454,10 @@ cases:
       rulings, a reworded Accept counted as one, a ruling beating an agreement, older agreements
       read at 70% with exactly 70% passing, each verdict held to the kind its question had when
       judged, flips only where a visitor can still be given the verdict, bands, schemes and NaN
-      refused, App_Data only read, and no typed answer or question in the report)
+      refused, App_Data only read, and no typed answer or question in the report); the one test
+      of an amount shared with the closeness meter, mutation-verified on 2026-11-30, in
+      `JevBarTests.cs` (the bar and the meter agreeing on each shape, each keeping its own rule
+      on the other answers, and `50%` known to the meter as the right number)
 - [x] **Accept…**, each test mutation-verified on 2026-11-11: `JudgedAnswersAdminTests.cs`
       (offered only where the answer counts as wrong, the box filled in with what was typed and
       nothing saved yet, Add greyed out or refusing without an answer, the author's wording saved
@@ -470,7 +483,7 @@ cases:
       off, what was sent read after Jev's wait) and
       `ClosenessAdminTests.cs` (the tick, its note, the list's chip, older banks loading with the
       meter on)
-- [ ] Jev on the live site, and a week of verdicts reviewed before the 70% bar is settled
+- [ ] Jev on the live site, and a week of verdicts reviewed before the bars are settled
 
 > **History:** a running total of tests used to be a criterion here. It read 144 while the suite
 > was at 284 — it changes whenever *anything* gains a test — and a number that drifts on its own

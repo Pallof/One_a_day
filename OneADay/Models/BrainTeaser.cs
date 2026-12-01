@@ -82,11 +82,12 @@ public class BrainTeaser
     /// <summary>
     /// The number a closeness meter measures wrong answers from, whether or not
     /// <see cref="NoClosenessMeter"/> is ticked; null where the question can't have one (PRD 02).
-    /// That's the first accepted answer, when it's a single number of at least
-    /// <see cref="Closeness.SmallestAnswer"/>, alone or with a unit ("212", "35 mph"). Never on
-    /// an explanation or formula question, nor where another accepted answer gives a different
-    /// number ("12; 15"). Other wordings naming the same number more exactly ("212.5") or with
-    /// a second one beside it ("70 apples and 30 pears") don't stop it.
+    /// That's the first accepted answer, when it's one amount (<see cref="OneAmountIn"/>, the
+    /// same test Jev's number bar uses) of at least <see cref="Closeness.SmallestAnswer"/>:
+    /// "212", "35 mph", "50%". Never on an explanation or formula question, nor where another
+    /// accepted answer gives a different number ("12; 15"). Other wordings naming the same number
+    /// more exactly ("212.5") or with a second one beside it ("70 apples and 30 pears") don't
+    /// stop it.
     /// </summary>
     public decimal? ClosenessAnswer()
     {
@@ -102,25 +103,18 @@ public class BrainTeaser
             return null;
         }
 
-        var first = answers[0];
-        if (NumberIn(first) is not { } target || Math.Abs(target) < Closeness.SmallestAnswer)
+        if (OneAmountIn(answers[0]) is not { } target || Math.Abs(target) < Closeness.SmallestAnswer)
         {
             return null;
         }
-
-        // One number, as PRD 02 says: "15 and 20", "25 to 1" and "12 : 30" name two. Nor is "15
-        // million" a 15 with a unit: measured from 15, a typed 15,000,000 would read Cold (cold
-        // review of 2026-11-27).
-        if (NumbersIn(first).Distinct().Count() != 1 ||
-            (!TryParseNumber(first, out _) && TrySplitNumberAndUnit(first, out _, out var unit) && ScaleWord.IsMatch(unit)))
-        {
-            return null;
-        }
-        return accepted.Any(a => NumberIn(a) is { } other && Math.Abs(other - target) >= 1) ? null : target;
+        return accepted.Any(a => NumberGiven(a) is { } other && Math.Abs(other - target) >= 1) ? null : target;
     }
 
-    /// <summary>A unit that is really part of the number: "15 million", "3 thousand marbles".</summary>
-    private static readonly Regex ScaleWord = new(@"^(?:hundred|thousand|million|billion)s?\b", RegexOptions.IgnoreCase);
+    /// <summary>
+    /// The number an accepted answer gives, for the meter: its amount where it is one ("50%"
+    /// gives 50), else the number it starts with ("70 apples and 30 pears" gives 70).
+    /// </summary>
+    private static decimal? NumberGiven(string accepted) => OneAmountIn(accepted) ?? NumberIn(accepted);
 
     /// <summary>
     /// Whether <paramref name="number"/> is the number one of the accepted answers gives: 533 for
@@ -129,7 +123,7 @@ public class BrainTeaser
     /// decision, 2026-11-27).
     /// </summary>
     public bool IsAcceptedNumber(decimal number) =>
-        AcceptedAnswers().SelectMany(Variants).Any(a => NumberIn(a) is { } value && Arithmetic.ValuesClose(value, number));
+        AcceptedAnswers().SelectMany(Variants).Any(a => NumberGiven(a) is { } value && Arithmetic.ValuesClose(value, number));
 
     /// <summary>Whether a wrong number on this question gets a closeness reading.</summary>
     public bool ShowsClosenessMeter() => !NoClosenessMeter && ClosenessAnswer() is not null;
@@ -256,13 +250,9 @@ public class BrainTeaser
     }
 
     /// <summary>
-    /// Whether every accepted answer is one amount, so Jev's bar is higher on the question (PRD 02):
-    /// a number on its own ("48", "forty-eight"), with a symbol ("50%", "$5"), with letters stuck
-    /// on ("10kg", "16th"), or followed by up to <see cref="MostUnitWords"/> words with no other
-    /// number in them ("30 mph", "12 metres per second", "24 legs"). Not a ratio or two amounts
-    /// ("2 : 1", "3 to 1", "6 red and 4 blue"), a time ("3:15"), a sentence, a mix with a word
-    /// answer ("2; twice", "12 (a dozen)"), a formula, or an explanation question (author's
-    /// decision, 2026-11-27). "seven seas" counts, since nothing tells it from "seven days".
+    /// Whether every accepted answer is one amount (<see cref="OneAmountIn"/>), so Jev's bar is
+    /// higher on the question (PRD 02). Not where one of them isn't: a mix with a word answer
+    /// ("2; twice", "12 (a dozen)"), a formula, or an explanation question.
     /// </summary>
     /// <remarks>
     /// Not the rule on whether a typed answer must name a number before Jev is asked
@@ -272,32 +262,62 @@ public class BrainTeaser
     public bool IsNumberQuestion()
     {
         var accepted = AcceptedAnswers().SelectMany(Variants).ToList();
-        // A formula or a method written out never passes as one amount, so needs no rule of its own.
-        return accepted.Count > 0 && accepted.All(IsOneAmount);
+        // A formula or a method written out is never one amount, so needs no rule of its own.
+        return accepted.Count > 0 && accepted.All(a => OneAmountIn(a) is not null);
     }
 
     /// <summary>The most words after the number in an amount: "12 metres per second" (author's decision, 2026-11-27).</summary>
     public const int MostUnitWords = 3;
 
-    /// <summary>"$5", "£3.50", "50%", "-3°C", "10kg", "30mph", "12th": an amount written as one word.</summary>
+    /// <summary>
+    /// "$5", "£3.50", "50%", "-3°C", "10kg", "30mph", "12th": an amount written as one word, its
+    /// number in <c>n</c> and what's stuck on after it in <c>u</c>.
+    /// </summary>
     private static readonly Regex AmountInOneWord = new(
-        @"^(?:[$£€¥]-?\d[\d,]*(?:\.\d+)?|-?\d[\d,]*(?:\.\d+)?(?:%|°[CF]?|[A-Za-z][A-Za-z/.]*))$");
+        @"^(?:[$£€¥](?<n>-?\d[\d,]*(?:\.\d+)?)|(?<n>-?\d[\d,]*(?:\.\d+)?)(?<u>%|°[CF]?|[A-Za-z][A-Za-z/.]*))$");
 
-    /// <summary>See <see cref="IsNumberQuestion"/>.</summary>
-    private static bool IsOneAmount(string accepted)
+    /// <summary>A unit that is really part of the number: "15 million", "3 thousand marbles".</summary>
+    private static readonly Regex ScaleWord = new(@"^(?:hundred|thousand|million|billion)s?\b", RegexOptions.IgnoreCase);
+
+    /// <summary>A time of day after the number, "10am" or "7 p.m.": a time is a word answer, as "3:15" is.</summary>
+    private static readonly Regex TimeOfDay = new(@"^(?:a\.?m|p\.?m)\.?$", RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// The amount an accepted answer is, or null where it isn't one amount. The one test of it,
+    /// for Jev's number bar (<see cref="IsNumberQuestion"/>) and the closeness meter
+    /// (<see cref="ClosenessAnswer"/>), so neither calls an answer an amount the other doesn't.
+    /// An amount is a number on its own ("48", "forty-eight"), with a symbol ("50%", "$5"),
+    /// with letters stuck on ("10kg", "16th"), or followed by up to <see cref="MostUnitWords"/>
+    /// words naming no other number ("30 mph", "12 metres per second", "24 legs", "12 (a dozen)").
+    /// Not a ratio or two amounts ("2 : 1", "3 to 1", "15 and twenty", "6 red and 4 blue"), a
+    /// number that goes on into a scale word ("15 million", which would read as 15), a time
+    /// ("3:15", "10am"), a number after words ("Room 101") or a sentence (author's decision,
+    /// 2026-11-27). "seven seas" counts, since nothing tells it from "seven days".
+    /// </summary>
+    private static decimal? OneAmountIn(string accepted)
     {
         var words = accepted.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         // The longest run of leading words that is a number: "one hundred and one" before "one".
         for (var take = words.Length; take >= 1; take--)
         {
             var lead = string.Join(' ', words[..take]);
-            if (TryParseNumber(lead, out _) || AmountInOneWord.IsMatch(lead))
+            decimal value;
+            if (!TryParseNumber(lead, out value))
             {
-                var unit = words[take..];
-                return unit.Length <= MostUnitWords && !unit.Any(w => w.Any(char.IsDigit));
+                if (AmountInOneWord.Match(lead) is not { Success: true } stuck ||
+                    TimeOfDay.IsMatch(stuck.Groups["u"].Value) ||
+                    !decimal.TryParse(stuck.Groups["n"].Value.Replace(",", ""), NumberStyles.Number | NumberStyles.AllowLeadingSign,
+                        CultureInfo.InvariantCulture, out value))
+                {
+                    continue;
+                }
             }
+            var unit = string.Join(' ', words[take..]);
+            var named = take == words.Length || (words.Length - take <= MostUnitWords &&
+                                                 NumbersIn(unit).Count == 0 && !ScaleWord.IsMatch(unit) && !TimeOfDay.IsMatch(unit));
+            return named ? value : null;
         }
-        return false;
+        return null;
     }
 
     /// <summary>A sum to work out, as "5*(5-(1/5))" is, rather than a number written down.</summary>

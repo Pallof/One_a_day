@@ -565,7 +565,7 @@
 
     /// <summary>Whether this question gets a closeness meter, and why, under the tick (PRD 02).</summary>
     private string MeterNote => _form.ClosenessAnswer() is not { } answer
-        ? "This answer gets no meter either way: only a first answer that's a single number of 10 or more does."
+        ? "This answer gets no meter either way: only a first answer that's one amount of 10 or more does, like 212, 35 mph or 50%."
         : _form.NoClosenessMeter
             ? "Off. A wrong number gets the usual \"Not quite\" and nothing more."
             : $"On. A wrong number gets Cold, Warm or Close, measured from {answer:0.###}. Tick this where a " +

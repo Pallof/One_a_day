@@ -77,6 +77,55 @@ public sealed class JevBarTests : IDisposable
     }
 
     [Theory]
+    [InlineData("50%", 50.0)]                          // a symbol after
+    [InlineData("$25", 25.0)]                          // a symbol before
+    [InlineData("10kg", 10.0)]                         // a unit stuck on
+    [InlineData("16th", 16.0)]
+    [InlineData("35 mph", 35.0)]
+    [InlineData("12 metres per second", 12.0)]         // up to three words after the number
+    [InlineData("24 legs, two spiders", null)]       // three words, but one is another number
+    [InlineData("one hundred and one dalmatians", 101.0)]
+    [InlineData("fifteen million", 15_000_000.0)]      // a scale word that is part of the number in words
+    [InlineData("40 miles an hour roughly", null)]   // four words after it
+    [InlineData("15 million", null)]                 // would read as 15
+    [InlineData("3 thousand marbles", null)]
+    [InlineData("15 and twenty", null)]              // a second number, in words
+    [InlineData("25 to 1", null)]                    // a ratio
+    [InlineData("12 : 30", null)]
+    [InlineData("10am", null)]                       // a time
+    [InlineData("11 p.m.", null)]
+    [InlineData("Room 101", null)]                   // words before the number
+    public void One_amount_means_the_same_to_the_bar_and_the_meter(string answer, double? amount)
+    {
+        // One test of it, so the 80% bar and the closeness meter never disagree on an answer.
+        var teaser = new BrainTeaser { Answer = answer };
+
+        Assert.Equal((amount is not null, (decimal?)amount), (teaser.IsNumberQuestion(), teaser.ClosenessAnswer()));
+    }
+
+    [Theory]
+    [InlineData("12 (a dozen)", false, 12.0)]          // "a dozen" on its own is a word answer
+    [InlineData("101; Room 101", false, 101.0)]
+    [InlineData("25; 25%", true, 25.0)]                // the same number again
+    [InlineData("25; 40%", true, null)]              // another accepted number stops the meter
+    public void Each_keeps_its_own_rule_on_the_other_answers(string answer, bool numberQuestion, double? meter)
+    {
+        // The bar wants every accepted answer to be an amount; the meter only the first, with no
+        // other answer giving a different number.
+        var teaser = new BrainTeaser { Answer = answer };
+
+        Assert.Equal((numberQuestion, (decimal?)meter), (teaser.IsNumberQuestion(), teaser.ClosenessAnswer()));
+    }
+
+    [Fact]
+    public void The_meter_knows_an_amount_with_a_symbol_is_the_right_number()
+    {
+        // Else "about 50%", graded wrong, would read Close instead of "That number's right".
+        Assert.True(new BrainTeaser { Answer = "50%" }.IsAcceptedNumber(50));
+        Assert.False(new BrainTeaser { Answer = "50%" }.IsAcceptedNumber(45));
+    }
+
+    [Theory]
     [InlineData("50%", "half", true, true)]                        // a word typed for a symbol amount still reaches Jev
     [InlineData("6 red and 4 blue", "lots of red ones", false, false)]   // must name a number, though a word question
     public void Whether_an_answer_must_name_a_number_is_its_own_rule(string answer, string typed, bool numberQuestion, bool jevAsked)
