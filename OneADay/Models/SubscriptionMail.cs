@@ -9,7 +9,8 @@ namespace OneADay.Models;
 public sealed record MailContent(string Subject, string Body, string Html);
 
 /// <summary>Where the digest's links point, already absolute.</summary>
-public sealed record DigestLinks(string Solve, string Unsubscribe);
+/// <param name="Blitz">24 Blitz, which the digest invites readers to try (2026-12-05).</param>
+public sealed record DigestLinks(string Solve, string Unsubscribe, string Blitz);
 
 /// <summary>The teaser's picture: its absolute address, and what it shows in words.</summary>
 public sealed record DigestPicture(string Url, string Description);
@@ -82,19 +83,24 @@ public static class SubscriptionMail
             {(picture is null ? "" : $"\n(Picture: {picture.Description.TrimEnd('.')}. See it on the site.)\n")}
             Solve today's challenge: {links.Solve}
 
+            {BlitzInvite} 24 Blitz: {BlitzPitch}.
+            {links.Blitz}
+
             --
             You're receiving this because you subscribed to Stumpty.
             Unsubscribe in one click: {links.Unsubscribe}
             """;
 
+        // Like today's page (issue 70): the small line, then the question as the headline, with no
+        // title over it and no card around it.
         var body =
-            Masthead(date, "Challenge of the day") +
-            Card(
-                QuestionHead(difficulty) +
-                Lead(question, margin: "14px 0 0") +
-                (picture is null ? "" : Picture(picture.Url, picture.Description))) +
-            Spacer(26) +
-            Button(links.Solve, "Solve today's challenge");
+            QuestionLine(date, difficulty, links.Solve) +
+            Question(question) +
+            (picture is null ? "" : Picture(picture.Url, picture.Description)) +
+            Spacer(28) +
+            Button(links.Solve, "Solve today's challenge") +
+            Spacer(20) +
+            $$"""<p style="margin:0;font-family:{{Sans}};font-size:16px;line-height:25px;color:{{InkSoft}};">{{BlitzInvite}} {{Link(links.Blitz, "24 Blitz")}}: {{BlitzPitch}}.</p>""";
 
         var footer =
             Tagline +
@@ -105,6 +111,11 @@ public static class SubscriptionMail
             preheader: $"{difficulty} · {Preview(question)}",
             links.Solve, body, footer));
     }
+
+    // Under the button, an invitation to 24 Blitz (the author's request, 2026-12-05). The same
+    // words in both versions; the styled one makes "24 Blitz" the link.
+    private const string BlitzInvite = "Got five minutes? Try";
+    private const string BlitzPitch = "make 24 from as many hands as you can";
 
     /// <summary>The start of the question, cut at a word, for the inbox preview line.</summary>
     private static string Preview(string question, int max = 110)

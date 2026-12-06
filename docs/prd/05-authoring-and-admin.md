@@ -21,7 +21,7 @@ the author's copy of the data, not the live site's.
 |---|---|---|
 | **Date** | yes | Its place in the queue of new teasers, which run one a day in date order from the day after they're uploaded ([PRD 08](08-recycling-rotation.md)). Defaults to **after the last teaser waiting**, both its date and the day it will run, no earlier than tomorrow, skipping a taken date. So repeated adds queue forward, and the date is normally the day it runs. *Until 2026-11-04 this was "Show on date", and a date was a promise.* |
 | **Pin to this date** | no (off) | Runs it on exactly its date and never before, for a holiday question say ([PRD 08](08-recycling-rotation.md#pinning-a-teaser-to-a-day)). Shown as a **pinned** chip in the teaser table. |
-| **Difficulty** | yes (default Medium) | Easy / Medium / Hard, shown to solvers as a pill with a green, gold or red dot ([PRD 09](09-visual-design.md)). |
+| **Difficulty** | yes (default Medium) | Easy / Medium / Hard, shown to solvers as one, two or three rings on a stump, in green, amber or red ([PRD 09](09-visual-design.md)). |
 | **Question** | yes | The teaser text. |
 | **Answer** | yes | Accepted answers, separated by `;` ([PRD 02](02-answer-evaluation.md)). |
 | **Ruled wrong** | no | Answers the author has decided are wrong, separated by `;`. Jev is never asked about them, and they stay wrong whatever Jev said before ([PRD 02](02-answer-evaluation.md#the-second-opinion-jev)). Kept when the teaser is edited and saved. |

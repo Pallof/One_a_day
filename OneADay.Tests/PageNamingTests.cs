@@ -55,7 +55,7 @@ public class PageNamingTests : BunitContext
         var box = page.Find("textarea.cv-input");
 
         var label = page.Find($"#{box.GetAttribute("aria-labelledby")}");
-        Assert.Equal("Submission:", label.TextContent.Trim());
+        Assert.Equal("Your answer", label.TextContent.Trim());
     }
 
     protected override void Dispose(bool disposing)

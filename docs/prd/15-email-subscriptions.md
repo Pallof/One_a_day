@@ -112,15 +112,16 @@ that stamp locked a real person out for 24 hours over an email they never got.
 |---|---|
 | Subject | `Stumpty · Friday, September 11 · Medium` |
 | Preview line | Difficulty and the start of the question |
-| Body | Date, "Challenge of the day", the question with its difficulty pill, one button: **Solve today's challenge** |
-| Picture | Under the question, the width of the card, loaded from the site. An email app that holds pictures back shows its description instead, and the plain-text version gives the description and says to see it on the site. *Until 2026-10-18 the email only said there was a picture.* |
-| Footer | The site tagline and a one-click **Unsubscribe** |
+| Body | Like today's page *(issue 70, 2026-12)*: one small line with the date, "Challenge of the day" and the difficulty (the site's rings and the word; a phone drops the name, to keep it to one row), then the question as the headline, large, with no card or label (a question past 350 characters smaller, as on the site), then one button: **Solve today's challenge**. Under it, an invitation to 24 Blitz: *"Got five minutes? Try 24 Blitz: make 24 from as many hands as you can."*, with "24 Blitz" the link *(the author's request, 2026-12-05)*; the plain-text version gives the address. *Until 2026-12 a centred title over a gold rule, and the question in a card headed "Question:" with a tinted pill.* |
+| Picture | Under the question, the width of the email's column with no frame, loaded from the site. An email app that holds pictures back shows its description instead, and the plain-text version gives the description and says to see it on the site. *Until 2026-10-18 the email only said there was a picture.* |
+| Footer | The site tagline (*"one puzzle a day. No hints, no archive."* from 2026-12-05) and a one-click **Unsubscribe** |
 | Headers | `List-Unsubscribe` and `List-Unsubscribe-Post` — the standard ([RFC 8058](https://www.rfc-editor.org/rfc/rfc8058)) that lets mail apps show their own Unsubscribe button |
 
 ### How the emails look
 
-**Styled like the site, with a plain-text twin.** Every email carries both — plain text first, the
-styled (HTML) version last. Mail apps show the last one they can display, so the styled version wins
+**Styled like the site, with a plain-text twin.** Titles on the left with no rule under them,
+flat white cards and buttons with 6px corners, as on the site since issue 70. Every email carries
+both — plain text first, the styled (HTML) version last. Mail apps show the last one they can display, so the styled version wins
 where it can and plain text remains everywhere else, including for spam filters, which distrust
 styled-only mail. *(History: plain text alone came first; the author asked for the site's look on
 2026-09-11.)* The author's own notifications ([PRD 14](14-email-notifications.md)) stay plain on
@@ -133,6 +134,7 @@ Styled email is its own dialect. Five rules make it display properly:
 | Every style written inline, layout built with tables | Gmail ignores most shared style blocks; Outlook draws email with Word |
 | Colours are literal copies of the `app.css` values | Mail apps don't understand the site's colour names (CSS variables) — keep `EmailLayout.cs` in step when the palette changes |
 | Georgia and the system's sans-serif stand in for Lora and Atkinson Hyperlegible | Web fonts only load in Apple Mail |
+| The difficulty's rings are pictures from the site (`wwwroot/img/rings-*.png`, drawn by `docs/brand/difficulty-rings.swift`) | Mail apps don't all show the SVG the site draws them with. An app that holds pictures back still shows the word |
 | Everything that isn't fixed text is escaped, teasers included | A question about `a < b` must arrive as text |
 | The HTML is base64-encoded for sending | Its lines run past email's 998-character line limit, and a relay may cut one mid-tag |
 
@@ -309,8 +311,12 @@ From the security review of 2026-09-28.
 - [ ] A real digest with a picture shows it in Gmail and Apple Mail. Gmail fetches pictures
       through its own proxy, which Cloudflare's bot protection has to let through
 - [x] Teaser text is HTML-encoded (mutation-verified)
-- [x] The difficulty pill uses the site's colour for each level; the confirmation link appears as a
-      button **and** as printed text
+- [x] The difficulty shows the site's rings and word in each level's colour, and each level's rings
+      picture is in `wwwroot/img`; the confirmation link appears as a button **and** as printed text
+- [x] **The site's look** (issue 70, 2026-12-05): the line over the question, then the question,
+      then the button, with no title, card or "Question:" label; a phone drops the page's name; a
+      long question is smaller past the site's length; every corner 6px or less, no shadow, no gold
+      rule; the confirmation's title on the left. Mutation-verified, one break per check
 - [x] As sent: plain text first, HTML last; a plain email stays one part; the unsubscribe headers
       survive; no line exceeds 998 characters
 

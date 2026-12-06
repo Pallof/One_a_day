@@ -4,7 +4,10 @@ namespace OneADay.Models;
 
 /// <summary>
 /// The HTML every subscriber email shares, drawn to look like the site: paper background,
-/// the duck-and-wordmark header, a serif masthead over a gold rule, white cards, green buttons.
+/// the duck-and-wordmark header, a serif title on the left, flat white cards, green buttons, 6px
+/// corners. The daily email has no title: like today's page, one small line gives the date, the
+/// page's name and the difficulty, and the question is the headline under it (issue 70; until
+/// 2026-12 a centred title over a gold rule, the question in a card with a tinted pill).
 /// </summary>
 /// <remarks>
 /// <para><b>Email HTML is its own dialect.</b> Gmail ignores CSS variables and web fonts,
@@ -29,15 +32,16 @@ public static class EmailLayout
     internal const string Line = "#E4E1D6";
     internal const string Ink = "#22334D";
     internal const string InkSoft = "#54627A";
+    /// <summary>The site's separator dots: the soft ink at 60% on the paper, as a colour, since
+    /// Outlook ignores opacity.</summary>
+    internal const string InkFaint = "#979FAC";
     internal const string BlueDeep = "#1E5E9C";
     internal const string Gold = "#F0A500";
     internal const string GoldTint = "#FDF3DA";
     internal const string Amber = "#9A6700";
     internal const string Green = "#2F855A";
     internal const string GreenDeep = "#256B49";
-    internal const string GreenTint = "#E7F3EC";
     internal const string Red = "#B03A2E";
-    internal const string RedTint = "#F9E9E7";
 
     internal const string Serif = "Georgia,'Times New Roman',serif";
     internal const string Sans = "'Segoe UI',-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif";
@@ -68,7 +72,9 @@ public static class EmailLayout
           @media (max-width: 520px) {
             .oad-pad { padding-left: 18px !important; padding-right: 18px !important; }
             .oad-card { padding: 20px 20px 22px !important; }
-            .oad-title { font-size: 28px !important; line-height: 34px !important; }
+            .oad-title { font-size: 26px !important; line-height: 32px !important; }
+            .oad-q { font-size: 22px !important; line-height: 31px !important; }
+            .oad-name { display: none !important; }
           }
         </style>
         </head>
@@ -96,48 +102,66 @@ public static class EmailLayout
         </html>
         """;
 
-    /// <summary>The site's masthead: an optional dateline, the serif title, the gold rule.</summary>
+    /// <summary>A page title like the site's <c>.oad-banner</c>: serif, on the left, no rule under
+    /// it, with an optional line over it.</summary>
     public static string Masthead(string? dateline, string title)
     {
         var date = dateline is null
             ? ""
-            : $$"""<p style="margin:0 0 6px;text-align:center;font-family:{{Sans}};font-size:16px;line-height:24px;color:{{InkSoft}};">{{E(dateline)}}</p>""";
+            : $$"""<p style="margin:0 0 4px;font-family:{{Sans}};font-size:15px;line-height:22px;color:{{InkSoft}};">{{E(dateline)}}</p>""";
 
         return $$"""
             {{date}}
-            <h1 class="oad-title" style="margin:0;text-align:center;font-family:{{Serif}};font-size:32px;line-height:38px;font-weight:700;letter-spacing:-0.3px;color:{{Ink}};">{{E(title)}}</h1>
-            <table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:14px auto 26px;"><tr><td width="64" height="4" bgcolor="{{Gold}}" style="width:64px;height:4px;font-size:0;line-height:0;background-color:{{Gold}};border-radius:2px;">&nbsp;</td></tr></table>
+            <h1 class="oad-title" style="margin:0 0 22px;font-family:{{Serif}};font-size:30px;line-height:36px;font-weight:700;letter-spacing:-0.3px;color:{{Ink}};">{{E(title)}}</h1>
             """;
     }
 
-    /// <summary>A white card, like <c>.oad-box</c>.</summary>
+    /// <summary>A white card, like <c>.oad-box</c>: hairline border, 6px corners, no shadow.</summary>
     public static string Card(string inner) => $$"""
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{{CardBg}}" style="background-color:{{CardBg}};border:1px solid {{Line}};border-radius:14px;box-shadow:0 1px 2px rgba(34,51,77,0.06),0 4px 14px rgba(34,51,77,0.05);">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{{CardBg}}" style="background-color:{{CardBg}};border:1px solid {{Line}};border-radius:6px;">
         <tr><td class="oad-card" style="padding:24px 28px 26px;">
         {{inner}}
         </td></tr>
         </table>
         """;
 
-    /// <summary>The question card's heading row: "Question:" with the difficulty pill.</summary>
-    public static string QuestionHead(Difficulty level) => $$"""
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-        <td style="font-family:{{Sans}};font-size:23px;line-height:30px;font-weight:700;color:{{Ink}};">Question:</td>
-        <td align="right" style="text-align:right;">{{Badge(level)}}</td>
-        </tr></table>
-        """;
-
-    /// <summary>The tinted difficulty pill from <c>DifficultyBadge.razor</c>.</summary>
-    public static string Badge(Difficulty level)
+    /// <summary>
+    /// The line over the question, as on today's page: the date in bold, the page's name, and the
+    /// difficulty. A phone shows the date and the difficulty only, to keep it to one row.
+    /// </summary>
+    public static string QuestionLine(string date, Difficulty level, string siteUrl)
     {
-        var (tint, text, dot) = level switch
-        {
-            Difficulty.Easy => (GreenTint, GreenDeep, Green),
-            Difficulty.Hard => (RedTint, Red, Red),
-            _ => (GoldTint, Amber, Gold),
-        };
-        return $$"""<span style="display:inline-block;padding:4px 12px;border-radius:999px;background-color:{{tint}};color:{{text}};font-family:{{Sans}};font-size:14px;line-height:20px;font-weight:700;white-space:nowrap;"><span style="color:{{dot}};font-size:12px;">&#9679;</span>&nbsp;{{level}}</span>""";
+        var dot = $$"""<span style="color:{{InkFaint}};">&nbsp;·&nbsp;</span>""";
+        return $$"""<p style="margin:0 0 12px;font-family:{{Sans}};font-size:15px;line-height:24px;color:{{InkSoft}};"><b style="font-weight:700;color:{{Ink}};">{{E(date)}}</b><span class="oad-name"> {{dot}} Challenge of the day</span> {{dot}} {{DifficultyMark(level, siteUrl)}}</p>""";
     }
+
+    /// <summary>
+    /// The difficulty as the site's <c>DifficultyBadge.razor</c> shows it: a stump's rings and the
+    /// word in small capitals, both in the level's colour (issue 70, fix 2). The rings are pictures
+    /// from the site (<c>docs/brand/difficulty-rings.swift</c>), since mail apps don't all show the
+    /// SVG the site draws them with. They're decoration: an app that holds pictures back still
+    /// shows the word.
+    /// </summary>
+    public static string DifficultyMark(Difficulty level, string siteUrl)
+    {
+        var colour = level switch
+        {
+            Difficulty.Easy => GreenDeep,
+            Difficulty.Hard => Red,
+            _ => Amber,
+        };
+        var rings = $"{siteUrl.TrimEnd('/')}/img/rings-{level.ToString().ToLowerInvariant()}.png";
+        return $$"""<span style="white-space:nowrap;font-size:13px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:{{colour}};"><img src="{{E(rings)}}" width="18" height="18" alt="" style="display:inline-block;width:18px;height:18px;border:0;vertical-align:middle;margin:0 6px 2px 0;">{{level}}</span>""";
+    }
+
+    /// <summary>
+    /// The question as the headline: large, on the page, with no card or label (issue 70, fix 3).
+    /// A long one is set smaller, past the same length as on the site
+    /// (<see cref="Components.QuestionLines.LongQuestion"/>).
+    /// </summary>
+    public static string Question(string text) => Components.QuestionLines.IsLong(text)
+        ? $$"""<p style="margin:0;font-family:{{Sans}};font-size:20px;line-height:30px;color:{{Ink}};">{{E(text)}}</p>"""
+        : $$"""<p class="oad-q" style="margin:0;font-family:{{Sans}};font-size:25px;line-height:36px;letter-spacing:-0.1px;color:{{Ink}};">{{E(text)}}</p>""";
 
     /// <summary>Body text at the size the site sets a question in.</summary>
     public static string Lead(string text, string margin = "0") =>
@@ -148,17 +172,18 @@ public static class EmailLayout
         $$"""<p style="margin:{{margin}};font-family:{{Sans}};font-size:16px;line-height:25px;color:{{InkSoft}};">{{E(text)}}</p>""";
 
     /// <summary>
-    /// The teaser's picture, the width of the card. The width attribute is for Outlook, which
-    /// ignores the style and would otherwise draw it full size; everyone else shrinks it to fit.
+    /// The teaser's picture, the width of the email's column, with no frame and 4px corners as on
+    /// the site. The width attribute is for Outlook, which ignores the style and would otherwise
+    /// draw it full size; everyone else shrinks it to fit.
     /// </summary>
     public static string Picture(string url, string description) =>
-        $$"""<img src="{{E(url)}}" alt="{{E(description)}}" width="486" style="display:block;width:100%;max-width:486px;height:auto;margin:18px 0 0;border:1px solid {{Line}};border-radius:10px;font-family:{{Sans}};font-size:15px;line-height:22px;color:{{InkSoft}};">""";
+        $$"""<img src="{{E(url)}}" alt="{{E(description)}}" width="544" style="display:block;width:100%;max-width:544px;height:auto;margin:20px 0 0;border:0;border-radius:4px;font-family:{{Sans}};font-size:15px;line-height:22px;color:{{InkSoft}};">""";
 
-    /// <summary>The green primary button, like <c>.oad-btn-green</c>.</summary>
+    /// <summary>The green primary button, like <c>.oad-btn-green</c>: on the left, 6px corners.</summary>
     public static string Button(string href, string label) => $$"""
-        <table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;"><tr>
-        <td align="center" bgcolor="{{Green}}" style="border-radius:10px;background-color:{{Green}};">
-        <a href="{{E(href)}}" style="display:inline-block;padding:14px 30px;font-family:{{Sans}};font-size:17px;line-height:22px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:10px;">{{E(label)}}</a>
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0;"><tr>
+        <td align="center" bgcolor="{{Green}}" style="border-radius:6px;background-color:{{Green}};">
+        <a href="{{E(href)}}" style="display:inline-block;padding:14px 30px;font-family:{{Sans}};font-size:17px;line-height:22px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:6px;">{{E(label)}}</a>
         </td></tr></table>
         """;
 
@@ -179,7 +204,7 @@ public static class EmailLayout
         $$"""<p style="margin:{{margin}};font-family:{{Sans}};font-size:14px;line-height:22px;color:{{InkSoft}};">{{html}}</p>""";
 
     /// <summary>The site's own footer tagline.</summary>
-    public static string Tagline => FooterLine("Stumpty · one puzzle a day to sharpen how you think.");
+    public static string Tagline => FooterLine("Stumpty · one puzzle a day. No hints, no archive.");
 
     /// <summary>The soft ink, for links that sit in the footer.</summary>
     public static string FooterLink(string href, string label) => Link(href, label, InkSoft);

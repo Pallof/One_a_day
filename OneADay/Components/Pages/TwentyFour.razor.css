@@ -176,7 +176,7 @@
     min-height: 48px;
     background: #fff;
     border: 1.5px solid var(--line);
-    border-radius: 10px;
+    border-radius: 6px;
     color: var(--ink);
     font-family: inherit;
     font-size: 1.25rem;
@@ -254,7 +254,7 @@
 .tf-pass {
     background: #fff;
     border: 1.5px solid var(--field);
-    border-radius: 10px;
+    border-radius: 6px;
     padding: 0.75rem 1.4rem;
     font-weight: 700;
     font-family: inherit;
@@ -302,7 +302,7 @@
     background: var(--paper);
     border: 1px solid var(--line);
     padding: 0.6rem 0.9rem;
-    border-radius: 8px;
+    border-radius: 6px;
     font-size: 0.98rem;
 }
 
@@ -325,7 +325,7 @@
     width: 100%;
     padding: 0.95rem 1.2rem;
     border: none;
-    border-radius: 10px;
+    border-radius: 6px;
     font-size: 1.02rem;
     font-weight: 700;
     font-family: inherit;
@@ -442,7 +442,7 @@
 
 .tf-row-you {
     background: var(--blue-tint);
-    border-radius: 8px;
+    border-radius: 6px;
     color: var(--blue-deep);
     font-weight: 700;
 }
@@ -495,11 +495,11 @@
 }
 
 .tf-mode:first-child {
-    border-radius: 10px 0 0 10px;
+    border-radius: 6px 0 0 6px;
 }
 
 .tf-mode:last-child {
-    border-radius: 0 10px 10px 0;
+    border-radius: 0 6px 6px 0;
     border-left: none;
 }
 

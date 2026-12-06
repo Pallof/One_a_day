@@ -127,6 +127,10 @@ its data is. For the headline numbers, the Monday email (requirements 22–29) n
     one answer, or called a hand impossible, that day), **hands solved**, **hands passed**, and hands
     **called impossible**, rightly and wrongly apart (from 2026-10-29). Passing is a hand but not a
     submission, so it makes no player and no visitor. A right call isn't counted as a hand solved.
+    24 Blitz hands count here with the normal game's. **24 Blitz games** are counted too *(from
+    2026-12-05, the author's request)*: each game once, when it ends, at 5:00 or when its page goes,
+    with its score added to the day's points and kept as the day's best if it beats it. A score below
+    zero counts like any other. No browser note is needed: a game starts with Go, in a live page.
 
 The existing per-puzzle stats (every answer submitted, and how many were right) stay as they are.
 
@@ -152,7 +156,8 @@ The existing per-puzzle stats (every answer submitted, and how many were right) 
 15. **Subscribers**: the latest list size and its date, and confirmations and unsubscribes in the
     range.
 16. **Twenty Four**: players (per day, added up), hands solved and passed, and hands called
-    impossible rightly and wrongly, in the range.
+    impossible rightly and wrongly, in the range; then 24 Blitz games, the best score and the
+    average score, or "None yet" with no game.
 17. **Every percentage shows its count beside it** (*"58% · 7 of 12"*). Below 20 browsers, a
     figure is marked **too few to judge** — at that size, one browser moves it by five points.
 18. Plain bars drawn with CSS, no chart library — the project keeps its no-packages rule.
@@ -193,7 +198,8 @@ The existing per-puzzle stats (every answer submitted, and how many were right) 
     from the Mac's data.
 27. **What it says**, headline numbers first: visitors (added up, and day by day), back the next
     day, had visited in the week before, recycled days, the list's size with the week's
-    confirmations and unsubscribes, Twenty Four players and hands. Then one block per puzzle that
+    confirmations and unsubscribes, Twenty Four players and hands, and 24 Blitz games with the best
+    and average score (or that there were none). Then one block per puzzle that
     ran or was opened: when it ran and its share of viewers, saw → tried → solved, solve rate, and
     attempts to solve with the average. A puzzle that ran with nobody opening it is still listed,
     and a week with nothing counted still sends and says so — silence would look like the summary
@@ -325,6 +331,12 @@ All mutation-verified: 43 deliberate breaks on 2026-10-07, each failing the test
 
 - [ ] The live site writes `metrics.json` within a minute of a visit
 - [ ] `sh deploy/pull-live-data.sh` brings the live numbers into admin
+- [x] **24 Blitz games**, each mutation-verified on 2026-12-05: a game counted once when it ends,
+      with its score (one below zero too), and when its page is left mid-game
+      (`TwentyFourBlitzPageTests`); a range adds up games and points, its best is the best day's, and
+      a range with no game has no best or average (`MetricsReportTests`); the weekly summary says
+      both ways, in both versions (`WeeklySummaryTests`); the new fields pass the scan for
+      unexpected fields in `metrics.json`
 - [x] Using the site on the Mac — the challenge and a 24 answer, then a shutdown — leaves
       `metrics.json` untouched (same checksum and timestamp)
 - [ ] The first Monday summary arrives. Deployed after 7am on a Monday, or later in the week, it

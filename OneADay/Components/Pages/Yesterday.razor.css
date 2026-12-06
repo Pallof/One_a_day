@@ -28,7 +28,7 @@
 
 .ys-veil {
     position: relative;
-    border-radius: 10px;
+    border-radius: 6px;
 }
 
 .ys-content {
@@ -57,7 +57,7 @@
     gap: 0.4rem;
     background: rgba(252, 251, 246, 0.55);
     border: 2px dashed var(--blue);
-    border-radius: 10px;
+    border-radius: 6px;
     font-size: 0.97rem;
     font-weight: 700;
     font-family: inherit;
@@ -80,7 +80,7 @@
     display: block;
     max-width: 100%;
     max-height: 320px;
-    border-radius: 10px;
+    border-radius: 4px;
     border: 1px solid var(--line);
     margin-top: 0.9rem;
     background: #fff;

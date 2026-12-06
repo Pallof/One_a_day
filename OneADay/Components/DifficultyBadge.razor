@@ -1,7 +1,26 @@
-<span class="diff-badge diff-@Level.ToString().ToLowerInvariant()">
-    <span class="diff-dot"></span>@Level
+@* A question's difficulty as the rings on a stump's top, the mascot's stump (issue 70, fix 2): the
+   bark ring, then one more ring for each step up, with the word beside them. It was a tinted pill
+   with a coloured dot, a stock template look. The rings are decoration; the word is what a screen
+   reader reads. *@
+<span class="diff-mark diff-@Level.ToString().ToLowerInvariant()">
+    <svg class="diff-rings" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+        @foreach (var r in Rings(Level))
+        {
+            <circle cx="10" cy="10" r="@r" />
+        }
+        <circle class="diff-core" cx="10" cy="10" r="1.3" />
+    </svg>
+    @Level
 </span>
 
 @code {
     [Parameter, EditorRequired] public Difficulty Level { get; set; }
+
+    /// <summary>The rings' radii, outside in: the bark, then one for each step up from Easy.</summary>
+    public static IReadOnlyList<double> Rings(Difficulty level) => level switch
+    {
+        Difficulty.Easy => [9],
+        Difficulty.Medium => [9, 5.5],
+        _ => [9, 6, 3],
+    };
 }

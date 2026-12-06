@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -277,7 +278,8 @@ public class SubscriptionTests
 
     // ==== email content =========================================================
 
-    private static readonly DigestLinks Links = new("https://site/", "https://site/unsubscribe?token=abc123");
+    private static readonly DigestLinks Links =
+        new("https://site/", "https://site/unsubscribe?token=abc123", "https://site/twentyfour/blitz");
 
     private static MailContent Digest(string question = "Q?", DigestPicture? picture = null,
                                       Difficulty difficulty = Difficulty.Easy) =>
@@ -298,7 +300,9 @@ public class SubscriptionTests
         foreach (var version in new[] { mail.Body, Rendered(mail) })
         {
             Assert.Contains("What has keys but can't open locks?", version);
-            Assert.DoesNotContain("hint", version, StringComparison.OrdinalIgnoreCase);
+            // The footer's tagline says there are none ("No hints, no archive.", the author's words of
+            // 2026-12-05); anything else about a hint would be an offer.
+            Assert.DoesNotContain("hint", version.Replace("No hints, no archive.", ""), StringComparison.OrdinalIgnoreCase);
         }
     }
 
@@ -322,6 +326,21 @@ public class SubscriptionTests
         Assert.Contains("Solve today's challenge: https://site/", mail.Body);
     }
 
+    /// <summary>
+    /// Under the button, both versions invite the reader to 24 Blitz (the author's request,
+    /// 2026-12-05): the styled one with "24 Blitz" as the link, the plain one with the address.
+    /// </summary>
+    [Fact]
+    public void Both_versions_invite_the_reader_to_24_Blitz()
+    {
+        var mail = Digest();
+
+        Assert.Matches(@"Got five minutes\? Try <a href=""https://site/twentyfour/blitz""[^>]*>24 Blitz</a>: make 24 from as many hands as you can\.",
+            Rendered(mail));
+        Assert.Contains("Got five minutes? Try 24 Blitz: make 24 from as many hands as you can.\nhttps://site/twentyfour/blitz",
+            mail.Body.ReplaceLineEndings("\n"));
+    }
+
     [Fact]
     public void A_teaser_with_a_picture_shows_it_and_says_what_it_shows()
     {
@@ -331,7 +350,7 @@ public class SubscriptionTests
         var picture = new DigestPicture("https://site/teaser-images/poles.png", "Two poles, d = ? apart.");
         var mail = Digest(picture: picture);
 
-        Assert.Matches(@"<img src=""https://site/teaser-images/poles.png"" alt=""Two poles, d = \? apart."" width=""486""", mail.Html);
+        Assert.Matches(@"<img src=""https://site/teaser-images/poles.png"" alt=""Two poles, d = \? apart."" width=""544""", mail.Html);
         Assert.Contains("(Picture: Two poles, d = ? apart. See it on the site.)", mail.Body);
 
         var plain = Digest();
@@ -374,16 +393,113 @@ public class SubscriptionTests
         Assert.Contains("Is 3 < 5 & 5 > 3?", Rendered(mail));
     }
 
+    /// <summary>
+    /// The difficulty is the site's: a stump's rings and the word, both in the level's colour (issue
+    /// 70, fix 2). The rings are pictures on the site, one for each level, so each must be there.
+    /// </summary>
     [Theory]
-    [InlineData(Difficulty.Easy, "#E7F3EC")]
-    [InlineData(Difficulty.Medium, "#FDF3DA")]
-    [InlineData(Difficulty.Hard, "#F9E9E7")]
-    public void The_difficulty_pill_uses_the_sites_colour_for_each_level(Difficulty level, string tint)
+    [InlineData(Difficulty.Easy, "#256B49")]
+    [InlineData(Difficulty.Medium, "#9A6700")]
+    [InlineData(Difficulty.Hard, "#B03A2E")]
+    public void The_difficulty_shows_the_sites_rings_and_word_in_its_colour(Difficulty level, string colour)
     {
         var mail = Digest(difficulty: level);
+        var name = level.ToString().ToLowerInvariant();
 
-        Assert.Contains($"background-color:{tint}", mail.Html);
+        Assert.Matches(
+            $@"<span style=""[^""]*color:{colour};""><img src=""https://site/img/rings-{name}.png""[^>]*alt=""""[^>]*>{level}</span>",
+            mail.Html);
+        Assert.True(File.Exists(Path.Combine(FindRepoRoot(), "OneADay", "wwwroot", "img", $"rings-{name}.png")),
+            $"rings-{name}.png isn't in wwwroot/img, so the email would show a broken picture");
         Assert.Contains($"· {level}", mail.Subject);
+    }
+
+    /// <summary>
+    /// Like today's page (issue 70, fixes 1 and 3): one small line gives the date, the page's name
+    /// and the difficulty, and the question is the headline under it, large, with no title over it,
+    /// no card around it and no "Question:" label. Then the button.
+    /// </summary>
+    [Fact]
+    public void The_question_is_the_headline_under_one_small_line()
+    {
+        // The body only: the subject in the head's title has the date and level too.
+        var page = Rendered(Digest("What has keys but can't open locks?", difficulty: Difficulty.Hard));
+        var html = page[page.IndexOf("<body", StringComparison.Ordinal)..];
+
+        var order = new[] { "Friday, September 11", "Challenge of the day", ">Hard<",
+                            ">What has keys but can't open locks?<", ">Solve today's challenge<" }
+            .Select(text => html.IndexOf(text, StringComparison.Ordinal)).ToList();
+        Assert.DoesNotContain(-1, order);
+        Assert.Equal(order.Order(), order);
+
+        Assert.Contains("font-size:25px;line-height:36px;letter-spacing:-0.1px;color:#22334D;\">What has keys", html);
+        Assert.DoesNotContain("Question:", html);
+        Assert.DoesNotContain("<h1", html);
+        // The question's on the page, not in a card: nothing before it opens a card's table.
+        Assert.DoesNotContain("border:1px solid", html[..order[3]]);
+    }
+
+    /// <summary>
+    /// A phone shows the date and the difficulty only, to keep the line to one row, as the site does;
+    /// the page's name sits in the part the phone hides.
+    /// </summary>
+    [Fact]
+    public void On_a_phone_the_line_drops_the_pages_name()
+    {
+        var mail = Digest();
+
+        Assert.Matches(@"<span class=""oad-name"">[^<]*<span[^>]*>&nbsp;·&nbsp;</span> Challenge of the day</span>", mail.Html);
+        // Inside the phone's rules, not after them: a run of rules, then this one.
+        Assert.Matches(@"@media \(max-width: 520px\) \{(?:\s*\.[^{]+\{[^}]*\})*\s*\.oad-name \{ display: none !important; \}", mail.Html);
+    }
+
+    /// <summary>
+    /// Past the same length as on the site (QuestionLines.LongQuestion), the question is set smaller,
+    /// so the longest don't arrive as a wall of big type.
+    /// </summary>
+    [Fact]
+    public void A_long_question_is_set_smaller_as_on_the_site()
+    {
+        var atTheLimit = new string('a', OneADay.Components.QuestionLines.LongQuestion);
+        var past = atTheLimit + "a";
+
+        Assert.Contains($"font-size:25px;line-height:36px;letter-spacing:-0.1px;color:#22334D;\">{atTheLimit}<", Digest(atTheLimit).Html);
+        Assert.Contains($"font-size:20px;line-height:30px;color:#22334D;\">{past}<", Digest(past).Html);
+    }
+
+    /// <summary>
+    /// The emails draw corners like the site (issue 70, fix 4): 6px or less, cards with no shadow,
+    /// and no gold rule under a title. Pills (999px) are only the summary's "too few to judge" tags.
+    /// </summary>
+    [Fact]
+    public void Every_email_has_the_sites_corners_and_no_shadow_or_gold_rule()
+    {
+        var htmls = new[]
+        {
+            SubscriptionMail.Confirmation("https://site/subscribe/confirm?token=t", "https://site/").Html,
+            Digest().Html,
+            Digest(picture: new DigestPicture("https://site/teaser-images/p.png", "p")).Html,
+        };
+
+        foreach (var html in htmls)
+        {
+            var radii = Regex.Matches(html, @"border-radius:(\d+)px").Select(m => int.Parse(m.Groups[1].Value)).ToList();
+            Assert.NotEmpty(radii);
+            Assert.All(radii, r => Assert.InRange(r, 1, 6));
+            Assert.DoesNotContain("box-shadow", html);
+            Assert.DoesNotContain("#F0A500", html);   // the gold rule's colour
+        }
+    }
+
+    /// <summary>The titles of the other emails sit on the left, like the site's page titles.</summary>
+    [Fact]
+    public void The_confirmations_title_is_on_the_left()
+    {
+        var html = SubscriptionMail.Confirmation("https://site/subscribe/confirm?token=t", "https://site/").Html;
+
+        var title = Regex.Match(html, @"<h1 [^>]*>Confirm your email</h1>").Value;
+        Assert.NotEmpty(title);
+        Assert.DoesNotContain("text-align:center", title);
     }
 
     [Fact]
@@ -668,6 +784,8 @@ public class DailyDigestTests : IDisposable
         var mail = Assert.Single(mailer.Sent);
 
         Assert.Contains($"https://site/unsubscribe?token={token}", mail.Body);
+        // The invite to 24 Blitz is the site's own address too, made absolute.
+        Assert.Contains("https://site/twentyfour/blitz", mail.Body);
         Assert.Equal($"<https://site/unsubscribe?token={token}>", mail.Headers!["List-Unsubscribe"]);
         Assert.Equal("List-Unsubscribe=One-Click", mail.Headers["List-Unsubscribe-Post"]);
     }

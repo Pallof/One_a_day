@@ -1,41 +1,32 @@
-/* Tinted pill rather than a solid block: at this size a saturated fill next to the
-   question competes with it, and the tint + coloured dot still reads at a glance. */
-.diff-badge {
+/* The rings and the word share the difficulty's colour; each passes 4.5:1 on the paper and on a
+   white card. Small capitals, so it reads as a label and not as part of the question. */
+.diff-mark {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
-    padding: 0.25rem 0.75rem;
-    border-radius: 999px;
-    font-size: 0.88rem;
+    gap: 0.4rem;
+    font-size: 0.8rem;
     font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    line-height: 1;
     white-space: nowrap;
     vertical-align: middle;
 }
 
-.diff-dot {
-    width: 0.55rem;
-    height: 0.55rem;
-    border-radius: 50%;
+.diff-rings {
+    width: 1.2rem;
+    height: 1.2rem;
     flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
 }
 
-.diff-easy {
-    background: var(--green-tint);
-    color: var(--green-deep);
+.diff-rings .diff-core {
+    fill: currentColor;
+    stroke: none;
 }
 
-.diff-easy .diff-dot { background: var(--green); }
-
-.diff-medium {
-    background: var(--gold-tint);
-    color: var(--amber);
-}
-
-.diff-medium .diff-dot { background: var(--gold); }
-
-.diff-hard {
-    background: var(--red-tint);
-    color: var(--red);
-}
-
-.diff-hard .diff-dot { background: var(--red); }
+.diff-easy { color: var(--green-deep); }
+.diff-medium { color: var(--amber); }
+.diff-hard { color: var(--red); }

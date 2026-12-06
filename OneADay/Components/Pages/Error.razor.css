@@ -15,7 +15,7 @@
 .err-home {
     display: inline-block;
     padding: 0.85rem 1.4rem;
-    border-radius: 10px;
+    border-radius: 6px;
     font-weight: 700;
     color: var(--blue-deep);
     background: var(--blue-tint);

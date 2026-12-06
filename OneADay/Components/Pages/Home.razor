@@ -1,23 +1,16 @@
 @page "/"
-@using System.Globalization
 @inject DailySchedule Schedule
 
 <PageTitle>Stumpty · Challenge of the day</PageTitle>
 
 <div class="oad-home">
-    @* Today's date, not the teaser's. The distinction matters: with the recycling
-       box the teaser on screen may have been written months ago, so printing its
-       own date would give away that the puzzle is a repeat. AppTime.Today is the
-       Pacific clock the whole schedule runs on, so this always agrees with the
-       countdown and with which challenge is live. *@
-    <p class="oad-dateline">@AppTime.Today.ToString("dddd, MMMM d", CultureInfo.InvariantCulture)</p>
-
-    <div class="oad-banner">Challenge of the day</div>
-
+    @* No masthead over today's challenge: its date, name and difficulty are one small line over
+       the question, in ChallengeView (issue 70, fix 1). With no challenge at all, the page keeps
+       a title. *@
     @if (_teaser is null)
     {
+        <h1 class="oad-banner">Challenge of the day</h1>
         <div class="oad-box">
-            <h2>Question:</h2>
             <p>No brain teaser has been posted yet. Check back soon!</p>
         </div>
     }
