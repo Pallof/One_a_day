@@ -51,6 +51,18 @@ public sealed class TwentyFourCounts
 
     /// <summary>Hands called impossible that could.</summary>
     public int ImpossibleWrong { get; set; }
+
+    /// <summary>
+    /// 24 Blitz games that ended that day, at 5:00 or when their page went (from 2026-12-05). Their
+    /// hands are in the counts above too, with the normal game's.
+    /// </summary>
+    public int BlitzGames { get; set; }
+
+    /// <summary>Those games' scores added up, for the average. A score can be below zero (PRD 07).</summary>
+    public int BlitzPoints { get; set; }
+
+    /// <summary>The day's best Blitz score, or null on a day with no game.</summary>
+    public int? BlitzBest { get; set; }
 }
 
 public sealed class SubscriberCounts
@@ -167,6 +179,13 @@ public sealed class MetricsStore : IDisposable
     public void RecordImpossibleCall(DateOnly day, bool right) => Change(day, d =>
     {
         if (right) { d.TwentyFour.ImpossibleRight++; } else { d.TwentyFour.ImpossibleWrong++; }
+    });
+
+    public void RecordBlitzGame(DateOnly day, int score) => Change(day, d =>
+    {
+        d.TwentyFour.BlitzGames++;
+        d.TwentyFour.BlitzPoints += score;
+        d.TwentyFour.BlitzBest = Math.Max(d.TwentyFour.BlitzBest ?? score, score);
     });
 
     public void RecordConfirmation(DateOnly day) => Change(day, d => d.Subscribers.Confirmations++);

@@ -187,6 +187,7 @@ public class MetricsStoreTests : IDisposable
         store.RecordTwentyFourHand(Day, solved: false);
         store.RecordImpossibleCall(Day, right: true);
         store.RecordImpossibleCall(Day, right: false);
+        store.RecordBlitzGame(Day, 4);
         store.RecordConfirmation(Day);
         store.RecordUnsubscribe(Day);
         store.SetSubscriberTotals(Day, 5, 2);
@@ -197,6 +198,7 @@ public class MetricsStoreTests : IDisposable
             "SavedAtUtc", "Days", "Visitors", "New", "BackFromYesterday", "BackWithinWeek",
             "BackAfterLonger", "Puzzles", "Saw", "Tried", "Solved", "SolvedIn", "SolveAttempts",
             "TwentyFour", "Players", "HandsSolved", "HandsPassed", "ImpossibleRight", "ImpossibleWrong",
+            "BlitzGames", "BlitzPoints", "BlitzBest",
             "Subscribers", "Confirmed",
             "Pending", "Confirmations", "Unsubscribes",
         };

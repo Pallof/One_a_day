@@ -882,6 +882,9 @@
     private void EndGame()
     {
         _gameEnded = true;
+        // Every game ends here exactly once, so this is where it's counted for admin and the
+        // weekly summary (PRD 16), whatever the score and whether or not it makes the board.
+        Metrics.BlitzGame(_game!.Score);
         _ticker?.Dispose();
         _ticker = null;
         OnScreen.ClearHand(_hand);

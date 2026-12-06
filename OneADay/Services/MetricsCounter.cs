@@ -91,6 +91,23 @@ public sealed class MetricsCounter(
     public Task TwentyFourPassAsync() => Step((note, day) =>
         (note, () => store.RecordTwentyFourHand(day, solved: false)));
 
+    /// <summary>
+    /// A 24 Blitz game ended, at 5:00 or when its page went, with this score. No note to write: a
+    /// game starts with Go, in a live page, so a page fetched as plain HTML never has one; and it
+    /// must count even when the page is closing and the browser can no longer be asked.
+    /// </summary>
+    public void BlitzGame(int score)
+    {
+        try
+        {
+            store.RecordBlitzGame(_today(), score);
+        }
+        catch (Exception e)
+        {
+            log.LogWarning(e, "Couldn't count a 24 Blitz game");
+        }
+    }
+
     private Task TwentyFourPlay(Action<DateOnly> count) => Step((note, day) =>
     {
         var (next, visit) = note.Visit(day);

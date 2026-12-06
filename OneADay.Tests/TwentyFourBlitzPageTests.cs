@@ -552,6 +552,36 @@ public class TwentyFourBlitzPageTests : BunitContext
         Assert.Empty(_board.Blitz.AllTime);
     }
 
+    /// <summary>
+    /// Every game is counted once, when it ends, with its score, for admin and the weekly summary
+    /// (PRD 16): one below zero too, which never makes the board, and leaving the page after the
+    /// end doesn't count it again.
+    /// </summary>
+    [Fact]
+    public async Task Each_game_is_counted_once_when_it_ends_with_its_score()
+    {
+        var page = Playing(3, 3, 8, 8);
+        page.Find("button.tf-call").Click();   // wrong: -1
+
+        await Tick(page, TimeSpan.FromMinutes(5));
+        await DisposeComponentsAsync();
+
+        var day = _metrics.Read().Days[MetricsData.Key(AppTime.Today)].TwentyFour;
+        Assert.Equal((1, -1, (int?)-1), (day.BlitzGames, day.BlitzPoints, day.BlitzBest));
+    }
+
+    [Fact]
+    public async Task A_game_left_mid_way_is_counted_too()
+    {
+        var page = Playing(6, 6, 6, 6);
+        Solve(page, "6 + 6 + 6 + 6");
+
+        await DisposeComponentsAsync();
+
+        var day = _metrics.Read().Days[MetricsData.Key(AppTime.Today)].TwentyFour;
+        Assert.Equal((1, 1, (int?)1), (day.BlitzGames, day.BlitzPoints, day.BlitzBest));
+    }
+
     [Fact]
     public async Task Leaving_mid_game_ends_it_and_its_score_stands()
     {

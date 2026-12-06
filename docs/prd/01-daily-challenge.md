@@ -20,7 +20,7 @@ It never shows the puzzle's own date: puzzles get recycled, and the date would g
   if there are no teasers at all, a friendly "check back soon".
 - Never a teaser pinned to a later date, nor one that arrived today. A new teaser dated ahead can
   run early, since dates set the order of new teasers rather than their day.
-- **A visitor's teaser credits them** at the foot of the question card: *"Today's question was
+- **A visitor's teaser credits them** under the question: *"Today's question was
   given by Sam Rivera"* *(author's decision, 2026-10-30)*, from the teaser's **Suggested by**
   ([PRD 05](05-authoring-and-admin.md)), which carries the name they gave the Suggest a teaser
   form ([PRD 06](06-community-feedback.md)), cleaned the same way, and wrapped wherever it must so
@@ -35,7 +35,7 @@ It never shows the puzzle's own date: puzzles get recycled, and the date would g
 
 ### Dates and the clock
 
-- A **dateline** above the masthead shows **today's** date (*"Tuesday, September 1"*), never the
+- The line over the question shows **today's** date (*"Tuesday, September 1"*), never the
   teaser's — with recycling the two routinely differ.
 - Days roll over at **midnight `America/Los_Angeles`**, correct through daylight saving, wherever
   the server runs.
@@ -60,7 +60,7 @@ It never shows the puzzle's own date: puzzles get recycled, and the date would g
 
 - A **dialog** announces the solve, with the countdown, the explanation and the statistics.
   *History: the countdown used to sit only below the answer box, off-screen on most displays.*
-- The page keeps *"Please come back soon for when the next challenge arrives!"*, a countdown
+- The page keeps *"Hope to see you tomorrow! Next Puzzle in"* *(the author's words, 2026-12-05)*, a countdown
   **ticking each second** to midnight Pacific, and a note naming the time zone — so closing the
   dialog loses nothing.
 - At zero the page **reloads itself** with the new challenge.
@@ -147,7 +147,7 @@ honest; it doesn't stop a determined one.
 
 - [x] Home shows today's teaser; a day with no new or pinned teaser recycles one
       ([PRD 08](08-recycling-rotation.md), `DailyScheduleTests`)
-- [x] **No date is ever shown for the teaser itself** — only today's dateline
+- [x] **No date is ever shown for the teaser itself** — only today's date, in the line over the question
 - [x] A teaser pinned to a later date never renders on `/`, nor one that arrived today
       (`DailyScheduleTests`). *Until 2026-11-04: "Future teasers never render", when every date
       was a promise.*

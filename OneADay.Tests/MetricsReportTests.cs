@@ -188,4 +188,40 @@ public class MetricsReportTests
 
         Assert.Equal((3, 8), (report.ImpossibleRight, report.ImpossibleWrong));
     }
+
+    /// <summary>
+    /// 24 Blitz over the range: games and points add up, and the best is the best of any day's. A
+    /// day with no game has no best, so it can't lift a week of scores below zero to nothing.
+    /// </summary>
+    [Fact]
+    public void Blitz_games_add_up_and_the_best_is_the_best_days()
+    {
+        On(Today.AddDays(-3)).TwentyFour = new TwentyFourCounts { BlitzGames = 2, BlitzPoints = -3, BlitzBest = -1 };
+        On(Today.AddDays(-1)).TwentyFour = new TwentyFourCounts { HandsSolved = 4 };   // no game
+        On(Today).TwentyFour = new TwentyFourCounts { BlitzGames = 1, BlitzPoints = -2, BlitzBest = -2 };
+
+        var report = Build();
+
+        Assert.Equal((3, -5, (int?)-1, "-1.7"),
+            (report.BlitzGames, report.BlitzPoints, report.BlitzBest, report.BlitzAverage));
+    }
+
+    /// <summary>An average that rounds to nothing reads "0", never "-0" (cold review, 2026-12-05).</summary>
+    [Fact]
+    public void A_Blitz_average_just_below_zero_reads_0()
+    {
+        On(Today).TwentyFour = new TwentyFourCounts { BlitzGames = 30, BlitzPoints = -1, BlitzBest = 2 };
+
+        Assert.Equal("0", Build().BlitzAverage);
+    }
+
+    [Fact]
+    public void A_range_with_no_Blitz_game_has_no_best_or_average()
+    {
+        On(Today).TwentyFour = new TwentyFourCounts { HandsSolved = 3 };
+
+        var report = Build();
+
+        Assert.Equal((0, (int?)null, (string?)null), (report.BlitzGames, report.BlitzBest, report.BlitzAverage));
+    }
 }

@@ -1,3 +1,4 @@
+@using System.Globalization
 @using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
 @inject StatsStore Stats
 @inject ProtectedLocalStorage LocalStorage
@@ -21,12 +22,35 @@
 }
 
 <div class="cv">
-    @* The credit's lines count with the question's: its picture gives way to both. *@
-    <div class="oad-box cv-question" style="--q-lines: @(QuestionLines.Of(Teaser.Question) + (credit is null ? 0 : QuestionLines.Of(credit)))">
+    @* The question is the loudest thing on the page, so it sits on the page itself, large, with
+       no card round it; the answer box is the one card (issue 70, fix 3). Its heading is for
+       screen readers, who find their way by headings; on screen the size says it. A long
+       question is set smaller, so it still fits a laptop's window. The credit's lines count with
+       the question's: its picture gives way to both. *@
+    <div class="cv-question @(QuestionLines.IsLong(Teaser.Question) ? "cv-question-long" : null)"
+         style="--q-lines: @QuestionLines.OnChallenge(Teaser.Question, credit)">
+        @* One small line over the question, where a big centred "Challenge of the day" and a gold
+           rule used to be (issue 70, fix 1): the date and the page's name, which together are the
+           page's heading, then the difficulty. The date is inside the heading because the router
+           moves focus to the heading on arrival, and a screen reader starts reading there. A phone
+           hides the name on screen to keep the line to one row.
+           Today's date, not the teaser's: with the recycling box the teaser may have been written
+           months ago, so its own date would give away that the puzzle is a repeat. It's the day the
+           puzzle on screen was loaded (_day), so a page left open past midnight keeps the date
+           of the puzzle it shows (cold review, 2026-12-05). *@
         <div class="cv-question-head">
-            <h2>Question:</h2>
+            @if (IsDaily)
+            {
+                <h1 class="cv-title">
+                    <span class="cv-day">@_day.ToString("dddd, MMMM d", CultureInfo.InvariantCulture)</span>
+                    <span class="cv-sep cv-name-sep" aria-hidden="true">·</span>
+                    <span class="cv-name">Challenge of the day</span>
+                </h1>
+                <span class="cv-sep" aria-hidden="true">·</span>
+            }
             <DifficultyBadge Level="Teaser.Difficulty" />
         </div>
+        <h2 class="cv-sr-only">Question</h2>
         @if (!string.IsNullOrWhiteSpace(Note))
         {
             <p class="cv-note">@Note</p>
@@ -50,8 +74,8 @@
     <div class="cv-side">
     @* No hint, though the bank still holds one for most teasers (author's decision,
        2026-10-27; PRD 03). *@
-    <div class="oad-box">
-        <h2 id="cv-answer-label">Submission:</h2>
+    <div class="oad-box cv-answer">
+        <h2 id="cv-answer-label">Your answer</h2>
         @* @bind:after gives us a keystroke hook without fighting @bind:event for the
            oninput handler — it's what resets the quiet-period clock. The heading doubles as
            the box's label for screen readers. *@
@@ -115,15 +139,12 @@
         }
     </div>
 
-    @* Its own container, outside the submission box — the way to yesterday's
-       answer, which is the one solution it's fair to publish. Daily page only. *@
+    @* The way to yesterday's answer, which is the one solution it's fair to publish. A plain
+       link under the answer box rather than a card of its own, so the answer box stays the one
+       card (issue 70, fix 3). Daily page only. *@
     @if (IsDaily)
     {
-        <div class="oad-box cv-yesterday-box">
-            <a class="cv-yesterday" href="yesterday">
-                <span>See yesterday's solution</span>
-            </a>
-        </div>
+        <a class="cv-yesterday" href="yesterday">See yesterday's solution</a>
     }
 
     @* The countdown used to live only here, below the submission box and below the
@@ -133,7 +154,7 @@
     @if (_solved && IsDaily)
     {
         <div class="cv-next">
-            <p class="cv-next-msg">Please come back soon for when the next challenge arrives!</p>
+            <p class="cv-next-msg">Hope to see you tomorrow! Next Puzzle in</p>
             <div class="cv-next-timer">@FormatCountdown(AppTime.UntilNextChallenge)</div>
             <p class="cv-next-sub">New challenge at midnight (Pacific Time)</p>
         </div>
@@ -227,6 +248,13 @@
 
     private Guid _renderedTeaserId;
 
+    /// <summary>
+    /// The Pacific day the puzzle on screen was loaded, for the line over the question. Set once
+    /// per puzzle, not on every redraw: typing redraws the page, and past midnight that put
+    /// tomorrow's date over the puzzle still showing (cold review, 2026-12-05).
+    /// </summary>
+    private DateOnly _day;
+
     /// <summary>The puzzle last counted as seen, so a new one (at midnight) counts too.</summary>
     private Guid _countedSeenId;
 
@@ -298,6 +326,7 @@
             return;
         }
         _renderedTeaserId = Teaser.Id;
+        _day = DateOnly.FromDateTime(AppTime.ToPacific(Clock.GetUtcNow().UtcDateTime));
         _submission = string.Empty;
         _feedback = null;
         _solved = false;
@@ -483,7 +512,7 @@
         {
             _feedback = CanReveal
                 ? "Not quite. Try again, or reveal the solution."
-                : "Not quite. Stretch that brain and try again!";
+                : "Not quite. Try again.";
 
             switch (Meter.Read(Teaser, submitted, visitor))
             {

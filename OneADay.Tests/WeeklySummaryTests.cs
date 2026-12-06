@@ -254,6 +254,29 @@ public class WeeklySummaryTests : IDisposable
         Assert.Contains("  Called impossible: 2 rightly · 3 wrongly", lines);
     }
 
+    /// <summary>24 Blitz under Twenty Four, in both versions (the author's request, 2026-12-05).</summary>
+    [Fact]
+    public async Task Twenty_four_shows_24_Blitz_games_with_the_best_and_average_score()
+    {
+        On(WeekTo).TwentyFour = new TwentyFourCounts { BlitzGames = 2, BlitzPoints = 9, BlitzBest = 7 };
+
+        var lines = (await SentBody()).Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+        var html = _mailer.Sent[0].Html!;
+
+        Assert.Contains("  24 Blitz: 2 games · best score 7 · average 4.5", lines);
+        Assert.Contains(">24 Blitz: 2 games<", html);
+        Assert.Contains(">best score 7, average 4.5<", html);
+    }
+
+    [Fact]
+    public async Task A_week_with_no_24_Blitz_game_says_so()
+    {
+        var lines = (await SentBody()).Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+
+        Assert.Contains("  24 Blitz: no games this week", lines);
+        Assert.Contains(">24 Blitz: no games<", _mailer.Sent[0].Html!);
+    }
+
     [Fact]
     public async Task Each_puzzle_shows_how_it_ran_and_how_it_played()
     {

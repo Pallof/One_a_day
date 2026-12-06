@@ -32,9 +32,8 @@ public class LinkPreviewTests : BunitContext
         Assert.Equal("Can you solve today's puzzle?", Meta(preview, "og:title"));
         Assert.Equal("Stumpty", Meta(preview, "og:site_name"));
         Assert.Equal("website", Meta(preview, "og:type"));
-        // The reassurance leads, because WhatsApp cuts the description off after two lines.
-        Assert.StartsWith("Free, no sign-up.", Meta(preview, "og:description"));
-        Assert.Contains("brain teaser every day", Meta(preview, "og:description"));
+        // Short enough that WhatsApp, which cuts a description off after two lines, shows it whole.
+        Assert.Equal("A new brain teaser every day. Free, no ads, no account.", Meta(preview, "og:description"));
         // Search results and shared links describe the site in the same words.
         Assert.Equal(Meta(preview, "og:description"), Meta(preview, "description"));
     }

@@ -73,7 +73,7 @@
 
 .oad-nav-link {
     padding: 8px 13px;
-    border-radius: 999px;
+    border-radius: 6px;
     font-size: 0.97rem;
     color: var(--ink-soft);
     text-decoration: none;
@@ -86,15 +86,15 @@
     color: var(--blue-deep);
 }
 
-.oad-nav-current {
-    background: var(--ink);
-    color: #fff;
-    font-weight: 700;
-}
-
+/* The page you're on, underlined. It was a dark pill, a stock template look (issue 70, fix 4). */
+.oad-nav-current,
 .oad-nav-current:hover {
-    background: var(--ink);
-    color: #fff;
+    background: none;
+    color: var(--ink);
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 7px;
 }
 
 /* --------------------------------------------------------- hamburger menu --- */
@@ -107,7 +107,7 @@
 .oad-menu-button {
     background: var(--card);
     border: 1.5px solid var(--line);
-    border-radius: 10px;
+    border-radius: 6px;
     padding: 0.7rem 0.65rem;
     display: flex;
     flex-direction: column;
@@ -172,7 +172,7 @@
     color: var(--ink);
     text-decoration: none;
     font-size: 1.02rem;
-    border-radius: 8px;
+    border-radius: 6px;
     min-height: 44px;
 }
 

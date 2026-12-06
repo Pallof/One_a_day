@@ -143,7 +143,8 @@ public sealed class DailyDigestService(
     {
         var links = new DigestLinks(
             Solve: _site.Link(""),
-            Unsubscribe: _site.Link($"unsubscribe?token={subscriber.Token}"));
+            Unsubscribe: _site.Link($"unsubscribe?token={subscriber.Token}"),
+            Blitz: _site.Link("twentyfour/blitz"));
 
         // The same address the page uses, made absolute: an inbox has no site to be relative to.
         var picture = string.IsNullOrWhiteSpace(teaser.ImageFileName)

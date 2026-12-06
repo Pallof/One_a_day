@@ -39,8 +39,10 @@
        #C9CFDA managed about 1.5:1, and fields were hard to find. */
     --field: #7D889B;
 
-    --radius: 14px;
-    --shadow: 0 1px 2px rgba(34, 51, 77, .06), 0 4px 14px rgba(34, 51, 77, .05);
+    /* Small corners and no soft shadow (issue 70, fix 4): one large radius and one shadow on
+       every card and button was part of what made the site look machine-made. Cards are a
+       hairline on white now. */
+    --radius: 6px;
 
     /* One place to change how wide the site reads. */
     --measure: 680px;      /* reading column — questions, forms */
@@ -106,6 +108,14 @@ button, input, select, textarea {
     color: inherit;
 }
 
+/* On each page change the router moves focus to the page's h1 (FocusOnNavigate in Routes), so a
+   screen reader starts there. A heading isn't something to click, so it gets no ring: today's
+   challenge has had an h1 since issue 70, and it showed one the moment the page loaded. */
+h1:focus,
+h1:focus-visible {
+    outline: none;
+}
+
 :focus-visible {
     outline: 3px solid var(--blue);
     outline-offset: 2px;
@@ -154,37 +164,21 @@ a {
 
 /* --------------------------------------------------------------- masthead --- */
 
-/* Dateline above the title, the way a paper prints the day above the headline.
-   Quiet on purpose — it orients you without competing with the puzzle. */
-.oad-dateline {
-    text-align: center;
-    font-size: 1rem;
-    color: var(--ink-soft);
-    margin: 0 0 0.35rem;
-}
-
+/* A page's title: on the left, over the page, with no gold rule under it (issue 70, fix 1).
+   Centred, with the rule, it was the most common machine-made layout there is. Today's
+   challenge has no title of its own: its date and name are one small line over the question
+   (ChallengeView). */
 .oad-banner {
     font-family: 'Lora', Georgia, serif;
     font-weight: 650;
-    font-size: clamp(1.7rem, 4.5vw, 2.15rem);
+    font-size: clamp(1.6rem, 4vw, 1.9rem);
     line-height: 1.15;
     letter-spacing: -0.01em;
-    text-align: center;
-    margin: 0 0 1rem;
+    text-align: left;
+    margin: 0 0 0.9rem;
     padding: 0;
     background: none;
     border-radius: 0;
-}
-
-/* The gold rule under a masthead. */
-.oad-banner::after {
-    content: "";
-    display: block;
-    width: 64px;
-    height: 4px;
-    border-radius: 2px;
-    background: var(--gold);
-    margin: 0.7rem auto 0;
 }
 
 /* ------------------------------------------------------------------ cards --- */
@@ -193,7 +187,6 @@ a {
     background: var(--card);
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    box-shadow: var(--shadow);
     padding: 1.2rem 1.6rem;
     margin-bottom: 0.85rem;
 }
@@ -216,7 +209,7 @@ a {
     justify-content: center;
     gap: 8px;
     border: none;
-    border-radius: 10px;
+    border-radius: 6px;
     padding: 0.75rem 1.4rem;
     font-size: 1.02rem;
     font-weight: 700;
@@ -273,7 +266,7 @@ select,
 textarea {
     width: 100%;
     border: 1.5px solid var(--field);
-    border-radius: 10px;
+    border-radius: 4px;
     background: #fff;
     padding: 0.75rem 0.9rem;
     line-height: 1.5;
@@ -355,7 +348,7 @@ label {
 .sub-home {
     display: inline-block;
     padding: 0.8rem 1.3rem;
-    border-radius: 10px;
+    border-radius: 6px;
     font-weight: 700;
     color: var(--blue-deep);
     background: var(--blue-tint);

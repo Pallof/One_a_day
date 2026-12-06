@@ -143,12 +143,19 @@ public static partial class WeeklySummaryMail
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
             {{Fact("Rotation", $"{report.RecycledDays.Part} of {report.RecycledDays.Whole}", "days recycled")}}
             {{list}}
-            {{Fact("Twenty Four", $"{report.TwentyFourPlayers} players", "per day, added up",
+            {{Fact("Twenty Four", $"{report.TwentyFourPlayers} players", ["per day, added up",
                    $"{report.HandsSolved} hands solved", $"{report.HandsPassed} passed",
-                   $"{report.ImpossibleRight} rightly called impossible", $"{report.ImpossibleWrong} wrongly")}}
+                   $"{report.ImpossibleRight} rightly called impossible", $"{report.ImpossibleWrong} wrongly",
+                   .. Blitz(report)])}}
             </tr></table>
             """;
     }
+
+    /// <summary>24 Blitz, under Twenty Four: its own block would make a fourth column.</summary>
+    private static string[] Blitz(MetricsReport report) => report.BlitzGames == 0
+        ? ["24 Blitz: no games"]
+        : [$"24 Blitz: {report.BlitzGames} {Wording.Plural(report.BlitzGames, "game")}",
+           $"best score {report.BlitzBest}, average {report.BlitzAverage}"];
 
     private static string Fact(string label, string value, params string[] notes) => $$"""
         <td width="33%" valign="top" style="width:33%;padding:0 10px 0 0;">

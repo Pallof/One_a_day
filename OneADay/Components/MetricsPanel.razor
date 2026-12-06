@@ -192,8 +192,11 @@
                     <dt>Hands passed</dt><dd>@_report.HandsPassed</dd>
                     <dt>Called impossible, rightly</dt><dd>@_report.ImpossibleRight</dd>
                     <dt>Called impossible, wrongly</dt><dd>@_report.ImpossibleWrong</dd>
+                    <dt>24 Blitz games</dt><dd>@_report.BlitzGames</dd>
+                    <dt>Best 24 Blitz score</dt><dd>@(_report.BlitzBest?.ToString() ?? "None yet")</dd>
+                    <dt>Average 24 Blitz score</dt><dd>@(_report.BlitzAverage ?? "None yet")</dd>
                 </dl>
-                <p class="mx-sub">A player is a browser that submitted at least one answer, or called a hand impossible, that day.</p>
+                <p class="mx-sub">A player is a browser that submitted at least one answer, or called a hand impossible, that day. 24 Blitz hands count with the rest; its games are counted from 5 December 2026.</p>
             </section>
         </div>
     }

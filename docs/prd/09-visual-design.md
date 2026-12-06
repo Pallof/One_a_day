@@ -31,13 +31,13 @@ Named once at the top of `wwwroot/app.css` and used by name everywhere else. Two
 | Success | `--green` / `--green-deep` / `--green-tint` | `#2F855A` / `#256B49` / `#E7F3EC` |
 | Error, hard | `--red` / `--red-tint` | `#B03A2E` / `#F9E9E7` |
 
-**Gold** means caution or a highlight (the spoiler warning, the Medium badge, the rule under a
-title), **blue** information or a way onward, **green** success, **red**
+**Gold** means caution or a highlight (the spoiler warning, the Medium difficulty; until
+2026-12 the rule under a title too), **blue** information or a way onward, **green** success, **red**
 wrong or hardest.
 
 ### Type
 
-- **Lora** (serif) — masthead, wordmark, yesterday's answer, countdown digits, Twenty Four numbers.
+- **Lora** (serif) — page titles, wordmark, yesterday's answer, countdown digits, Twenty Four numbers.
 - **Atkinson Hyperlegible** — everything else.
 - **Monospace** — only the Twenty Four answer box and inline examples. Daily answers are usually
   words (*"a keyboard"*), so that box stays in the normal font; the game's box always holds a sum,
@@ -51,6 +51,23 @@ wrong or hardest.
 > read as a typo at headline size. Turning the quirk off looked like a one-line fix but can't be
 > done, because Google Fonts ships it as fixed files. Lora has the same weight without the quirk,
 > falls back to Georgia more gracefully, and is **23 KB against 66 KB**.
+
+### The question is the headline
+
+*(2026-12-01; issue 70, fix 3.)* On today's challenge the question sits on the
+page itself, large (1.6rem, 1.4rem on a phone), with no card, label or colon round it; one small line
+above it gives the date, the page's name and the difficulty (Page titles, under Components). Its picture has no frame either: the pictures are made on the page's
+paper colour. The answer box is the one card, headed "Your answer", and yesterday's solution is a
+plain link under it. Every box on the site being the same white card, each with a "Label:", was
+one of the things that made the site look machine-made, and nothing stood out.
+
+- **A long question is set smaller**: over 350 characters, 1.25rem, about the size questions were
+  in their card. At the big size the longest ran to 15 lines, too tall for a laptop's window even
+  with the smallest picture. Nothing in the bank falls between 303 and 394 characters, so the line
+  falls in the gap: 28 questions at the big size, 7 smaller.
+- **The question keeps a heading for screen readers**, who find their way round a page by its
+  headings. It's hidden on screen, where the size says it.
+- Yesterday's solution keeps its cards for now.
 
 ## The centring rule
 
@@ -93,19 +110,27 @@ that, so on phones, tablets and laptop windows that aren't full width, it's the 
 before.
 
 **A long question's picture gives way.** In the two columns the picture takes what the question
-leaves: the window's height, less the rest of the page (377px, measured), less the question's
-lines. The server counts those as the question's length divided by 50 characters, which never
-undercounts a question in the bank, because the left column is the same width on every laptop. A
-visitor's credit under the question *(2026-10-30)* counts the same way: a line of it with its gap
-measures 30px, the height of a question's line, and a long name's second line is counted in full
-though smaller. The picture is never taller than its usual size or shorter than 140px. Measured over all 25 questions:
+leaves: the window's height, less the rest of the page (210px, measured), less the question's
+lines at its own size. The server counts those as the question's length divided by 40 characters
+at the big size, or 54 at the smaller size a long question gets (below), which never undercounts
+a question in the bank, because the left column is the same width on every laptop. A visitor's
+credit under the question *(2026-10-30)* counts the same way: a line of it with its gap measures
+30px, no taller than a question's line, and a long name's second line is counted in full though
+smaller. The picture is never taller than its usual size or shorter than 140px.
 
-| Window | Fits without scrolling | Pictures made smaller |
-|---|---|---|
-| 1512 × 860 (14-inch laptop, the target) | 25 of 25 | 2 |
-| 1440 × 790 (15-inch MacBook Pro) | 25 of 25 | 5 |
-| 1920 × 1000 | 25 of 25 | none |
-| 1536 × 730 (15.6-inch Windows laptop at 125%) | 23 of 25 | the two longest still scroll, by 20 and 50px |
+Measured over all 35 questions on 2026-12-05, with the question as the headline and one small line
+over it in place of the masthead (above), against the cards and masthead they replaced on the same
+bank:
+
+| Window | Fits without scrolling | Before | Pictures made smaller |
+|---|---|---|---|
+| 1512 × 860 (14-inch laptop, the target) | 35 of 35 | 33 of 35 | 2 |
+| 1440 × 790 (15-inch MacBook Pro) | 35 of 35 | 32 of 35 | 5 |
+| 1920 × 1000 | 35 of 35 | | none |
+| 1536 × 730 (15.6-inch Windows laptop at 125%) | 35 of 35 | 28 of 35 | 12 |
+
+*History: measured over 25 questions on 2026-10-23, every one fitted 1512 × 860 and 1440 × 790.
+The bank has since gained longer questions, up to 663 characters against 478 then.*
 
 **Yesterday's solution follows suit** *(author's decision, 2026-10-23)*. At 1440 × 790 it was
 1,055px tall. From 1100px wide the question and its picture sit on the left; the spoiler
@@ -142,8 +167,8 @@ is 850px:
 
 ## Navigation
 
-- **Wider than 900px:** sections in the header as pills, the current one filled. **900px and
-  below:** a hamburger menu.
+- **Wider than 900px:** sections in the header, the current one underlined *(a filled dark pill
+  until 2026-12; issue 70, fix 4)*. **900px and below:** a hamburger menu.
 - Both menus come from **one list** in `MainLayout`, so they can't drift apart.
 - The menu opens on hover *and* on focus, which is what makes it work on touch screens.
 - **Below the sections, the phone menu ends with *Report an issue*** on every page — an action, not
@@ -155,10 +180,17 @@ is 850px:
 
 - **The mascot** — Stumpty, a puzzled yellow duck sitting on a tree stump *(the author's own
   drawing, finished with an image generator; adopted 2026-10-14)*. See [below](#the-mascot).
-- **Cards** — white, hairline border, soft shadow, 14px rounded corners.
-- **Masthead** — centred Lora over a 64px gold rule, with the **dateline** above
-  ([PRD 01](01-daily-challenge.md)).
-- **Difficulty badge** — a tinted pill with a coloured dot, not a solid block.
+- **Cards** — white, hairline border, 6px corners, no shadow *(14px and a soft shadow until
+  2026-12; issue 70, fix 4)*. Buttons have 6px corners, fields and pictures 4px.
+- **Page titles** — Lora, on the left, with no rule under them. Today's challenge has no title of
+  its own: one small line over the question gives the date, "Challenge of the day" (the page's
+  heading) and the difficulty; a phone shows the date and difficulty only, to keep it to one row
+  *(issue 70, fix 1; until 2026-12 a centred title over a 64px gold rule, with a dateline above)*.
+- **Difficulty** — the rings on a stump's top, as in the mascot: the bark ring, then one more for
+  each step up (one for Easy, two for Medium, three for Hard), with the word in small capitals, all
+  in the level's colour *(issue 70, fix 2; a tinted pill with a coloured dot until 2026-12)*. The
+  daily email shows the same rings as pictures, since mail apps don't all show the drawing
+  ([PRD 15](15-email-subscriptions.md)).
 - **Playing cards** — Twenty Four's hand ([PRD 07](07-twenty-four.md)).
 - **Floating buttons** — round or pill-shaped, white, hairline border, soft shadow, 1.25rem from
   the bottom corners: *Report an issue* bottom right ([PRD 06](06-community-feedback.md)), the
@@ -223,11 +255,14 @@ and a line saying what the site is lets someone decide before they tap.
 
 - **Title:** *Can you solve today's puzzle?* An invitation rather than a brand name: the apps
   show "Stumpty" as the site name beside it, and the card carries it too.
-- **Description:** *Free, no sign-up. A new brain teaser every day: riddles, logic and math
-  puzzles.* The reassurance comes first because WhatsApp cuts the description off after two
-  lines. Search engines get the same words.
-- **Picture:** the duck beside the name and the tagline, on the paper colour, 1200 × 630, the
-  shape all of these apps expect (`wwwroot/img/stumpty-card.png`). The tagline is large and
+- **Description:** *A new brain teaser every day. Free, no ads, no account.* *(The author's words,
+  2026-12-05; it was "Free, no sign-up. A new brain teaser every day: riddles, logic and math
+  puzzles.")* Short enough that WhatsApp, which cuts a description off after two lines, shows all
+  of it. Search engines get the same words.
+- **Picture:** the duck beside the name and the tagline (*"One puzzle a day. No hints, no
+  archive."*, the footer's line, from 2026-12-05; with no gold rule under the name since then
+  either), on the paper colour, 1200 × 630, the shape all of these apps expect
+  (`wwwroot/img/stumpty-card.png`, drawn by `docs/brand/link-card.swift`). The tagline is large and
   bold so it can still be read where Slack and Discord show the card small. iMessage shows
   only the picture and the title, so there the card is the only thing that says what the
   site is.
@@ -328,8 +363,20 @@ exists, showing it again is nagging.
 - [x] A two-column page keeps its columns when the address has a `#` part, as after "Skip to
       content" (before 2026-10-30 it fell back to the reading column)
 - [x] **What the two columns rely on** — `ChallengeLayoutTests`, each mutation-verified: the
-      question's line count for its picture, 50 characters a line; the answer box and
-      yesterday's link in one column; only the two-column pages widening the page
+      question's line count for its picture, 40 characters a line, or 54 for a long question
+      (50 on yesterday's solution); the answer box and yesterday's link in one column; only the
+      two-column pages widening the page
+- [x] **The question as the headline**: `ChallengeLayoutTests` and `PageNamingTests`, each
+      mutation-verified on 2026-12-01: no card round the question, and the answer box the one
+      card; yesterday's solution a plain link; a long question set smaller from 351 characters;
+      a heading on the question for screen readers only; "Your answer" with no colon
+- [x] The question as the headline, checked by measurement on 2026-12-05 with the line over it: the
+      fit above, over all 35 questions at four window sizes; one row on a 375px phone, with no
+      sideways scroll
+- [x] **The line over today's question and the rings**: `ChallengeLayoutTests`, each
+      mutation-verified on 2026-12-05: today's date (never the teaser's), "Challenge of the day" as
+      the page's one heading and the difficulty, with no masthead over the challenge; one, two or
+      three rings by difficulty, hidden from screen readers, with the word beside them
 - [x] Bootstrap is no longer loaded or shipped, and nothing regressed. Its address returns 404, and
       every route loads all of its files
 - [x] **The mascot** — `MascotTests`, each mutation-verified: the whole duck beside the name (with

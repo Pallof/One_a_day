@@ -80,6 +80,24 @@ public sealed class MetricsReport
     public required int ImpossibleRight { get; init; }
     public required int ImpossibleWrong { get; init; }
 
+    /// <summary>
+    /// 24 Blitz games that ended in the range (counted from 2026-12-05), their scores added up,
+    /// and the best of them, null with no game.
+    /// </summary>
+    public int BlitzGames { get; init; }
+    public int BlitzPoints { get; init; }
+    public int? BlitzBest { get; init; }
+
+    /// <summary>
+    /// The range's average Blitz score, to one decimal place; null with no game. Rounded first and
+    /// then added to zero, which turns a rounded -0 into 0: -1 point over 30 games read "-0"
+    /// (cold review, 2026-12-05).
+    /// </summary>
+    public string? BlitzAverage => BlitzGames == 0
+        ? null
+        : (Math.Round((double)BlitzPoints / BlitzGames, 1, MidpointRounding.AwayFromZero) + 0.0)
+            .ToString("0.#", CultureInfo.InvariantCulture);
+
     public bool IsEmpty => SavedAtUtc is null && Habit.Count == 0;
 
     public static MetricsReport Build(
@@ -230,6 +248,9 @@ public sealed class MetricsReport
             HandsPassed = inRange.Sum(d => d.Metrics.TwentyFour.HandsPassed),
             ImpossibleRight = inRange.Sum(d => d.Metrics.TwentyFour.ImpossibleRight),
             ImpossibleWrong = inRange.Sum(d => d.Metrics.TwentyFour.ImpossibleWrong),
+            BlitzGames = inRange.Sum(d => d.Metrics.TwentyFour.BlitzGames),
+            BlitzPoints = inRange.Sum(d => d.Metrics.TwentyFour.BlitzPoints),
+            BlitzBest = inRange.Max(d => d.Metrics.TwentyFour.BlitzBest),
         };
     }
 }

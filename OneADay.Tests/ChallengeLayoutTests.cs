@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
@@ -64,19 +65,129 @@ public class ChallengeLayoutTests : BunitContext
 
     /// <summary>
     /// The picture's height is the window less the question's lines, and the CSS reads those from
-    /// --q-lines. 50 characters a line never undercounts a question in the bank, so the picture
-    /// is never left too tall for the window.
+    /// --q-lines. 40 characters a line at the big size, and 54 at the smaller size a long question
+    /// gets, never undercount a question in the bank, so the picture is never left too tall for
+    /// the window.
     /// </summary>
     [Theory]
     [InlineData(35, 1)]
-    [InlineData(50, 1)]
-    [InlineData(51, 2)]
-    [InlineData(478, 10)]   // the bank's longest, which runs to 9 lines
+    [InlineData(40, 1)]
+    [InlineData(41, 2)]
+    [InlineData(350, 9)]    // the longest at the big size
+    [InlineData(351, 7)]    // the shortest at the smaller size
+    [InlineData(378, 7)]
+    [InlineData(379, 8)]
+    [InlineData(663, 13)]   // the bank's longest, which runs to 12 lines
     public void A_question_tells_its_picture_how_many_lines_it_takes(int length, int lines)
     {
         var challenge = Challenge(new string('a', length));
 
         Assert.Contains($"--q-lines: {lines}", challenge.Find(".cv-question").GetAttribute("style"));
+    }
+
+    /// <summary>
+    /// The question is the headline (issue 70, fix 3), but a long one is set smaller: at the big
+    /// size the bank's longest ran to 15 lines, too tall for a laptop's window. The stylesheet
+    /// keys the smaller size off this class.
+    /// </summary>
+    [Theory]
+    [InlineData(350, false)]
+    [InlineData(351, true)]
+    public void A_long_question_is_set_smaller(int length, bool smaller)
+    {
+        var challenge = Challenge(new string('a', length));
+
+        Assert.Equal(smaller, challenge.Find(".cv-question").ClassList.Contains("cv-question-long"));
+    }
+
+    /// <summary>
+    /// The question sits on the page, with no card, and the answer box is the one card left
+    /// (issue 70, fix 3): every box on the site being the same white card was part of what made it
+    /// look machine-made. Yesterday's solution is a plain link, not a card of its own.
+    /// </summary>
+    [Fact]
+    public void The_answer_box_is_the_one_card()
+    {
+        var challenge = Challenge("How many legs does a duck have?");
+
+        Assert.DoesNotContain("oad-box", challenge.Find(".cv-question").ClassList);
+        var card = Assert.Single(challenge.FindAll(".cv .oad-box"));
+        Assert.NotNull(card.QuerySelector("textarea.cv-input"));
+        Assert.Equal("cv-side", challenge.Find("a.cv-yesterday").ParentElement!.ClassList.Last());
+    }
+
+    /// <summary>
+    /// With no label on screen, the question keeps a heading for screen readers, who find their
+    /// way round a page by its headings. No colon on it, or on the answer box's.
+    /// </summary>
+    [Fact]
+    public void The_question_has_a_heading_for_screen_readers_only()
+    {
+        var challenge = Challenge("How many legs does a duck have?");
+
+        var heading = challenge.Find(".cv-question h2");
+        Assert.Equal(("Question", true), (heading.TextContent.Trim(), heading.ClassList.Contains("cv-sr-only")));
+        Assert.Equal(["Question", "Your answer"], challenge.FindAll(".cv h2").Select(h => h.TextContent.Trim()));
+    }
+
+    /// <summary>
+    /// Over the question, one small line where a big centred heading and a gold rule were (issue 70,
+    /// fix 1): today's date, the page's name as its heading, and the difficulty. Today's date, never
+    /// the teaser's, which with recycling would give away a repeat.
+    /// </summary>
+    [Fact]
+    public void Todays_line_names_the_day_the_page_and_the_difficulty()
+    {
+        // Written 100 days ago, so its own date is never today's, whatever day the test runs.
+        var written = AppTime.Today.AddDays(-100);
+        var teaser = TeaserFactory.On(written.ToString("yyyy-MM-dd"), "How many legs does a duck have?");
+        teaser.Difficulty = Difficulty.Hard;
+        var challenge = Render<ChallengeView>(p => p.Add(c => c.Teaser, teaser).Add(c => c.IsDaily, true));
+
+        var line = challenge.Find(".cv-question-head");
+        // The heading, then the difficulty.
+        Assert.Equal(["H1", "SPAN"], line.Children.Where(c => !c.ClassList.Contains("cv-sep")).Select(c => c.TagName));
+        Assert.Equal("Hard", line.QuerySelector(".diff-mark")!.TextContent.Trim());
+        // The heading holds the date first, where a screen reader starts once the router has moved
+        // focus to it, then the page's name.
+        var heading = line.QuerySelector("h1")!;
+        Assert.Equal(
+            [AppTime.Today.ToString("dddd, MMMM d", CultureInfo.InvariantCulture), "Challenge of the day"],
+            heading.Children.Where(c => !c.ClassList.Contains("cv-sep")).Select(c => c.TextContent.Trim()));
+        Assert.DoesNotContain(written.ToString("MMMM d", CultureInfo.InvariantCulture), line.TextContent);
+    }
+
+    /// <summary>
+    /// Today's page has no masthead over the challenge any more: no dateline, no big title, and the
+    /// one heading at the top of the page is the name in the line over the question.
+    /// </summary>
+    [Fact]
+    public void Todays_page_has_no_masthead_over_the_challenge()
+    {
+        var page = Render<Home>();
+
+        Assert.Empty(page.FindAll(".oad-banner, .oad-dateline"));
+        var heading = Assert.Single(page.FindAll("h1"));
+        Assert.Equal("cv-question-head", heading.ParentElement!.ClassName);
+    }
+
+    /// <summary>
+    /// A question's difficulty is a stump's rings (issue 70, fix 2): the bark ring and one more for
+    /// each step up, with the word beside them for anyone who can't see the drawing. No pill.
+    /// </summary>
+    [Theory]
+    [InlineData(Difficulty.Easy, 1)]
+    [InlineData(Difficulty.Medium, 2)]
+    [InlineData(Difficulty.Hard, 3)]
+    public void Difficulty_shows_as_a_stumps_rings_one_more_for_each_step(Difficulty level, int rings)
+    {
+        var mark = Render<DifficultyBadge>(p => p.Add(b => b.Level, level)).Find(".diff-mark");
+
+        var drawing = mark.QuerySelector("svg")!;
+        Assert.Equal("true", drawing.GetAttribute("aria-hidden"));
+        Assert.Equal(rings, drawing.QuerySelectorAll("circle:not(.diff-core)").Length);
+        Assert.Equal(level.ToString(), mark.TextContent.Trim());
+        Assert.Contains($"diff-{level.ToString().ToLowerInvariant()}", mark.ClassList);
     }
 
     /// <summary>
@@ -87,7 +198,7 @@ public class ChallengeLayoutTests : BunitContext
     [Fact]
     public void A_visitors_question_credits_them_and_its_picture_gives_way_to_the_credit()
     {
-        var teaser = TeaserFactory.On("2026-08-12", new string('a', 50));
+        var teaser = TeaserFactory.On("2026-08-12", new string('a', 40));
         teaser.SuggestedBy = " Sam Rivera ";
 
         var challenge = Render<ChallengeView>(p => p.Add(c => c.Teaser, teaser).Add(c => c.IsDaily, true));
@@ -103,7 +214,7 @@ public class ChallengeLayoutTests : BunitContext
     [InlineData("\u3164")]   // a Hangul filler, in a bank edited by hand
     public void A_question_with_no_one_to_credit_says_nothing_of_it(string? suggestedBy)
     {
-        var teaser = TeaserFactory.On("2026-08-12", new string('a', 50));
+        var teaser = TeaserFactory.On("2026-08-12", new string('a', 40));
         teaser.SuggestedBy = suggestedBy;
 
         var challenge = Render<ChallengeView>(p => p.Add(c => c.Teaser, teaser).Add(c => c.IsDaily, true));

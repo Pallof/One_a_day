@@ -65,6 +65,9 @@ public static partial class WeeklySummaryMail
         body.AppendLine($"  Players, per day, added up: {report.TwentyFourPlayers}");
         body.AppendLine($"  Hands solved: {report.HandsSolved} · passed: {report.HandsPassed}");
         body.AppendLine($"  Called impossible: {report.ImpossibleRight} rightly · {report.ImpossibleWrong} wrongly");
+        body.AppendLine(report.BlitzGames == 0
+            ? "  24 Blitz: no games this week"
+            : $"  24 Blitz: {report.BlitzGames} {Wording.Plural(report.BlitzGames, "game")} · best score {report.BlitzBest} · average {report.BlitzAverage}");
         body.AppendLine();
 
         body.AppendLine("EACH PUZZLE, MOST RECENT FIRST");

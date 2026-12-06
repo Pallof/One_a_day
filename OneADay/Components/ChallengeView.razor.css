@@ -1,23 +1,93 @@
-/* "Question:" and "Submission:" — the two card labels on the daily challenge.
-   Deliberately set here rather than on the global .oad-box h2, so the bump is
-   confined to this component and doesn't also inflate the labels on Yesterday's
-   solution or the admin panels. app.css sets these to 1.05rem. */
-.cv-question-head h2,
-.oad-box h2 {
-    font-size: 1.45rem;
-    font-weight: 700;
+/* --------------------------------------------------------------- question --- */
+
+/* The question is the headline: on the page itself, large, with no card, label or colon
+   (issue 70, fix 3). Every other box on the site being the same white card was one of the
+   things that made it look machine-made; now the answer box is the one card here. The size
+   and leading are named once, because the laptop's picture height counts lines at them. */
+.cv-question {
+    --q-size: 1.6rem;
+    --q-leading: 1.42;
+    margin-bottom: 1.1rem;
 }
 
+@media (max-width: 600px) {
+    .cv-question {
+        --q-size: 1.4rem;
+    }
+}
+
+/* A long question (QuestionLines.LongQuestion) is set smaller, about the size questions were
+   in their card: at the big size the longest ran to 15 lines, too tall for a laptop's window. */
+.cv-question.cv-question-long {
+    --q-size: 1.25rem;
+    --q-leading: 1.5;
+}
+
+/* The line over the question: the date, the page's name and the difficulty (issue 70, fix 1). */
 .cv-question-head {
     display: flex;
-    justify-content: space-between;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem;
-    margin-bottom: 0.7rem;
+    gap: 0.25rem 0.55rem;
+    margin-bottom: 0.75rem;
+    font-size: 0.95rem;
+    line-height: 1.4;
+    color: var(--ink-soft);
 }
 
-.cv-question-head h2 {
-    margin: 0;
+/* The page's heading: the date and the page's name, set as part of the small line. */
+.cv-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.55rem;
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: 400;
+    line-height: inherit;
+    letter-spacing: 0;
+    color: inherit;
+}
+
+.cv-day {
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.cv-sep {
+    color: var(--ink-soft);
+    opacity: 0.6;
+}
+
+/* On a phone the line holds the date and the difficulty only, so it stays one row; the name is
+   still in the page's heading for screen readers, and in the tab's title. */
+@media (max-width: 600px) {
+    .cv-name {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .cv-name-sep {
+        display: none;
+    }
+}
+
+/* The question's heading, for screen readers only: they find their way by headings. */
+.cv-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
 }
 
 .cv-note {
@@ -28,12 +98,21 @@
 }
 
 .cv-question-text {
-    font-size: 1.2rem;
-    line-height: 1.55;
+    font-size: var(--q-size);
+    line-height: var(--q-leading);
+    letter-spacing: -0.005em;
+    text-wrap: pretty;
+    margin: 0;
 }
 
-/* A visitor's credit, at the foot of the question card. Quiet, like the note above the
-   question. Its first line, with the gap above it, is as tall as a line of the question (1.86rem),
+/* The answer box's heading: the size of every other card label, so the question stays the
+   loudest thing. */
+.cv-answer h2 {
+    font-size: 1.05rem;
+}
+
+/* A visitor's credit, under the question. Quiet, like the note above the question. Its first
+   line, with the gap above it, is no taller than a line of the question at either size (30px),
    so QuestionLines counts it as one and a laptop's picture gives way to it. */
 .cv-credit {
     margin-top: 0.5rem;
@@ -41,19 +120,19 @@
     line-height: 1.5;
     font-style: italic;
     color: var(--ink-soft);
-    /* A name with no spaces, such as a web address, would otherwise run past the card and
+    /* A name with no spaces, such as a web address, would otherwise run past the column and
        scroll a phone's page sideways. */
     overflow-wrap: anywhere;
 }
 
+/* No frame: the pictures are made on the page's own paper colour, so they sit on the page
+   with the question. */
 .cv-image {
     display: block;
     max-width: 100%;
     max-height: 340px;
-    border-radius: 10px;
-    border: 1px solid var(--line);
-    margin-top: 1.1rem;
-    background: #fff;
+    border-radius: 4px;
+    margin-top: 1.2rem;
 }
 
 /* ------------------------------------------------------------ two columns --- */
@@ -63,19 +142,24 @@
    the picture pushed the page about 350px past a 15-inch laptop's window. The width
    comes from the layout's .oad-measure-split, which widens at the same 1100px. */
 @media (min-width: 1100px) {
+    /* A wider gap than the cards had: with no card round the question, it needs the air. */
     .cv {
         display: grid;
         grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-        column-gap: 1.25rem;
+        column-gap: 2.5rem;
         align-items: start;
     }
 
+    .cv-question {
+        margin-bottom: 0;
+    }
+
     /* The picture takes what the question leaves: the window, less the rest of the page
-       (377px, measured, plus a few to spare), less the question's lines at 1.86rem each
-       (--q-lines, from the component). A short question's picture is its usual size; the
-       longest go down to 140px tall, which fits every question on a 790px-tall window. */
+       (210px, measured with the line over the question, plus a few to spare), less the question's lines at its own size and
+       leading (--q-lines, from the component). A short question's picture is its usual size;
+       the longest go down to 140px tall. */
     .cv-image {
-        max-height: clamp(140px, calc(100vh - 384px - var(--q-lines, 1) * 1.86rem), 340px);
+        max-height: clamp(140px, calc(100vh - 216px - var(--q-lines, 1) * var(--q-size) * var(--q-leading)), 340px);
         margin-inline: auto;
     }
 }
@@ -101,7 +185,7 @@
     background: var(--blue-tint);
     color: var(--blue-deep);
     border: none;
-    border-radius: 10px;
+    border-radius: 6px;
     padding: 0.75rem 1.3rem;
     font-weight: 700;
     min-height: 48px;
@@ -197,35 +281,26 @@
     background: var(--green-tint);
     border-left: 4px solid var(--green);
     padding: 0.9rem 1.1rem;
-    border-radius: 0 10px 10px 0;
+    border-radius: 0 6px 6px 0;
 }
 
 /* --------------------------------------------------- yesterday's solution --- */
 
-/* Its own container below the submission box — the padding comes from the
-   link itself, so the box hugs it. */
-.cv-yesterday-box {
-    padding: 0.45rem;
-}
-
-/* Was a glossy gradient with an animated shine. Now a calm blue panel: the
-   editorial design has no other gradient in it, and a sweeping highlight next to
-   a puzzle competes with the puzzle. */
+/* A plain link under the answer box. It was a blue panel in a card of its own (and before
+   that a glossy gradient with a shine); as a link it stops competing with the answer box. The
+   padding keeps it an easy tap on a phone. */
 .cv-yesterday {
-    display: block;
-    padding: 0.8rem 1.2rem;
-    border-radius: 10px;
-    text-align: center;
+    display: inline-block;
+    padding: 0.5rem 0.2rem;
     font-weight: 700;
-    font-size: 1.02rem;
     color: var(--blue-deep);
-    text-decoration: none;
-    background: var(--blue-tint);
-    transition: background-color .15s ease;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
 }
 
 .cv-yesterday:hover {
-    background: var(--blue-tint-hover);
+    text-decoration-thickness: 2px;
 }
 
 /* ------------------------------------------------- solved dialog (on solve) --- */
@@ -312,7 +387,7 @@
 .cv-solved-solution {
     background: var(--green-tint);
     border-left: 4px solid var(--green);
-    border-radius: 0 10px 10px 0;
+    border-radius: 0 6px 6px 0;
     padding: 0.85rem 1rem;
     margin-bottom: 1.25rem;
     text-align: left;
@@ -351,7 +426,7 @@
 .cv-solved-yesterday {
     display: block;
     padding: 0.85rem 1.2rem;
-    border-radius: 10px;
+    border-radius: 6px;
     font-weight: 700;
     font-size: 1.02rem;
     color: var(--blue-deep);

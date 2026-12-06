@@ -19,7 +19,7 @@ namespace OneADay.Tests;
 /// </summary>
 public class ClosenessMeterPageTests : BunitContext
 {
-    private const string Usual = "Not quite. Stretch that brain and try again!";
+    private const string Usual = "Not quite. Try again.";
     private const string UsedUp = "That's all the closeness readings for today. Your answers are still checked.";
 
     private readonly TestEnvironment _env = new();
@@ -50,6 +50,24 @@ public class ClosenessMeterPageTests : BunitContext
 
     private IRenderedComponent<ChallengeView> RenderPuzzle(BrainTeaser? teaser = null) =>
         Render<ChallengeView>(p => p.Add(c => c.Teaser, teaser ?? Jar).Add(c => c.IsDaily, true));
+
+    /// <summary>
+    /// The date over the question is the day the puzzle on screen was loaded. Typing redraws the
+    /// page, and past midnight that used to put tomorrow's date over the puzzle still showing (cold
+    /// review, 2026-12-05).
+    /// </summary>
+    [Fact]
+    public void Past_midnight_the_date_stays_with_the_puzzle_on_screen()
+    {
+        _clock.Now = new DateTimeOffset(2026, 12, 5, 7, 55, 0, TimeSpan.Zero);   // 11:55pm Pacific, Friday the 4th
+        var cut = RenderPuzzle();
+        Assert.Equal("Friday, December 4", cut.Find(".cv-day").TextContent.Trim());
+
+        _clock.Skip(TimeSpan.FromMinutes(10));                                     // 12:05am, Saturday the 5th
+        cut.Find("textarea.cv-input").Input("still thinking");
+
+        Assert.Equal("Friday, December 4", cut.Find(".cv-day").TextContent.Trim());
+    }
 
     private static void Answer(IRenderedComponent<ChallengeView> cut, string text)
     {
