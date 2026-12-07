@@ -48,6 +48,8 @@
 
 .tf-hand-box {
     padding: 1.1rem 1rem;
+    /* Brought up on a phone when a Blitz countdown starts: clear of the sticky header. */
+    scroll-margin-top: 5rem;
 }
 
 .tf-hand {
@@ -138,7 +140,115 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .tf-card:hover { transform: none; }
+    .tf-card { transition: none; }
+    .tf-card:hover,
+    .tf-card-picked,
+    .tf-card-picked:hover { transform: none; }   /* picked still shows, by its ring and badge */
+}
+
+/* --- combining cards ----------------------------------------------------- */
+
+/* The cards to combine are buttons, but look exactly like the dealt cards: the card is the
+   button, with no box of its own. Still rounded, like every card (issue 70 squared the rest). */
+button.tf-card {
+    padding: 0;
+    font-family: 'Lora', Georgia, serif;
+    font-size: inherit;
+    cursor: pointer;
+    /* Two quick taps on cards would otherwise zoom the page, and a long press select the number. */
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+/* Picked: lifted, with a blue ring, and it stays so, where the hover lift only follows the mouse. */
+.tf-card-picked,
+.tf-card-picked:hover {
+    transform: translateY(-8px);
+    border-color: var(--blue);
+    box-shadow: 0 0 0 3px var(--blue-tint), 0 0 0 4.5px var(--blue), 0 10px 24px rgba(34, 51, 77, .16);
+}
+
+/* Which picked card is first, the left of the sum, as − and ÷ need to know. */
+.tf-pick-order {
+    position: absolute;
+    top: -0.7rem;
+    left: 50%;
+    transform: translateX(-50%);
+    min-width: 1.35rem;
+    height: 1.35rem;
+    padding: 0 0.3rem;
+    border-radius: 999px;
+    background: var(--blue);
+    color: #fff;
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    line-height: 1.35rem;
+}
+
+button.tf-card:focus-visible {
+    outline: 3px solid var(--blue);
+    outline-offset: 4px;
+}
+
+/* A hand that's over: the cards stay lit, and stop moving. */
+button.tf-card:disabled {
+    cursor: default;
+}
+
+button.tf-card:disabled:hover {
+    transform: none;
+    box-shadow: 0 2px 8px rgba(34, 51, 77, .10);
+}
+
+/* A touch screen keeps :hover on the card last tapped, so a card tapped and let go of stayed
+   lifted, looking picked. There, only a picked card lifts. */
+@media (hover: none) {
+    button.tf-card:hover:not(.tf-card-picked) {
+        transform: none;
+        box-shadow: 0 2px 8px rgba(34, 51, 77, .10);
+    }
+}
+
+/* A card the player made: never dealt, so no corners or suit, and on the page's paper. */
+.tf-card-made {
+    background: var(--paper);
+}
+
+/* Made cards can hold more: 10000, or a fraction, one number over the other. */
+.tf-pip.tf-pip-3 { font-size: 2rem; }
+.tf-pip.tf-pip-small { font-size: 1.4rem; }
+.tf-pip.tf-pip-frac { font-size: 1.6rem; }
+.tf-pip.tf-pip-frac.tf-pip-small { font-size: 1.15rem; }
+
+.tf-signed {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.05em;
+}
+
+.tf-frac {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1.1;
+}
+
+.tf-num {
+    padding: 0 0.15em 0.06em;
+    border-bottom: 2px solid currentColor;
+}
+
+.tf-den {
+    padding-top: 0.06em;
+}
+
+@media (max-width: 420px) {
+    .tf-pip.tf-pip-3 { font-size: 1.5rem; }
+    .tf-pip.tf-pip-small { font-size: 1.05rem; }
+    .tf-pip.tf-pip-frac { font-size: 1.25rem; }
+    .tf-pip.tf-pip-frac.tf-pip-small { font-size: 0.95rem; }
 }
 
 .tf-run {
@@ -155,10 +265,80 @@
 
 /* --- input and buttons -------------------------------------------------- */
 
+/* "Your answer:", with Undo and Start over at the far end once something's been combined. A
+   fixed height, so they come and go without moving anything. */
+.tf-answer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    min-height: 2rem;
+    margin-bottom: 0.5rem;
+}
+
+.tf-answer-head h2 {
+    margin: 0;
+}
+
+.tf-card-undo {
+    display: flex;
+    gap: 1rem;
+}
+
+/* Quiet, like "How to play": underlined text rather than a button's box. */
+.tf-undo,
+.tf-start-over {
+    padding: 0.25rem;
+    background: none;
+    border: none;
+    color: var(--blue-deep);
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 0.94rem;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+/* The box, with the four operations at its end where there's a mouse: one row, so the page still
+   fits a laptop's window (PRD 09). */
+.tf-answer-row {
+    display: flex;
+    gap: 0.5rem;
+}
+
 .tf-input {
+    flex: 1 1 auto;
+    min-width: 0;
     width: 100%;
     font-size: 1.1rem;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.tf-ops {
+    display: none;
+    gap: 0.4rem;
+}
+
+.tf-op {
+    width: 2.9rem;
+    min-height: 44px;
+    font-size: 1.35rem;
+}
+
+/* With a card picked, the operation chosen for it, waiting for the second card: on the buttons
+   beside the box and the keypad's alike. Two classes, to outweigh .tf-key and .tf-key-symbol,
+   which come later (play-test, 2026-12-06: it never showed). */
+.tf-key.tf-op-on {
+    background: var(--blue-tint);
+    border-color: var(--blue);
+    color: var(--blue-deep);
+}
+
+/* The keypad's rule the other way round: a touch screen has these four on its keypad. */
+@media (hover: hover) and (pointer: fine) {
+    .tf-ops { display: flex; }
 }
 
 /* --- keypad ------------------------------------------------------------- */
@@ -389,7 +569,9 @@
     transition: transform 0.15s ease;
 }
 
-.tf-board-closed .tf-chevron {
+.tf-board-closed .tf-chevron,
+.tf-rules-hidden .tf-chevron,
+:root.oad-24-rules-hidden .tf-rules-toggle .tf-chevron {
     margin-top: -0.25rem;
     transform: rotate(45deg);
 }
@@ -478,7 +660,43 @@
    in the calm blue the next-hand button uses. */
 .tf-modes {
     display: inline-flex;
+}
+
+/* The two games, and at the row's far end the rules' own fold. Folded, the row is all there is.
+   The class on the page's root is the script's, from what the browser remembered, put on before
+   the page goes live. */
+.tf-rules-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
     margin-bottom: 0.75rem;
+}
+
+.tf-rules-hidden .tf-rules-head,
+:root.oad-24-rules-hidden .tf-rules-head {
+    margin-bottom: 0;
+}
+
+.tf-rules-hidden .tf-rules-body,
+:root.oad-24-rules-hidden .tf-rules-body {
+    display: none;
+}
+
+/* Quiet, like the board's title: the word and its chevron, which points up while they show. */
+.tf-rules-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-height: 40px;
+    padding: 0 0.25rem;
+    background: none;
+    border: none;
+    color: var(--ink-soft);
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 0.95rem;
+    cursor: pointer;
 }
 
 .tf-mode {
@@ -537,6 +755,56 @@
 .tf-go {
     min-width: 10rem;
     font-size: 1.1rem;
+}
+
+/* The clock, the score and the passes, with Restart and End game, on one line where they fit. */
+.tf-blitz-bar {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    column-gap: 1.75rem;
+    row-gap: 0.25rem;
+    margin-top: 0.9rem;
+}
+
+.tf-blitz-bar .tf-run {
+    margin: 0;
+}
+
+/* 3, 2, 1 before a game, big enough to read at a glance. */
+.tf-countdown {
+    margin: 0;
+    font-family: 'Lora', Georgia, serif;
+    font-size: 3.5rem;
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--blue-deep);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Restart and End game: quiet, underlined like "How to play", under the clock and away from the
+   buttons played with, so neither is pressed by mistake mid-hand. */
+.tf-blitz-controls {
+    display: flex;
+    justify-content: center;
+    gap: 1.25rem;
+}
+
+.tf-restart,
+.tf-end {
+    min-height: 36px;
+    padding: 0.25rem;
+    background: none;
+    border: none;
+    color: var(--blue-deep);
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 0.94rem;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+    touch-action: manipulation;
 }
 
 /* The clock, the score and the passes left, where the normal game shows its run. */

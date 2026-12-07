@@ -33,13 +33,22 @@ public class TwentyFourBlitzPageTests : BunitContext
 
     private IRenderedComponent<TwentyFour> Blitz() => Render<TwentyFour>(p => p.Add(c => c.Blitz, true));
 
-    /// <summary>A Blitz page with Go pressed and this hand on the table.</summary>
+    /// <summary>A Blitz page with the game on, this hand on the table, and answers typed.</summary>
     private IRenderedComponent<TwentyFour> Playing(params int[] hand)
     {
         var page = Blitz();
-        page.Find("button.tf-go").Click();
+        Start(page);
         Deal(page, hand);
         return page;
+    }
+
+    private static readonly TimeSpan Countdown = TimeSpan.FromSeconds(3);
+
+    /// <summary>Go, or Play again, and the 3, 2, 1 run out: the game is on.</summary>
+    private void Start(IRenderedComponent<TwentyFour> page)
+    {
+        page.Find("button.tf-go").Click();
+        page.InvokeAsync(() => _clock.Tick(Countdown)).GetAwaiter().GetResult();
     }
 
     private static void Deal(IRenderedComponent<TwentyFour> page, params int[] hand)
@@ -143,7 +152,7 @@ public class TwentyFourBlitzPageTests : BunitContext
         Assert.Empty(page.FindAll("button.tf-key"));
         Assert.Empty(page.FindAll("input.tf-input"));
         Assert.Null(Services.GetRequiredService<CurrentTeaserContext>().Hand);
-        Assert.Equal("The clock starts when you press Go.", Text(page, ".tf-start-note"));
+        Assert.Equal("Press Go, and the clock starts after 3, 2, 1.", Text(page, ".tf-start-note"));
         Assert.Equal("Go", Text(page, "button.tf-go"));
         Assert.Empty(_clock.Running);
 
@@ -152,25 +161,50 @@ public class TwentyFourBlitzPageTests : BunitContext
         await CallAnyway(page, "CallImpossible");
         await CallAnyway(page, "Pass");
         await CallAnyway(page, "Tap", "+");
+        await CallAnyway(page, "Restart");
+        await CallAnyway(page, "EndEarly");
         Assert.Empty(HandOnTable(page));
         Assert.Equal("", typeof(TwentyFour).GetField("_expression", BindingFlags.NonPublic | BindingFlags.Instance)!
             .GetValue(page.Instance));
         Assert.Empty(page.FindAll(".tf-message"));
+        Assert.False(CountingDown(page));
         Assert.Empty(_clock.Running);
     }
 
     [Fact]
-    public async Task Go_deals_the_first_hand_and_starts_five_minutes_on_the_servers_clock()
+    public async Task Go_counts_3_2_1_then_deals_the_first_hand_and_starts_five_minutes_on_the_servers_clock()
     {
         var page = Blitz();
         _clock.Skip(TimeSpan.FromSeconds(30));   // time spent reading the rules isn't on the clock
+        // The live region is there, empty, before Go: one that appears holding "3" may not be read.
+        Assert.Equal("assertive", page.Find(".tf-countdown").GetAttribute("aria-live"));
+        Assert.Equal("", Counted(page));
 
         page.Find("button.tf-go").Click();
 
+        // The countdown, with nothing dealt and no clock yet: none of the hand exists to send.
+        var ticker = Assert.Single(_clock.Running);
+        Assert.Equal(TimeSpan.FromSeconds(1), ticker.DueTime);
+        var counted = new List<string> { Text(page, ".tf-countdown") };
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Empty(HandOnTable(page));
+            Assert.Empty(page.FindAll(".tf-card"));
+            Assert.Empty(page.FindAll(".tf-clock"));
+            Assert.Empty(page.FindAll("button.tf-go"));
+            Assert.Null(Services.GetRequiredService<CurrentTeaserContext>().Hand);
+            await Tick(page, TimeSpan.FromSeconds(1));
+            counted.Add(Text(page, ".tf-countdown"));
+        }
+        Assert.Equal(["3", "2", "1"], counted);
+
+        await Tick(page, TimeSpan.FromSeconds(1));
+
+        Assert.False(CountingDown(page));
         Assert.Equal(4, page.FindAll(".tf-card").Count);
         Assert.Equal(HandOnTable(page), Services.GetRequiredService<CurrentTeaserContext>().Hand);
         Assert.Equal(("5:00", "0", "3"), (Clock(page), Score(page), PassesLeft(page)));
-        var ticker = Assert.Single(_clock.Running);
+        Assert.Same(ticker, Assert.Single(_clock.Running));   // the same ticker keeps the game's clock
         Assert.Equal(TimeSpan.FromSeconds(1), ticker.DueTime);
 
         await Tick(page, TimeSpan.FromSeconds(1));
@@ -208,7 +242,10 @@ public class TwentyFourBlitzPageTests : BunitContext
         await CallAnyway(page, "Submit");
         await CallAnyway(page, "CallImpossible");
         await CallAnyway(page, "Pass");
+        await CallAnyway(page, "Restart");
+        await CallAnyway(page, "EndEarly");
         page.Find("button.tf-go");   // still the end of the game
+        Assert.False(CountingDown(page));
         Assert.Equal("Time's up. You scored 1.", Text(page, ".tf-result"));
         Assert.Equal([(me, 1)], Rows(_board.Blitz.AllTime));
     }
@@ -254,7 +291,7 @@ public class TwentyFourBlitzPageTests : BunitContext
         page.Find("button.tf-pass").Click();
         await Tick(page, TimeSpan.FromMinutes(5));
 
-        page.Find("button.tf-go").Click();
+        Start(page);
 
         Assert.Equal(("5:00", "0", "3"), (Clock(page), Score(page), PassesLeft(page)));
         Assert.Equal(4, page.FindAll(".tf-card").Count);
@@ -625,6 +662,286 @@ public class TwentyFourBlitzPageTests : BunitContext
         Assert.Empty(JSInterop.Invocations["oadTwentyFour.register"]);
         Render<TwentyFour>();
         Assert.Single(JSInterop.Invocations["oadTwentyFour.register"]);   // the normal game does
+    }
+
+    // ---- the countdown ---------------------------------------------------------------
+
+    private static string Counted(IRenderedComponent<TwentyFour> page) => Text(page, ".tf-countdown");
+
+    /// <summary>Whether 3, 2, 1 is showing. Its line is on the page, empty, whenever the start box is.</summary>
+    private static bool CountingDown(IRenderedComponent<TwentyFour> page) =>
+        page.FindAll(".tf-countdown").Any(c => c.TextContent.Trim() != "");
+
+    private TwentyFourCounts Today =>
+        _metrics.Read().Days.GetValueOrDefault(MetricsData.Key(AppTime.Today))?.TwentyFour ?? new TwentyFourCounts();
+
+    [Fact]
+    public async Task A_late_countdown_tick_waits_for_the_next_second_and_the_clock_starts_when_the_hand_is_dealt()
+    {
+        var page = Blitz();
+        page.Find("button.tf-go").Click();
+        var ticker = Assert.Single(_clock.Running);
+
+        await Tick(page, TimeSpan.FromMilliseconds(1300));
+        Assert.Equal("2", Counted(page));
+        Assert.Equal(TimeSpan.FromMilliseconds(700), ticker.DueTime);
+        await Tick(page, TimeSpan.FromMilliseconds(1200));
+        Assert.Equal("1", Counted(page));
+        Assert.Equal(TimeSpan.FromMilliseconds(500), ticker.DueTime);
+
+        // 0.4 seconds late: the five minutes run from when the hand reaches the player, and the
+        // ticker is set for the game's first second.
+        await Tick(page, TimeSpan.FromMilliseconds(900));
+
+        Assert.Equal("5:00", Clock(page));
+        Assert.Equal(TimeSpan.FromSeconds(1), ticker.DueTime);
+        await Tick(page, TimeSpan.FromMinutes(5) - TimeSpan.FromMilliseconds(1));
+        Assert.Empty(page.FindAll(".tf-result"));
+    }
+
+    [Fact]
+    public async Task Nothing_counts_during_the_countdown_and_Go_again_doesnt_start_it_over()
+    {
+        var page = Blitz();
+        page.Find("button.tf-go").Click();
+        await Tick(page, TimeSpan.FromSeconds(1));
+
+        // What a client driving the live connection could send meanwhile.
+        await CallAnyway(page, "Go");
+        await CallAnyway(page, "Submit");
+        await CallAnyway(page, "CallImpossible");
+        await CallAnyway(page, "Pass");
+        await CallAnyway(page, "PickCard", 0);
+        await CallAnyway(page, "Restart");
+        await CallAnyway(page, "EndEarly");
+
+        Assert.Equal("2", Counted(page));
+        Assert.Empty(HandOnTable(page));
+        Assert.Single(_clock.Running);
+        Assert.Empty(page.FindAll(".tf-message"));
+        Assert.Empty(page.FindAll(".tf-result"));
+        Assert.Null(GameOn(page));
+    }
+
+    private static BlitzGame? GameOn(IRenderedComponent<TwentyFour> page) =>
+        (BlitzGame?)typeof(TwentyFour).GetField("_game", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(page.Instance);
+
+    [Fact]
+    public async Task Leaving_during_the_countdown_counts_no_game()
+    {
+        var page = Blitz();
+        page.Find("button.tf-go").Click();
+
+        await DisposeComponentsAsync();
+
+        Assert.Equal(0, Today.BlitzGames);
+        Assert.Empty(_clock.Running);
+    }
+
+    // ---- End game and Restart --------------------------------------------------------
+
+    [Fact]
+    public void Restart_and_End_game_show_only_while_a_game_is_on()
+    {
+        var page = Blitz();
+        Assert.Empty(page.FindAll("button.tf-restart, button.tf-end"));
+        page.Find("button.tf-go").Click();
+        Assert.Empty(page.FindAll("button.tf-restart, button.tf-end"));
+        page.InvokeAsync(() => _clock.Tick(TimeSpan.FromSeconds(3))).GetAwaiter().GetResult();
+
+        Assert.Equal(["Restart", "End game"], page.FindAll(".tf-blitz-controls button").Select(b => b.TextContent.Trim()));
+
+        page.Find("button.tf-end").Click();
+        Assert.Empty(page.FindAll("button.tf-restart, button.tf-end"));
+        Assert.Empty(Render<TwentyFour>().FindAll("button.tf-restart, button.tf-end"));   // not in the normal game
+    }
+
+    [Fact]
+    public async Task End_game_ends_it_now_scored_as_if_the_time_had_run_out()
+    {
+        var me = new TwentyFourPlayer(Guid.NewGuid(), 3);
+        _player.Player = me;
+        var page = Playing(6, 6, 6, 6);
+        Solve(page, "6 + 6 + 6 + 6");
+        await Tick(page, TimeSpan.FromMinutes(1));
+
+        page.Find("button.tf-end").Click();
+
+        Assert.Equal("Game over. You scored 1.", Text(page, ".tf-result"));
+        Assert.Equal("Play again", Text(page, "button.tf-go"));
+        var go = (ElementReference)typeof(TwentyFour).GetField("_goButton", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(page.Instance)!;
+        Assert.Equal(go.Id, ((ElementReference)JSInterop.Invocations   // End game has gone: the focus is on Play again
+            .Last(i => i.Identifier == "Blazor._internal.domWrapper.focus").Arguments[0]!).Id);
+        Assert.Empty(page.FindAll(".tf-card"));
+        Assert.Empty(_clock.Running);
+        Assert.Null(Services.GetRequiredService<CurrentTeaserContext>().Hand);
+        Assert.Equal([(me, 1)], Rows(_board.Blitz.AllTime));
+        Assert.Equal((1, 1, (int?)1), (Today.BlitzGames, Today.BlitzPoints, Today.BlitzBest));
+        Assert.Equal(1, Celebrations);
+
+        // Over on the server too.
+        Deal(page, 1, 1, 1, 1);
+        await CallAnyway(page, "CallImpossible");
+        await CallAnyway(page, "EndEarly");
+        await DisposeComponentsAsync();
+        Assert.Equal((1, 0), (Today.BlitzGames, Today.ImpossibleRight));   // no second game, no call
+    }
+
+    [Fact]
+    public async Task Play_again_after_End_game_counts_down_to_a_fresh_game_that_can_end_by_the_clock()
+    {
+        var page = Playing(6, 6, 6, 6);
+        page.Find("button.tf-end").Click();
+
+        Start(page);
+        Assert.Equal(("5:00", "0", "3"), (Clock(page), Score(page), PassesLeft(page)));
+        await Tick(page, TimeSpan.FromMinutes(5));
+
+        Assert.Equal("Time's up. You scored 0.", Text(page, ".tf-result"));
+    }
+
+    [Fact]
+    public void End_game_on_zero_or_less_is_counted_but_stays_off_the_board_with_no_confetti()
+    {
+        _player.Player = new TwentyFourPlayer(Guid.NewGuid(), 3);
+        var page = Playing(3, 3, 8, 8);
+        page.Find("button.tf-call").Click();   // wrong: -1
+
+        page.Find("button.tf-end").Click();
+
+        Assert.Equal("Game over. You scored −1.", Text(page, ".tf-result"));
+        Assert.Empty(_board.Blitz.AllTime);
+        Assert.Equal((1, -1), (Today.BlitzGames, Today.BlitzPoints));
+        Assert.Equal(0, Celebrations);
+    }
+
+    [Fact]
+    public void End_game_arriving_at_five_minutes_finds_the_time_up()
+    {
+        var page = Playing(6, 6, 6, 6);
+        _clock.Skip(TimeSpan.FromMinutes(5));
+
+        page.Find("button.tf-end").Click();
+
+        Assert.Equal("Time's up. You scored 0.", Text(page, ".tf-result"));
+        Assert.Equal(1, Today.BlitzGames);
+    }
+
+    [Fact]
+    public async Task Restart_throws_the_game_away_and_counts_down_to_a_fresh_one()
+    {
+        // Author's decision, 2026-12-06: a restarted game is thrown out, neither counted as a game
+        // nor put on the board. The hands played in it still count as hands.
+        var me = new TwentyFourPlayer(Guid.NewGuid(), 3);
+        _player.Player = me;
+        var page = Playing(6, 6, 6, 6);
+        Solve(page, "6 + 6 + 6 + 6");
+        page.Find("button.tf-pass").Click();
+        await Tick(page, TimeSpan.FromMinutes(1));
+
+        page.Find("button.tf-restart").Click();
+
+        Assert.Equal("3", Counted(page));
+        Assert.Empty(HandOnTable(page));
+        Assert.Null(Services.GetRequiredService<CurrentTeaserContext>().Hand);
+        Assert.Empty(page.FindAll(".tf-result"));
+        Assert.Empty(page.FindAll(".tf-message"));
+        await Tick(page, TimeSpan.FromSeconds(3));
+
+        Assert.Equal(("5:00", "0", "3"), (Clock(page), Score(page), PassesLeft(page)));
+        Assert.Equal(4, page.FindAll(".tf-card").Count);
+        Assert.Single(_clock.Running);
+        Assert.Empty(_board.Blitz.AllTime);
+        Assert.Equal((0, 1, 1), (Today.BlitzGames, Today.HandsSolved, Today.HandsPassed));
+        Assert.Equal(0, Celebrations);
+
+        // The fresh game is counted on its own when it ends.
+        await Tick(page, TimeSpan.FromMinutes(5));
+        Assert.Equal("Time's up. You scored 0.", Text(page, ".tf-result"));
+        Assert.Equal((1, 0), (Today.BlitzGames, Today.BlitzPoints));
+    }
+
+    [Fact]
+    public async Task Leaving_during_a_restarts_countdown_counts_neither_game()
+    {
+        _player.Player = new TwentyFourPlayer(Guid.NewGuid(), 3);
+        var page = Playing(6, 6, 6, 6);
+        Solve(page, "6 + 6 + 6 + 6");
+        page.Find("button.tf-restart").Click();
+
+        await DisposeComponentsAsync();
+
+        Assert.Equal(0, Today.BlitzGames);
+        Assert.Empty(_board.Blitz.AllTime);
+        Assert.Empty(_clock.Running);
+    }
+
+    [Fact]
+    public async Task What_a_game_scores_shows_before_Go_and_after_but_not_in_play()
+    {
+        // Read before Go; hidden from then to the end, so the hand's message fits a laptop's window
+        // (author's decision, 2026-12-06).
+        var page = Blitz();
+        Assert.Single(page.FindAll(".tf-blitz-rules"));
+
+        page.Find("button.tf-go").Click();
+        Assert.Empty(page.FindAll(".tf-blitz-rules"));
+        await Tick(page, TimeSpan.FromSeconds(3));
+        Assert.Empty(page.FindAll(".tf-blitz-rules"));
+
+        page.Find("button.tf-end").Click();
+        Assert.Single(page.FindAll(".tf-blitz-rules"));
+    }
+
+    [Fact]
+    public async Task Each_countdown_and_its_deal_ask_the_page_to_bring_the_game_up()
+    {
+        // On a phone Go is at the foot of the rules, and only once the hand is dealt is the page
+        // long enough to bring the cards and keypad all the way up. The script leaves a laptop alone.
+        var page = Blitz();
+        int Asked() => JSInterop.Invocations["oadTwentyFour.scrollToGame"].Count;
+        Assert.Equal(0, Asked());
+
+        page.Find("button.tf-go").Click();
+        Assert.Equal(1, Asked());
+        await Tick(page, TimeSpan.FromSeconds(3));
+        Assert.Equal(2, Asked());
+        await Tick(page, TimeSpan.FromSeconds(1));
+        Assert.Equal(2, Asked());   // not every second
+
+        page.Find("button.tf-restart").Click();
+        Assert.Equal(3, Asked());
+    }
+
+    [Fact]
+    public async Task A_countdown_tick_already_on_its_way_when_the_page_goes_starts_nothing()
+    {
+        var page = Blitz();
+        page.Find("button.tf-go").Click();
+        var gone = page.Instance;
+        await DisposeComponentsAsync();
+        _clock.Skip(TimeSpan.FromSeconds(3));
+
+        // The ticker's last tick, fired just before the page went, getting its turn just after.
+        var tick = typeof(TwentyFour).GetMethod("TickAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        await page.InvokeAsync(() => (Task)tick.Invoke(gone, null)!);
+
+        Assert.Empty((int[])typeof(TwentyFour).GetField("_hand", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(gone)!);
+        Assert.Null(Services.GetRequiredService<CurrentTeaserContext>().Hand);
+    }
+
+    [Fact]
+    public void A_restart_arriving_at_five_minutes_is_too_late_and_the_game_counts()
+    {
+        var page = Playing(6, 6, 6, 6);
+        Solve(page, "6 + 6 + 6 + 6");
+        _clock.Skip(TimeSpan.FromMinutes(5));
+
+        page.Find("button.tf-restart").Click();
+
+        Assert.Equal("Time's up. You scored 1.", Text(page, ".tf-result"));
+        Assert.False(CountingDown(page));
+        Assert.Equal((1, 1), (Today.BlitzGames, Today.BlitzPoints));
     }
 
     protected override void Dispose(bool disposing)

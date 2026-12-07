@@ -29,6 +29,7 @@ public class TwentyFourPageTests : BunitContext
         _board = Services.AddTwentyFour(_env, _player);
     }
 
+    /// <summary>The page with this hand on the table, as if it were the one dealt.</summary>
     private IRenderedComponent<TwentyFour> Dealt(params int[] hand)
     {
         var page = Render<TwentyFour>();
@@ -584,6 +585,59 @@ public class TwentyFourPageTests : BunitContext
         Assert.Equal(false, JSInterop.Invocations["oadTwentyFour.setBoardHidden"].Last().Arguments[0]);
     }
 
+    private static bool RulesShown(IRenderedComponent<TwentyFour> page) => !page.Find("#tf-rules-body").HasAttribute("hidden");
+
+    [Fact]
+    public void The_rules_fold_to_the_games_row_and_open_again_and_the_browser_is_told()
+    {
+        var page = Render<TwentyFour>();
+        var toggle = () => page.Find("button.tf-rules-toggle");
+        Assert.True(RulesShown(page));
+        Assert.Equal("true", toggle().GetAttribute("aria-expanded"));
+        Assert.Equal("tf-rules-body", toggle().GetAttribute("aria-controls"));
+        Assert.Equal("Rules", toggle().TextContent.Trim());
+        Assert.Contains("Make 24 from all four numbers", page.Find("#tf-rules-body").TextContent);
+
+        toggle().Click();
+
+        Assert.False(RulesShown(page));
+        Assert.Contains("tf-rules-hidden", page.Find(".tf-rules-box").ClassList);
+        Assert.Equal("false", toggle().GetAttribute("aria-expanded"));
+        Assert.Equal(2, page.FindAll(".tf-rules-head .tf-modes a").Count);   // the games still a click away
+        Assert.Equal(true, JSInterop.Invocations["oadTwentyFour.setRulesHidden"].Last().Arguments[0]);
+
+        toggle().Click();
+
+        Assert.True(RulesShown(page));
+        Assert.DoesNotContain("tf-rules-hidden", page.Find(".tf-rules-box").ClassList);
+        Assert.Equal(false, JSInterop.Invocations["oadTwentyFour.setRulesHidden"].Last().Arguments[0]);
+    }
+
+    [Fact]
+    public void Rules_folded_last_time_start_folded()
+    {
+        JSInterop.Setup<bool>("oadTwentyFour.rulesHidden").SetResult(true);
+
+        var page = Render<TwentyFour>();
+
+        Assert.False(RulesShown(page));
+        Assert.Equal("false", page.Find("button.tf-rules-toggle").GetAttribute("aria-expanded"));
+    }
+
+    [Fact]
+    public void A_browser_that_cant_say_starts_with_the_rules_showing_and_still_folds_them()
+    {
+        JSInterop.Setup<bool>("oadTwentyFour.rulesHidden").SetException(new JSException("storage is off"));
+        JSInterop.SetupVoid("oadTwentyFour.setRulesHidden", _ => true).SetException(new JSException("storage is off"));
+
+        var page = Render<TwentyFour>();
+        Assert.True(RulesShown(page));
+
+        page.Find("button.tf-rules-toggle").Click();
+
+        Assert.False(RulesShown(page));
+    }
+
     [Fact]
     public void A_board_folded_last_time_starts_folded()
     {
@@ -630,10 +684,12 @@ public class TwentyFourPageTests : BunitContext
         Assert.Equal(2, shown.Length);
         Assert.StartsWith("Make 24 from all four numbers", shown[0]);
         Assert.StartsWith("Not every hand can make 24.", shown[1]);
-        Assert.Equal(3, folded.Length);
+        Assert.Equal(4, folded.Length);
         Assert.StartsWith("Each number must be used exactly once.", folded[0]);
-        Assert.StartsWith("Each hand you solve", folded[1]);
-        Assert.StartsWith("For example", folded[2]);
+        Assert.StartsWith("Pick two cards and an operation to make them one card", folded[1]);
+        Assert.EndsWith("Or type your answer and press Submit.", folded[1]);
+        Assert.StartsWith("Each hand you solve", folded[2]);
+        Assert.StartsWith("For example", folded[3]);
     }
 
     [Fact]
@@ -667,7 +723,7 @@ public class TwentyFourPageTests : BunitContext
         var controlled = page.Find("button.tf-how").GetAttribute("aria-controls")!.Split(' ');
         var folded = page.FindAll(".tf-rules-box p.tf-more").Select(p => p.Id).ToArray();
 
-        Assert.Equal(3, folded.Length);
+        Assert.Equal(4, folded.Length);
         Assert.Equal(folded, controlled);
     }
 
@@ -681,7 +737,7 @@ public class TwentyFourPageTests : BunitContext
         page.Find("button.tf-call").Click();
 
         Assert.Contains("tf-buttons-over", page.Find(".tf-buttons").ClassList);
-        var answerBox = page.Find("input.tf-input").ParentElement!;
+        var answerBox = page.Find("input.tf-input").Closest(".oad-box")!;
         Assert.NotNull(answerBox.QuerySelector(".tf-next-here button.tf-next"));
         Assert.NotNull(answerBox.QuerySelector(".tf-next-here .tf-next-hint"));
         // A phone's own box is still there, for the stylesheet to show there instead.
