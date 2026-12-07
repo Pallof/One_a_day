@@ -1,11 +1,16 @@
 # PRD 07 — The Twenty Four game
 
-**Status:** Spec of record (Impossible and the board added 2026-10-29; 24 Blitz 2026-11-16) · **Routes:** `/twentyfour` (also answers `/questions`), and `/twentyfour/blitz` for [24 Blitz](#24-blitz)
+**Status:** Spec of record (Impossible and the board added 2026-10-29; 24 Blitz 2026-11-16; combining cards, and Blitz's countdown, End game and Restart 2026-12-05) · **Routes:** `/twentyfour` (also answers `/questions`), and `/twentyfour/blitz` for [24 Blitz](#24-blitz)
 
 ## In plain terms
 
 You're dealt four numbers. Combine all four — each exactly once — with `+ − × ÷` and brackets to
 make **24**.
+
+The player does it with the cards themselves: pick two, by tapping, clicking, dragging one onto the
+other or with the keyboard, choose `+ − × ÷`, and the two become one card holding the result. Three
+combines leave one card, and if it's 24 the hand is solved. No brackets to type, on a phone or a
+laptop *(author's request, 2026-12-05)*. Typing the answer is still there for anyone who'd rather.
 
 Removing the archive ([PRD 04](04-archive-and-discovery.md)) was right for the daily habit, but it
 left visitors who wanted more than one puzzle with nowhere to go, and the "24" slot holding only a
@@ -65,7 +70,9 @@ there is. It shows what to type and reveals no method. Before adding or changing
 
 ### Playing
 
-4. An answer box, **Submit**, **Impossible** and **Pass**. Submit is disabled while the box is empty;
+4. Two ways to answer, side by side and freely mixed: **combining cards** (see
+   [Combining cards](#combining-cards)) and **typing** in the answer box, with **Submit**,
+   **Impossible** and **Pass** under both. Submit is disabled while the box is empty;
    Enter submits, on any hand still in play (until 2026-10-29 it did nothing on a hand Pass had dealt
    until Submit was clicked once).
 5. <a id="pass-rule"></a>**Pass** deals a fresh hand and reveals **nothing** — no solution, and no
@@ -75,7 +82,8 @@ there is. It shows what to type and reveals no method. Before adding or changing
 6. A wrong answer says what went wrong (see *Judging an answer*) and leaves the run alone: try again
    as often as you like.
 7. After a **solve** or an **Impossible call** the round is over: the hand stays on screen with
-   every card lit, the box and buttons lock, and a **Deal a new hand** button appears (or press the
+   every card lit (with cards, a solve leaves the one card, 24, and a call puts the four dealt cards
+   back), the box and buttons lock, and a **Deal a new hand** button appears (or press the
    space bar, except in a box being typed in or on a button reached with the keyboard, which space
    presses; a button clicked with the mouse doesn't keep it, so space still deals). Pass
    needs no such step — it has already moved on. The lock holds **on the server too**: a Submit,
@@ -89,6 +97,85 @@ there is. It shows what to type and reveals no method. Before adding or changing
 8. A correct answer, and a right Impossible call, fire the daily challenge's confetti.
    *Report an issue* (the ☰ menu, or the floating button on a wide screen) records the hand on
    screen, so an "answer not accepted" report can be checked ([PRD 06](06-community-feedback.md)).
+
+### Combining cards
+
+*(author's request, 2026-12-05.)* Typing an answer means brackets, and brackets are a pain on any
+keyboard and worse on a phone. So the cards themselves are the way to answer: the familiar "combine
+two cards" mechanic, in Stumpty's own look.
+
+40. **Pick two cards and an operation, and they become one card** holding the result. The cards
+    are buttons, still drawn as playing cards and still rounded. Picking works any of these ways,
+    and they mix freely:
+    - **Tap or click** one card, then another, then `+ − × ÷`; or a card, an operation, then a
+      card, as the sum would be said.
+    - **Drag** one card onto another (mouse), then the operation. Drag is unreliable on touch
+      screens, so tapping always works too.
+    - **The keyboard**: Tab to a card, Enter or space picks it, and from a card or an operation
+      button `+ - * /` (also `x`, `×`, `−`, `÷`) pick the operation; from a card with nothing
+      picked, that card is picked first. **Backspace** undoes and **Escape** lets go of the picked
+      cards. Once a combine is made, the new card has the focus, without the page scrolling to it,
+      so the player plays on from it: `*` there and then another card multiplies by it. When Undo
+      or Start over goes, the first card gets the focus; when End game goes, Play again.
+41. **Order matters for − and ÷**: the first card picked, or the one dragged, is on the left. A
+    picked card wears a small **1** or **2** in its corner (a screen reader hears *"8, picked
+    first"*), and the operation picked stays pressed, beside the box and on the keypad alike. The
+    picked card's lift stays still for a player who asks for reduced motion.
+    Picking the first card again lets go of both; the second, just it; another card takes the
+    second's place. There's no hint line and no Swap: the badges say the order, and letting go
+    and picking again changes it.
+42. **The result takes the second card's place**, where a dragged card was dropped. A made card
+    has no corners or suit, since it was never dealt, and sits on the page's paper colour; a dealt
+    card keeps its suit by where it was dealt. Hovering on a made card shows how it was made.
+43. **Exact fractions.** Division keeps every digit: 8 ÷ 3 is the card **8/3**, drawn one number over
+    the other, not 2.667. Some hands only solve through a fraction (3 3 8 8 is
+    `8 ÷ (3 − 8 ÷ 3)`), and rounding would leave them a hair off 24. Results below zero show with a
+    real minus sign. A division by a card worth 0 combines nothing and says *"You can't divide by
+    0."*
+44. **Each combine writes its working into the answer box**, with only the brackets it needs
+    (`8 ÷ (3 − 8 ÷ 3)`), so the player watches the answer take shape. **The last card is judged as
+    it's made**, with no Submit needed: its working goes through **the same answer check as a typed
+    answer**, and on from there exactly as a typed answer does: the run, the board, Blitz's score,
+    confetti and the site metrics. Right: *"Correct! 8 ÷ (3 − 8 ÷ 3) = 24. That starts a run."*
+    Wrong: *"That comes to 20, not 24."*, with the exact value (*"8/3"*, not *"2.667"*). A wrong last
+    card is a wrong answer: it leaves the run alone and costs nothing in Blitz. **Submit is greyed
+    while cards are combined** *(author's decision, 2026-12-06)*: with two made cards (18 from
+    6 × 3, and 6 from 6 ÷ 1) the box holds only the latest working, so Submit could only judge a
+    part and fail. It comes back once typing takes over.
+45. **Undo** takes back one step, and the answer box goes back to what it said before it: a
+    combine, or typing that took over from combined cards (rule 46). **Start over** goes back to
+    the four cards dealt, and the box to what it said before the first combine since they were
+    last as dealt. They're quiet text buttons in the *"Your answer:"* heading's row, so they cost
+    the page no height. Undo shows while there's a step to take back and the hand is in play;
+    Start over, while cards are combined. Both let go of any picked card. A message about cards
+    that have since changed (a wrong last card, a division by 0) goes with them.
+46. **Typing takes over from the cards** *(author's decision, 2026-12-06: "Both of them should
+    coexist seamlessly at the same time", so there's no switch between them)*. Typing in the box,
+    or tapping a keypad number, bracket or ⌫, puts the cards back as dealt, with nothing picked,
+    and leaves the box as it is, a combine's working included: play can start with the cards and
+    finish by typing. **Undo brings the combined cards back** *(author's decision, 2026-12-06:
+    both play-testers lost combines to an operation pressed with no card picked)*, with the box as
+    it was, so typing loses nothing. A message about the combined cards goes when they do. Until
+    something's combined, the dealt cards dim as their numbers are typed,
+    as the hand always has ([rule 20](#spent-cards)); a made card never dims. Picking cards after typing combines
+    them as usual, and Undo brings back what was typed. The box's placeholder says both:
+    *"Type, or pick cards"*.
+47. **One set of `+ − × ÷` serves both.** With a card picked they're for the cards; with none
+    they type into the box (but from a card on the keyboard, see rule 40). Where there's a mouse they sit beside the answer box; on a touch screen
+    they're the keypad's own four, and the keypad shows (see [The keypad](#the-keypad-on-touch-screens)).
+    They're never greyed by which operation could reach 24 (see below).
+48. **The server holds the cards**, as it holds the hand: a browser says only which two cards and
+    which operation, so it can't make a card the hand doesn't allow. A pick, an operation, a drop,
+    Undo, Start over or typing sent once the round is over, or for a card not on the table, or an
+    operation that doesn't exist, changes nothing; nor does a Submit sent while cards are combined.
+    In Blitz each pick, operation and drop reads the clock once, and a combine is judged at that
+    time, so one arriving at 5:00 or after ends the game and counts for nothing.
+
+> **Why combining doesn't break the never-shows-how rule:** it's still **bookkeeping, not insight.**
+> A fraction card appears only once the player has divided two cards that don't go evenly, so the
+> page never suggests dividing; finding that a hand needs a fraction is still theirs to find. No
+> operation is ever greyed because it can't reach 24, and nothing suggests which cards to pick.
+> Undo and the working in the box say what the player did, never what to do.
 
 ### Impossible
 
@@ -166,11 +253,22 @@ Impossible verdict, cards and keypad.
     styles. A page of its own wraps it, so switching games always starts the page afresh and
     nothing carries over. The bar's **24** lights up on both; on Blitz it marks the section, so
     a screen reader isn't told it's the Twenty Four page itself *(author's decision, 2026-11-16)*.
-31. **Nothing is dealt before Go.** Until then the page shows the rules, the board and a **Go**
-    button. No hand exists on the server yet, so none can reach the page, hidden or not. Go
-    deals the first hand and starts the clock.
-32. **Five minutes on the server's clock**, counting down in whole seconds and redrawn as each
-    whole second runs out, so the last redraw is 5:00 itself. At 5:00 the game ends on its own: the hand leaves, the answer box goes, and the page
+31. **Nothing is dealt before the countdown ends.** Until Go the page shows the rules, the board
+    and a **Go** button (*"Press Go, and the clock starts after 3, 2, 1."*). Go starts a **3, 2, 1
+    countdown**, a second each *(author's request, 2026-12-05)*, and only when it ends is the
+    first hand dealt and the clock started. From Go to the end of the game the paragraph saying
+    what a game scores is hidden, as the player has read it, so the hand's message fits a laptop's
+    window *(author's decision, 2026-12-06: it was just below it, and the score changed for no
+    reason seen)*. On a phone, where Go is at the foot of the rules, the countdown and then the
+    deal bring the game's box up under the header, so the cards and keypad are on screen as the
+    clock runs *(author's decision, 2026-12-06)*. The countdown's line is always in the page,
+    empty until then, so a screen reader reads each number out. No hand exists on the server before then, so none can
+    reach the page, hidden or not. Nothing sent during the countdown counts, and Go again doesn't
+    start it over. Leaving during it counts no game. Play again counts down the same way.
+32. **Five minutes on the server's clock**, from when the countdown ends and the hand is dealt, so a
+    late tick costs the player nothing. It counts down in whole seconds, redrawn as each whole
+    second runs out, so the last redraw is 5:00 itself; the countdown keeps time the same way. At
+    5:00 the game ends on its own: the hand leaves, the answer box goes, and the page
     says *"Time's up. You scored 7."* with **Play again**. Each move reads the server's clock as
     it arrives, so a move that arrives at 5:00 or later doesn't count, even before the page has
     caught up. There's no grace period.
@@ -202,6 +300,22 @@ Impossible verdict, cards and keypad.
     this; see *Risks* for what the shadow ban taught.
 39. Blitz hands count in the site metrics just as normal hands do
     ([PRD 16](16-site-metrics.md)).
+49. **End game**, under the clock, for a player who's had enough *(author's request, 2026-12-05)*:
+    the game is over at once and scored **as if the time had run out**, counted in the metrics and
+    put on the board by the same rules, with confetti for a score above zero. The page says *"Game
+    over. You scored 3."* with **Play again**. One that arrives at 5:00 or after just finds the time
+    up.
+50. **Restart**, beside it, for a fresh start after bad hands: the game in play is dropped, and a
+    new one counts down 3, 2, 1 with the clock, the score and the passes reset. **The dropped game
+    is neither counted as a game in the metrics (games, best, average) nor put on the board**; the
+    hands played in it still count as hands. *(Author's decision, 2026-12-06: a restarted game is
+    thrown out; only one the player chooses to end, or the clock ends, counts.)* A Restart that arrives at 5:00 or after is too late: that game ended by the clock,
+    and counts.
+51. Both are quiet underlined buttons on the clock's line (wrapping under it on a phone), away from
+    Impossible and Pass, so neither is pressed by mistake mid-hand, and they show only while a game
+    is on: not before Go, during a countdown or
+    after the end. Neither asks to be confirmed, which in a timed game would cost time. Sent when
+    there's no game on, neither does anything.
 
 ### Showing the hand
 
@@ -211,7 +325,9 @@ Impossible verdict, cards and keypad.
     told apart**, which the next rule needs: with a pair of 9s, "one is dimmed" is ambiguous, while
     "9♠ is dimmed and 9♣ isn't" is not.
 20. <a id="spent-cards"></a>A card **dims once its number is typed** and **lights up again the moment
-    it's deleted**. Duplicates are used left to right: typing one 9 dims the first 9 only.
+    it's deleted**. Duplicates are used left to right: typing one 9 dims the first 9 only. Once
+    cards are combined, nothing dims: the cards on the table are what's left. A card picked is
+    lifted and ringed in blue.
 
 > **Why dimming doesn't break the never-shows-how rule:** it's **bookkeeping, not insight.** A dimmed card
 > tells you what you've typed — nothing about how to reach 24, whether the hand is solvable, which
@@ -227,7 +343,8 @@ dims nothing.
 ### The keypad, on touch screens
 
 Typing `(10 − 4) × 2` on a phone means swapping between the letter, number and symbol keyboards
-for nearly every key *(visitor feedback, 2026-10-07)*. So under the answer box there are buttons:
+for nearly every key *(visitor feedback, 2026-10-07)*. So under the answer box there are buttons,
+whose `+ − × ÷` also combine picked cards ([rule 47](#combining-cards)):
 
 ```
 [ 10 ][  4 ][  2 ][  2 ]     the hand, in the order dealt
@@ -244,13 +361,17 @@ for nearly every key *(visitor feedback, 2026-10-07)*. So under the answer box t
     player never tapped. The symbols are the rules' own `− × ÷`, which the check reads as
     `- * /`. Nothing is added past the 120-character limit.
 23. **⌫ takes back one tap**: the last number or symbol, so a `10` goes in one press.
-24. **A number button goes out with its card**: it's disabled while its card is dimmed and comes
-    back with it, from the same reading of the text — so it follows typing too. That makes
+24. **A number button goes out once its number is in the answer box**, and comes back when it
+    leaves, from the same reading of the text that dims the cards — so it follows typing and a
+    combine's working alike. Until something's combined that's its card dimming with it; once
+    cards are combined the button still goes out, so a number already in the working isn't typed
+    twice, while the cards show what's left to combine. That makes
     duplicates spend left to right here as well: tapping the second 3 can fade the first 3's
     button. Harmless, as the two are the same number; for that reason the buttons are plain ink,
     not the cards' suit colours, which would make the swap look like a mistake.
-25. **It only types.** Every answer goes through the same check, and the keypad knows nothing
-    about which symbols could help — the same line as the cards: bookkeeping, not insight. Once a
+25. **It only types, but for `+ − × ÷` with a card picked**, which combine the cards instead. Every
+    answer goes through the same check, and the keypad knows nothing about which symbols could
+    help — the same line as the cards: bookkeeping, not insight. Once a
     hand is solved every button is disabled, and a tap or ⌫ sent over the live connection anyway
     changes nothing.
 26. **Tapping a button never focuses the answer box**, which would raise the phone's keyboard over
@@ -266,8 +387,15 @@ column made the rules wrap onto more lines, and the answer box fell below the fo
 27. **From 1100px wide, two columns**: the game on the left, the board on the right, Today beside
     All time. Narrower than that, on phones and tablets, it's the single column as before.
 28. **The rules fold under "How to play"**, except the first line and "Not every hand can make
-    24", which always show (the second came from players' frustration, so it never folds).
+    24", which show (the second came from players' frustration, so How to play never folds it).
     "Show less" folds them again. Each visit starts folded.
+52. **Rules folds the rules away entirely**, on any screen, to the row with Normal and Blitz, for
+    a player who knows them, its chevron pointing up while they show *(author's request,
+    2026-12-06)*. The browser remembers which way they were left, in `localStorage` like the
+    board's fold, for both games; a browser that can't say shows them. As the rules are above the
+    game, a fold remembered is put on as the page loads, before it's live, so the game doesn't
+    jump up under the player. A player's own fold hides "Not every hand can make 24" too: they've
+    read it. Folded, a phone has the whole game on its first screen.
 29. **A finished hand is dealt from the answer box**, in place of Submit, Impossible and Pass,
     with "or press the space bar" beside it. A phone keeps its own box under the answer box.
 
@@ -332,6 +460,18 @@ Checked in this order, each failure naming what went wrong:
   goes with it. It takes typing within one round trip, and the player just clears it.
 - **A wrong call is a hint.** "It could be done" tells the player the hand they gave up on was
   possible. That's the trade the author chose: the run is the price of finding out.
+- **Undo makes trying cheap.** With cards a player can combine, look, undo and try again far
+  faster than retyping. That was always allowed (a wrong answer costs nothing), so it changes no
+  rule, but in Blitz it makes a hand quicker to brute-force by hand than by typing.
+- **Dragging is checked in Chrome only, and not with a hand on the mouse.** The browser check fired
+  real drag events at the cards in Chrome (the drop picked both, dragged card first, with
+  dragover's and drop's defaults prevented); the automation's own mouse can't start a native drag.
+  Some browsers won't drag a button (Firefox has long refused to), and touch screens are unreliable
+  at it, which is why tapping and the keyboard always work. A small script gives Firefox's drag the
+  data it needs to start, and stops `/` opening its quick find from a card.
+- **A restart drops a game from the metrics**, by the author's choice: a player who restarts
+  their bad games leaves only the better ones counted, so the average reads high. The board can't
+  gain from it, since a dropped game loses its score.
 
 ## Acceptance criteria
 
@@ -425,10 +565,67 @@ Checked in this order, each failure naming what went wrong:
 - [x] The board folds to its title and opens again, with `aria-expanded` to match, and tells the
       browser each time; a browser that folded it last time starts folded; one whose storage
       fails starts open and still folds it
+- [x] Rules folds the rules to the games' row, which stays, and opens them again, with
+      `aria-expanded` and `aria-controls`, and tells the browser each time; folded last time,
+      they start folded; storage failing, they show and still fold
+- [x] By hand, in Chrome (2026-12-06): folded at 1280×860 the game moves up 134px; after a reload
+      it's at the same place as the page loads and once it's live, so nothing jumps; Blitz opens
+      folded too; on a phone, folded, the cards, keypad and Submit all fit the first screen
+      (Submit ending at 751 of 812); opening them again forgets the fold
 
 **By hand, in a phone-sized browser with touch:** the keypad shows and the space-bar line doesn't;
 with a mouse it's the other way round; tapping keys never brings up the keyboard; quick double
 taps don't zoom the page.
+
+### Combining cards (`CombinedHandTests`, `TwentyFourCardsPageTests`), each mutation-verified
+
+- [x] Fractions stay exact and in lowest terms, the sign on top, printed as a card shows them
+      (*8/3*, *−5*) and said as a screen reader should (*"8 over 3"*)
+- [x] Two cards and an operation make one card in the second's place, first on the left; 3 3 8 8
+      reaches exactly 24 through 8/3 and 1/3, where rounding would miss
+- [x] Every one of the 715 different hands: combining reaches 24 exactly when the solver says it
+      can, and each 24's working passes the answer check; every working, read by the check's own
+      arithmetic, comes to its card's value, so no bracket that's needed is left out
+- [x] Cards and the answer box are both always there, with no switch: a combine writes its working
+      into the box; typing in it, or a keypad number, bracket or ⌫, puts the dealt cards back with
+      nothing picked and keeps what's in the box; dealt cards dim with typing only until something's
+      combined; the box says *"Type, or pick cards"*
+- [x] `+ − × ÷` with nothing picked type into the box, and with a card picked are for the cards,
+      the keypad's four too, shown pressed on both; combining after typing and then Undo brings
+      back what was typed; typing over combined cards and then Undo brings the cards back; Submit
+      is greyed while cards are combined, and refused if sent
+- [x] Start over goes back to the box as it was before the first combine since the cards were
+      last as dealt, after any number of combines and after typing; a new hand starts afresh
+- [x] How to play says how to combine, by tap, drag or keyboard, and that typing works too
+- [x] Card, card, operation and card, operation, card both combine; drag picks the dragged card
+      first; a drop on itself or with nothing dragged picks nothing; cards can't be dragged once
+      the hand is over; picking again lets go; picked cards wear 1 and 2 in the order picked
+- [x] The last card is judged by the answer check: right counts like a typed solve (message, run,
+      confetti, metrics); wrong says what it comes to exactly and leaves the run alone
+- [x] A division by 0 says so and combines nothing; Undo and Start over show only once something's
+      combined and while the hand is in play, put the box back as it was, let go of any picked
+      card, and take a stale message with them
+- [x] The keyboard: + - * / x pick the operation, from a card or an operation button; from a card
+      with nothing picked, that card is picked first, so the made card plays on; Backspace undoes,
+      Escape lets go, and the new card gets the focus without the page scrolling; when Undo or
+      Start over goes, the first card gets it, and when End game goes, Play again; a screen reader
+      hears which card is picked first
+- [x] On the server: once solved, nothing changes the cards or the box, typing sent anyway
+      included; a card not on the table (a key from one included) or an unknown operation changes
+      nothing; a new hand starts the cards afresh
+- [x] A call puts the four dealt cards back, with nothing made from them, no fraction, anywhere
+- [x] In Blitz: combined cards score and deal the next hand at once, a wrong last card costs
+      nothing, and a pick at 5:00 ends the game and counts for nothing
+- [x] By hand, in Chrome, at 1280×860 and at phone width with touch (2026-12-06), first with a
+      Cards | Type switch and then again with the two together: picking by click and tap,
+      card-operation-card, fractions (*9/10*, *1/4*, *3/2*, *7/10*, *3/10*), a wrong last card
+      (*"That comes to 81/10, not 24."*), Undo by button and Backspace, Start over, solves by cards
+      (*"Correct! (9 − 1) × 6 ÷ 2 = 24."*), a right Impossible putting the dealt cards back, and the
+      keyboard (Tab, Enter, x). Together: each combine's working goes into the box (*9 ÷ 6*,
+      *6 ÷ 4*, *8 + 4*), typing after one puts the cards back and dims the numbers typed, the
+      keypad's ÷ and + combine picked cards on a phone, and neither a pick nor a combine scrolls the
+      page. Drag checked by firing real drag events (see *Risks*). Both games fit 860px, with
+      Undo and Start over showing: Blitz's answer box ends at 857.
 
 ### 24 Blitz (`BlitzGameTests`, `TwentyFourBlitzPageTests`, `TwentyFourBoardTests`), each mutation-verified
 
@@ -462,6 +659,35 @@ taps don't zoom the page.
       Go, the clock counting on its own, a typed and a tapped solve, a pass, a wrong call, and the
       game ending at 5:00 with the score on the Blitz board
 
+### Blitz's countdown, End game and Restart (`TwentyFourBlitzPageTests`), each mutation-verified
+
+- [x] Go counts 3, 2, 1 with nothing dealt, no clock and nothing for *Report an issue*, then deals
+      and starts 5:00 on the same ticker; a late tick waits for the next whole second, and the five
+      minutes run from when the hand is dealt
+- [x] Nothing sent during the countdown counts, Go again doesn't start it over, and leaving during
+      it counts no game
+- [x] End game ends it now, scored as if the time had run out: *"Game over"*, Play again, on the
+      board, counted, confetti above zero; a score of 0 or less is counted but stays off; one
+      arriving at 5:00 finds the time up; Play again after it counts down to a game that can end
+      by the clock
+- [x] Restart drops the game, uncounted and off the board, its hands still counted, and counts down
+      to a fresh 5:00 with the score and passes reset; leaving during that countdown counts
+      neither game; one arriving at 5:00 is too late and the game counts
+- [x] Restart and End game show only while a game is on, and sent at any other time do nothing
+- [x] What a game scores shows before Go and after a game, never from Go to the end; each countdown
+      and its deal ask the page to bring the game up; the countdown's line is on the page, empty,
+      before Go; a tick already on its way when the page goes starts nothing
+- [x] By hand, in Chrome, at 1280×860 and at phone width with touch (2026-12-06): Go counting 3,
+      2, 1 a second each with no card in the page, then 5:00; a solve by cards scoring +1 with the
+      next hand at once; End game (*"Game over. You scored 1."*, on the Blitz board); Play again
+      counting down; Restart counting down to a fresh 5:00, score 0, 3 passes. With a game on and
+      a two-line message showing, the message ends at 822px and the answer box at 842px of an
+      860px window. On a phone, Go from the foot of the rules leaves the cards just under the
+      header, with the keypad ending at 590px and Submit at 650px of 812. A picked operation shows
+      blue on the laptop's buttons and the phone's keypad.
+- [x] Played by a fresh agent for feel, at both sizes (2026-12-06), and reviewed cold by another;
+      what they found is fixed above, or is the rules (no solution ever shown)
+
 ## Implementation notes
 
 `Models/TwentyFourGame.cs` holds dealing, the solver and `Check`; `Components/Pages/TwentyFour.razor`
@@ -478,6 +704,17 @@ is the page. The arithmetic and its rounding are shared with teaser answers in
   **`Services/TwentyFourPlayerStorage.cs`** the browser's player (`oad-24-player`). A browser
   holding an id from before numbers (2026-10-29) reads as having none.
 - The boards live only on the live site: nothing copies them down or up, and admin doesn't show them.
+- **Combining cards**: **`Models/Fraction.cs`** is an exact fraction, and
+  **`Models/CombinedHand.cs`** the cards on the table, combine, undo and start over, each card
+  carrying its working with only the brackets it needs. The page judges the last card's working
+  with `TwentyFourGame.Check`, the one check. The combined hand is rebuilt whenever the hand on the
+  table changes, so the two can't fall out of step. Undo's steps are whole moments, the cards
+  (`CombinedHand.Save` and `Restore`) and the box together, so a combine and typing over combined
+  cards undo alike. `wwwroot/js/twentyfour.js` helps Firefox drag, with a data type of its own so
+  a card dropped on the answer box types nothing; stops `/` opening its quick find from a card or
+  an operation button; brings Blitz's game box up on a phone (`scrollToGame`); and remembers the
+  rules' fold (`oad-24-rules-hidden`), putting it on as it loads, by the `oad-24-rules-hidden`
+  class on the page's root, which the stylesheet folds the rules by until the page is live.
 - **24 Blitz** is `TwentyFour.razor` with `Blitz` set, by `Components/Pages/TwentyFourBlitz.razor`
   at `/twentyfour/blitz`. **`Models/BlitzGame.cs`** holds a game's rules: the clock, the score and
   the passes. The page reads the time from `TimeProvider` (registered in `Program.cs`), so the

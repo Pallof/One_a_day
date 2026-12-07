@@ -72,6 +72,43 @@ window.oadTwentyFour = {
         }
     },
 
+    // Blitz on a phone: Go is at the foot of the rules, so once the countdown starts the game's box
+    // is brought up, and the cards and keypad are on screen when the hand comes. A laptop's window
+    // holds the whole game, so it's left where it is.
+    scrollToGame: function () {
+        if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+            return;
+        }
+        const box = document.querySelector('.tf-hand-box');
+        if (box) {
+            box.scrollIntoView({ block: 'start' });
+        }
+    },
+
+    // Whether this browser folded the rules last time, the same way as the board, in both games.
+    rulesHidden: function () {
+        try {
+            return localStorage.getItem('oad-24-rules-hidden') === 'yes';
+        } catch (e) {
+            return false;
+        }
+    },
+
+    // The class on the page's root is what folds them before the page goes live (see below), so it
+    // follows the player's choice even where the choice can't be remembered.
+    setRulesHidden: function (hidden) {
+        document.documentElement.classList.toggle('oad-24-rules-hidden', hidden);
+        try {
+            if (hidden) {
+                localStorage.setItem('oad-24-rules-hidden', 'yes');
+            } else {
+                localStorage.removeItem('oad-24-rules-hidden');
+            }
+        } catch (e) {
+            // Not remembered; nothing else depends on it.
+        }
+    },
+
     unregister: function () {
         if (this._handler) {
             document.removeEventListener('keydown', this._handler);
@@ -83,3 +120,30 @@ window.oadTwentyFour = {
         this._focusListeners = [];
     },
 };
+
+// Rules folded last time, folded as this script loads, before the page goes live: they're above the
+// game, so folding them only once the page could ask would make the game jump up under the player.
+document.documentElement.classList.toggle('oad-24-rules-hidden', window.oadTwentyFour.rulesHidden());
+
+// Combining cards, in both games (Blitz never registers above). Installed once, for the page's
+// whole life, and acting only on the cards and the operation buttons.
+(function () {
+    // Firefox starts a drag only once something is put on it. The server tracks which card it is.
+    // A type of its own, not text: a text box takes dropped text, so a card dropped on the answer
+    // box would have typed "8 over 3" into it (cold review, 2026-12-06).
+    document.addEventListener('dragstart', function (event) {
+        const card = event.target instanceof Element ? event.target.closest('.tf-hand-cards .tf-card') : null;
+        if (card && event.dataTransfer) {
+            event.dataTransfer.setData('application/x-stumpty-card', card.getAttribute('aria-label') || '');
+            event.dataTransfer.effectAllowed = 'move';
+        }
+    });
+
+    // "/" picks divide from a card or an operation button. Left alone, Firefox opens its quick find.
+    document.addEventListener('keydown', function (event) {
+        const from = event.target instanceof Element ? event.target.closest('.tf-hand-cards, .tf-ops') : null;
+        if (from && (event.key === '/' || event.key === "'")) {
+            event.preventDefault();
+        }
+    });
+})();

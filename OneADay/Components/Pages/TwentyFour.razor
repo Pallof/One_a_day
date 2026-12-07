@@ -14,9 +14,11 @@
 <PageTitle>@(Blitz ? "Stumpty · 24 Blitz" : "Stumpty · 24")</PageTitle>
 
 @{
-    // Read by the cards and the keypad alike, so the two can never disagree.
+    // What the box uses, read by the cards and the keypad alike: the keypad always follows it, so
+    // a number already in the answer can't be tapped twice; the cards, until something's combined.
     var used = UsedCards();
     var over = Locked;
+    var table = Table;
 }
 
 <div class="tf-page">
@@ -24,64 +26,86 @@
 
     @* On a laptop the board sits beside the game, and the rules marked tf-more fold away under
        "How to play", so the page fits a laptop's window (PRD 09). The first line and "Not every
-       hand can make 24" always show. On a phone everything shows and the button is hidden. *@
-    <div class="oad-box tf-rules-box @(_rulesOpen ? "tf-rules-open" : "")">
-        @* The two games, each at its own address (PRD 07). *@
-        <nav class="tf-modes" aria-label="Game">
-            <a href="twentyfour" class="tf-mode @(Blitz ? "" : "tf-mode-on")" aria-current="@(Blitz ? null : "page")">Normal</a>
-            <a href="twentyfour/blitz" class="tf-mode @(Blitz ? "tf-mode-on" : "")" aria-current="@(Blitz ? "page" : null)">Blitz</a>
-        </nav>
-        <p class="tf-lead">
-            Make <strong>24</strong> from all four numbers, using only
-            <strong>+ &minus; &times; &divide;</strong> and parentheses.
-        </p>
-        @if (Blitz)
-        {
-            @* What a game scores, before Go: it never folds away. *@
-            <p class="tf-rules tf-blitz-rules">
-                You have <strong>5 minutes</strong>. Each hand you solve, or correctly call
-                impossible, scores +1. Calling a hand impossible when it can be done scores &minus;1.
-                You get 3 passes, which score nothing.
-            </p>
-        }
-        <p class="tf-rules tf-more" id="tf-rule-numbers">
-            Each number must be used exactly once. Numbers run 1–10, like a deck of cards
-            with the face cards counting as 10, so duplicates happen.
-        </p>
-        @* Players took every hand to be possible and got frustrated (feedback, 2026-10-07).
-           A fact about the deck, never about the hand on the table, so it gives nothing
-           away. Never say which hands or how many, or point at how the hard ones go (PRD 07). *@
-        <p class="tf-rules tf-impossible">
-            <strong>Not every hand can make 24.</strong> If you think yours can't, press Impossible.
-        </p>
-        @if (!Blitz)
-        {
-            <p class="tf-rules tf-impossible tf-more" id="tf-rule-run">
-                Each hand you solve, or correctly call impossible, adds +1 to your run. Pass deals a
-                fresh hand but ends your run, and so does calling a hand impossible when it can be done.
-            </p>
-        }
-        @* An easy base case, deliberately. Players work up from here.
+       hand can make 24" show until the player folds the rules. On a phone everything shows and
+       the button is hidden.
 
-           Two rules before changing this, both from PRD 07 and both learned the hard
-           way — the original example used 3 3 8 8 and its only solution:
-             1. Keep it an easy base case. That hand needs a fraction most players
-                never find unaided, so it revealed the method outright.
-             2. Never use a hand that exists in teasers.json. 3 3 8 8 is a Hard teaser
-                dated 2026-07-27, so the example was publishing the answer to a real
-                Challenge of the day from a different page, permanently.
-           6 6 6 6 breaks neither. Don't "improve" it into something clever. *@
-        <p class="tf-rules tf-example tf-more" id="tf-rule-example">
-            For example, dealt <strong>6 6 6 6</strong> your answer could be
-            <span class="tf-eg">6 + 6 + 6 + 6</span>.
-        </p>
-        @* It names the paragraphs it opens: they're before it in the page as well as after, so a
-           screen reader can find them. *@
-        <button type="button" class="tf-how" aria-expanded="@(_rulesOpen ? "true" : "false")"
-                aria-controls="@(Blitz ? "tf-rule-numbers tf-rule-example" : "tf-rule-numbers tf-rule-run tf-rule-example")"
-                @onclick="() => _rulesOpen = !_rulesOpen">
-            @(_rulesOpen ? "Show less" : "How to play")
-        </button>
+       Rules folds them all to the games' row, for a player who knows them, and the browser
+       remembers which way they were left, in both games, like the board (author's request,
+       2026-12-06). As they're above the game, a fold remembered is put on by the script as the
+       page loads, by a class on the page's root, so the game doesn't jump up once it's live. *@
+    <div class="oad-box tf-rules-box @(_rulesOpen ? "tf-rules-open" : "") @(_rulesShown ? "" : "tf-rules-hidden")">
+        <div class="tf-rules-head">
+            @* The two games, each at its own address (PRD 07). *@
+            <nav class="tf-modes" aria-label="Game">
+                <a href="twentyfour" class="tf-mode @(Blitz ? "" : "tf-mode-on")" aria-current="@(Blitz ? null : "page")">Normal</a>
+                <a href="twentyfour/blitz" class="tf-mode @(Blitz ? "tf-mode-on" : "")" aria-current="@(Blitz ? "page" : null)">Blitz</a>
+            </nav>
+            <button type="button" class="tf-rules-toggle" aria-expanded="@(_rulesShown ? "true" : "false")"
+                    aria-controls="tf-rules-body" @onclick="ToggleRulesAsync">
+                Rules<span class="tf-chevron" aria-hidden="true"></span>
+            </button>
+        </div>
+        <div id="tf-rules-body" class="tf-rules-body" hidden="@(!_rulesShown)">
+            <p class="tf-lead">
+                Make <strong>24</strong> from all four numbers, using only
+                <strong>+ &minus; &times; &divide;</strong> and parentheses.
+            </p>
+            @if (Blitz && !BlitzInPlay && !Counting)
+            {
+                @* What a game scores, before Go and after a game: "How to play" never folds it. Not from Go to the
+                   end, as the player has read it, so the hand's message fits a laptop's window (author's
+                   decision, 2026-12-06: it was below it, and the score changed for no reason seen). *@
+                <p class="tf-rules tf-blitz-rules">
+                    You have <strong>5 minutes</strong>. Each hand you solve, or correctly call
+                    impossible, scores +1. Calling a hand impossible when it can be done scores &minus;1.
+                    You get 3 passes, which score nothing.
+                </p>
+            }
+            <p class="tf-rules tf-more" id="tf-rule-numbers">
+                Each number must be used exactly once. Numbers run 1–10, like a deck of cards
+                with the face cards counting as 10, so duplicates happen.
+            </p>
+            @* How to answer, both ways (play-test, 2026-12-06: nothing said the cards could be combined). *@
+            <p class="tf-rules tf-more" id="tf-rule-cards">
+                Pick two cards and an operation to make them one card, or drag one card onto another.
+                From a keyboard, Enter picks a card, and the keys for + &minus; &times; &divide; pick the
+                operation. Or type your answer and press Submit.
+            </p>
+            @* Players took every hand to be possible and got frustrated (feedback, 2026-10-07).
+               A fact about the deck, never about the hand on the table, so it gives nothing
+               away. Never say which hands or how many, or point at how the hard ones go (PRD 07). *@
+            <p class="tf-rules tf-impossible">
+                <strong>Not every hand can make 24.</strong> If you think yours can't, press Impossible.
+            </p>
+            @if (!Blitz)
+            {
+                <p class="tf-rules tf-impossible tf-more" id="tf-rule-run">
+                    Each hand you solve, or correctly call impossible, adds +1 to your run. Pass deals a
+                    fresh hand but ends your run, and so does calling a hand impossible when it can be done.
+                </p>
+            }
+            @* An easy base case, deliberately. Players work up from here.
+
+               Two rules before changing this, both from PRD 07 and both learned the hard
+               way — the original example used 3 3 8 8 and its only solution:
+                 1. Keep it an easy base case. That hand needs a fraction most players
+                    never find unaided, so it revealed the method outright.
+                 2. Never use a hand that exists in teasers.json. 3 3 8 8 is a Hard teaser
+                    dated 2026-07-27, so the example was publishing the answer to a real
+                    Challenge of the day from a different page, permanently.
+               6 6 6 6 breaks neither. Don't "improve" it into something clever. *@
+            <p class="tf-rules tf-example tf-more" id="tf-rule-example">
+                For example, dealt <strong>6 6 6 6</strong> your answer could be
+                <span class="tf-eg">6 + 6 + 6 + 6</span>.
+            </p>
+            @* It names the paragraphs it opens: they're before it in the page as well as after, so a
+               screen reader can find them. *@
+            <button type="button" class="tf-how" aria-expanded="@(_rulesOpen ? "true" : "false")"
+                    aria-controls="@(Blitz ? "tf-rule-numbers tf-rule-cards tf-rule-example" : "tf-rule-numbers tf-rule-cards tf-rule-run tf-rule-example")"
+                    @onclick="() => _rulesOpen = !_rulesOpen">
+                @(_rulesOpen ? "Show less" : "How to play")
+            </button>
+        </div>
     </div>
 
     @if (Blitz && !BlitzInPlay)
@@ -89,40 +113,96 @@
         @* Nothing is dealt until Go, so no number of the first hand exists, on the server or in the
            page, before the clock starts (issue 84). Hiding a dealt hand would still send it. *@
         <div class="oad-box tf-hand-box tf-start">
-            @if (_game is { } done)
+            @if (Counting)
             {
-                <p class="tf-result" role="status">Time's up. You scored <strong>@Points(done.Score)</strong>.</p>
+                <p class="tf-start-note">Get ready.</p>
             }
-            else
+            @* 3, 2, 1 after Go or Restart. Still nothing dealt: the hand and the clock come together at
+               the end of it. Read out as it changes, as it's what the player is waiting on; always on
+               the page, empty until then, as a live region that appears with its text in it often
+               isn't read at all (cold review, 2026-12-06). *@
+            <p class="tf-countdown" aria-live="assertive" aria-atomic="true">@(Counting ? CountdownShown : null)</p>
+            @if (!Counting)
             {
-                <p class="tf-start-note">The clock starts when you press Go.</p>
+                @if (_game is { } done)
+                {
+                    <p class="tf-result" role="status">@(_endedEarly ? "Game over." : "Time's up.") You scored <strong>@Points(done.Score)</strong>.</p>
+                }
+                else
+                {
+                    <p class="tf-start-note">Press Go, and the clock starts after 3, 2, 1.</p>
+                }
+                <button class="oad-btn-green tf-go" @ref="_goButton" @onclick="Go">@(_game is null ? "Go" : "Play again")</button>
             }
-            <button class="oad-btn-green tf-go" @onclick="Go">@(_game is null ? "Go" : "Play again")</button>
         </div>
     }
     else
     {
         <div class="oad-box tf-hand-box">
-            <div class="tf-hand">
-                @for (var i = 0; i < _hand.Length; i++)
+            @* The cards (PRD 07, "Combining cards"): pick two, by tapping, clicking or the keyboard, or
+               drag one onto another, then + − × ÷ to combine them. Each is a button, so Tab reaches it
+               and Enter or space picks it; + - * / do as the operation buttons do, Backspace undoes and
+               Escape lets go. Until something's combined they're the hand as dealt, dimming as their
+               numbers are typed. dragover's default is what refuses a drop, and drop's opens the
+               dropped text in Firefox, so both are prevented. *@
+            <div class="tf-hand tf-hand-cards">
+                @for (var i = 0; i < table.Cards.Count; i++)
                 {
-                    @* Corner ranks and suits are decorative repeats of the pip — hidden from
-                       screen readers so a card announces "3", not "3 spade 3 3 spade". *@
-                    <span class="tf-card @SuitColour(i) @(used[i] ? "tf-card-used" : "")">
-                        <span class="tf-rank" aria-hidden="true">@_hand[i]<span class="tf-suit">@Suit(i)</span></span>
-                        <span class="tf-pip">@_hand[i]</span>
-                        <span class="tf-rank tf-rank-br" aria-hidden="true">@_hand[i]<span class="tf-suit">@Suit(i)</span></span>
-                    </span>
+                    var at = i;
+                    var card = table.Cards[i];
+                    var picked = at == _first || at == _second;
+                    var spent = !table.Changed && card.DealtAt is { } place && used[place];
+                    <button type="button"
+                            class="tf-card @CardColour(card) @(card.Made ? "tf-card-made" : "") @(picked ? "tf-card-picked" : "") @(spent ? "tf-card-used" : "")"
+                            aria-label="@CardName(card, at)" aria-pressed="@(picked ? "true" : "false")"
+                            title="@(card.Made ? card.Working : null)"
+                            disabled="@over" draggable="@(over ? "false" : "true")"
+                            @ref="_cardButtons[at]"
+                            @onclick="() => PickCard(at)" @onkeydown="e => OnCardKey(e, at)"
+                            @ondragstart="() => DragStart(at)" @ondragend="DragEnd"
+                            @ondragover:preventDefault="true"
+                            @ondrop="() => DropOn(at)" @ondrop:preventDefault="true">
+                        @if (picked)
+                        {
+                            @* Which is first, the left of the sum, matters for − and ÷. *@
+                            <span class="tf-pick-order" aria-hidden="true">@(at == _first ? "1" : "2")</span>
+                        }
+                        @if (card.DealtAt is { } dealt)
+                        {
+                            @* Corner ranks and suits are decorative repeats of the pip — hidden from
+                               screen readers so a card announces "3", not "3 spade 3 3 spade". *@
+                            <span class="tf-rank" aria-hidden="true">@card.Value<span class="tf-suit">@Suit(dealt)</span></span>
+                            <span class="tf-pip">@card.Value</span>
+                            <span class="tf-rank tf-rank-br" aria-hidden="true">@card.Value<span class="tf-suit">@Suit(dealt)</span></span>
+                        }
+                        else if (card.Value.IsWhole)
+                        {
+                            <span class="tf-pip @PipSize(card.Value)">@card.Value</span>
+                        }
+                        else
+                        {
+                            @* A fraction stands one number over the other, as it would be written. *@
+                            <span class="tf-pip @PipSize(card.Value)"><span class="tf-signed">@(card.Value.Numerator < 0 ? "\u2212" : "")<span class="tf-frac"><span class="tf-num">@Math.Abs(card.Value.Numerator)</span><span class="tf-den">@card.Value.Denominator</span></span></span></span>
+                        }
+                    </button>
                 }
             </div>
             @if (_game is { } game)
             {
                 @* The server's clock, redrawn each second. role="timer" is never read out unasked. *@
-                <p class="tf-run tf-blitz-status">
-                    <span>Time <strong class="tf-clock" role="timer">@BlitzGame.Clock(game.Left(Now))</strong></span>
-                    <span>Score <strong class="tf-score">@Points(game.Score)</strong></span>
-                    <span>Passes left <strong class="tf-passes-left">@game.PassesLeft</strong></span>
-                </p>
+                @* Restart and End game on the clock's line, which keeps the page within a laptop's window,
+                   away from Impossible and Pass and quieter, so neither is pressed by mistake mid-hand. *@
+                <div class="tf-blitz-bar">
+                    <p class="tf-run tf-blitz-status">
+                        <span>Time <strong class="tf-clock" role="timer">@BlitzGame.Clock(game.Left(Now))</strong></span>
+                        <span>Score <strong class="tf-score">@Points(game.Score)</strong></span>
+                        <span>Passes left <strong class="tf-passes-left">@game.PassesLeft</strong></span>
+                    </p>
+                    <div class="tf-blitz-controls">
+                        <button type="button" class="tf-restart" @onclick="Restart">Restart</button>
+                        <button type="button" class="tf-end" @onclick="EndEarly">End game</button>
+                    </div>
+                </div>
             }
             else
             {
@@ -130,20 +210,52 @@
             }
         </div>
 
-        <div class="oad-box">
-            @* type="text" is what app.css styles every text box by; without it this one was a bare
-               browser box. The heading doubles as its label for screen readers. *@
-            <h2 id="tf-answer-label">Your answer:</h2>
-            <input type="text" class="tf-input" aria-labelledby="tf-answer-label" placeholder="Type your answer"
-                   maxlength="120"
-                   @bind="_expression" @bind:event="oninput"
-                   @onkeydown="OnKeyDown"
-                   disabled="@over" />
+        <div class="oad-box tf-answer-box">
+            @* Undo while there's a step to take back, typing over combined cards included; Start over
+               while cards are combined. In the heading's row, so they cost the page no height. *@
+            <div class="tf-answer-head">
+                <h2 id="tf-answer-label">Your answer:</h2>
+                @if (_steps.Count > 0 && !over)
+                {
+                    <div class="tf-card-undo">
+                        <button type="button" class="tf-undo" @onclick="Undo">Undo</button>
+                        @if (table.Changed)
+                        {
+                            <button type="button" class="tf-start-over" @onclick="StartOver">Start over</button>
+                        }
+                    </div>
+                }
+            </div>
+
+            @* Typing and combining together, one answer: a combine writes its working here, and typing
+               here puts the cards back as dealt, dimming as their numbers are typed. type="text" is
+               what app.css styles every text box by; without it this one was a bare browser box. The
+               heading doubles as its label for screen readers. *@
+            <div class="tf-answer-row">
+                <input type="text" class="tf-input" aria-labelledby="tf-answer-label"
+                       placeholder="Type, or pick cards"
+                       maxlength="120"
+                       @bind="Typed" @bind:event="oninput"
+                       @onkeydown="OnKeyDown"
+                       disabled="@over" />
+                @* + − × ÷ combine the picked cards, or type themselves when none is picked. Where there's
+                   a mouse; a touch screen has the same four on its keypad. *@
+                <div class="tf-ops" role="group" aria-label="Operations" @onkeydown="e => OnCardKey(e, null)">
+                    @foreach (var key in OperationKeys)
+                    {
+                        var on = _operation == key.Operation;
+                        <button type="button" class="tf-key tf-op @(on ? "tf-op-on" : "")" aria-label="@key.Name"
+                                aria-pressed="@(on ? "true" : "false")" disabled="@over"
+                                @onclick="() => Operate(key.Operation)">@CombinedHand.Symbol(key.Operation)</button>
+                    }
+                </div>
+            </div>
 
             @* The dealt numbers and the symbols as buttons, so a phone player never swaps between
                the letter and number keyboards. Touch screens only — the stylesheet hides it where
                there's a mouse, and so a keyboard. Tapping never focuses the box, which would
-               bring the phone's keyboard up over the keypad (PRD 07). *@
+               bring the phone's keyboard up over the keypad (PRD 07). Its + − × ÷ are the operation
+               buttons': they combine picked cards, or type. *@
             <div class="tf-keypad" role="group" aria-label="Number and symbol buttons">
                 @for (var i = 0; i < _hand.Length; i++)
                 {
@@ -154,8 +266,10 @@
                 }
                 @foreach (var key in SymbolKeys)
                 {
-                    <button class="tf-key tf-key-symbol" aria-label="@key.Name" disabled="@over"
-                            @onclick="() => Tap(key.Text)">@key.Text</button>
+                    var on = key.Operation is { } op && op == _operation;
+                    <button class="tf-key tf-key-symbol @(on ? "tf-op-on" : "")" aria-label="@key.Name" disabled="@over"
+                            aria-pressed="@(key.Operation is null ? null : on ? "true" : "false")"
+                            @onclick="() => PressSymbol(key)">@key.Text</button>
                 }
                 <button class="tf-key tf-key-delete" aria-label="Delete"
                         disabled="@(over || string.IsNullOrWhiteSpace(_expression))"
@@ -166,8 +280,10 @@
                the next hand from the button below, in their place. A phone keeps them, with the
                next hand dealt from its own box under this one. *@
             <div class="tf-buttons @(over ? "tf-buttons-over" : "")">
+                @* Greyed while cards are combined: the box holds only the latest working, and the last
+                   card is judged by itself (author's decision, 2026-12-06). *@
                 <button class="oad-btn-green" @onclick="Submit"
-                        disabled="@(over || string.IsNullOrWhiteSpace(_expression))">
+                        disabled="@(over || table.Changed || string.IsNullOrWhiteSpace(_expression))">
                     Submit
                 </button>
                 <button class="tf-call" @onclick="CallImpossible" disabled="@over">
@@ -298,6 +414,9 @@
     /// <summary>Whether the board is open: until the player folds it, in this browser.</summary>
     private bool _boardOpen = true;
 
+    /// <summary>Whether the rules are showing: until the player folds them, in this browser.</summary>
+    private bool _rulesShown = true;
+
     /// <summary>
     /// Hands in a row solved or rightly called impossible (PRD 07). Kept for this visit only:
     /// leaving the page ends a run, as Pass does, so a reload can't escape a hard hand.
@@ -322,12 +441,87 @@
     /// <summary>The Blitz game has ended, at 5:00 or when the page went, and its score is in.</summary>
     private bool _gameEnded;
 
-    /// <summary>Redraws the Blitz clock each whole second, and ends the game at 5:00 if nothing else has.</summary>
+    /// <summary>
+    /// Counts down 3, 2, 1 before a Blitz game, then redraws its clock each whole second and ends it
+    /// at 5:00 if nothing else has.
+    /// </summary>
     private ITimer? _ticker;
+
+    /// <summary>The 3, 2, 1 before a Blitz game (author's request, 2026-12-05).</summary>
+    private static readonly TimeSpan Countdown = TimeSpan.FromSeconds(3);
+
+    /// <summary>When the countdown after Go or Restart runs out, and the game starts. Null when none is on.</summary>
+    private DateTime? _countdownEndsAt;
+
+    /// <summary>The player pressed End game: it's over, scored as if time had run out.</summary>
+    private bool _endedEarly;
+
+    /// <summary>The cards on the table as the player has combined them. See <see cref="Table"/>.</summary>
+    private CombinedHand? _table;
+
+    /// <summary>The cards picked to combine, first and second, by place on the table, and the operation.</summary>
+    private int? _first;
+    private int? _second;
+    private CardOperation? _operation;
+
+    /// <summary>The card being dragged, until it's dropped.</summary>
+    private int? _dragFrom;
+
+    /// <summary>
+    /// One step Undo can take back: the cards, and what the answer box said, before a combine, or
+    /// before typing took over from combined cards (author's decision, 2026-12-06: Undo brings them
+    /// back, so typing loses nothing).
+    /// </summary>
+    private sealed record Step(CombinedHand.Saved Cards, string Box);
+
+    /// <summary>The steps Undo can take back on these cards, the latest on top.</summary>
+    private readonly Stack<Step> _steps = new();
+
+    /// <summary>A card to give the keyboard focus once drawn: the one just made, so the player plays on from it.</summary>
+    private int? _focusCard;
+
+    private readonly ElementReference[] _cardButtons = new ElementReference[TwentyFourGame.HandSize];
+
+    /// <summary>Go, and Play again: given the focus once End game, which was pressed, has gone.</summary>
+    private ElementReference _goButton;
+    private bool _focusGo;
+
+    /// <summary>
+    /// A countdown's begun, or its game's first hand is dealt: on a phone, the game's box is brought
+    /// up, so the cards and keypad are on screen as the clock runs (author's decision, 2026-12-06).
+    /// Again at the deal, as only then is the page long enough to bring them all the way up. The
+    /// script leaves a laptop alone.
+    /// </summary>
+    private bool _scrollToGame;
 
     private bool RoundOver => _state is RoundState.Solved or RoundState.CalledRight or RoundState.CalledWrong;
 
     private bool BlitzInPlay => _game is not null && !_gameEnded;
+
+    /// <summary>The 3, 2, 1 is on: nothing is dealt and nothing counts until it's done.</summary>
+    private bool Counting => _countdownEndsAt is not null;
+
+    /// <summary>The number the countdown shows: 3, 2, then 1, each for a second.</summary>
+    private int CountdownShown =>
+        Math.Max(1, (int)Math.Ceiling(((_countdownEndsAt ?? Now) - Now).TotalSeconds));
+
+    /// <summary>
+    /// The cards in play, always of the hand on the table: a new hand starts them afresh, with
+    /// nothing picked. Worked out from the hand, so the two can't fall out of step.
+    /// </summary>
+    private CombinedHand Table
+    {
+        get
+        {
+            if (_table is null || !ReferenceEquals(_table.Hand, _hand))
+            {
+                _table = new CombinedHand(_hand);
+                ClearPicks();
+                _steps.Clear();
+            }
+            return _table;
+        }
+    }
 
     /// <summary>
     /// Nothing typed, tapped or pressed counts: a normal hand that's over, or Blitz before Go and
@@ -410,21 +604,96 @@
 
     private static string SuitColour(int index) => index is 1 or 3 ? "tf-card-red" : "tf-card-black";
 
-    private sealed record SymbolKey(string Text, string Name);
+    /// <summary>A dealt card keeps its suit's colour; a made one is plain ink.</summary>
+    private static string CardColour(TableCard card) =>
+        card.DealtAt is { } dealt ? SuitColour(dealt) : "tf-card-black";
+
+    /// <summary>
+    /// Smaller print for a made card with more to show: 10 × 10 × 10 × 10 is 10000, and a fraction
+    /// stands two numbers on one card.
+    /// </summary>
+    private static string PipSize(Fraction value) =>
+        !value.IsWhole ? (Math.Max(Math.Abs(value.Numerator), value.Denominator) >= 100 ? "tf-pip-frac tf-pip-small" : "tf-pip-frac")
+        : value.ToString().Length switch
+        {
+            <= 2 => "",
+            3 => "tf-pip-3",
+            _ => "tf-pip-small",
+        };
+
+    private sealed record OperationKey(CardOperation Operation, string Name);
+
+    /// <summary>The operations, in the order the rules give them, with names for screen readers.</summary>
+    private static readonly OperationKey[] OperationKeys =
+    [
+        new(CardOperation.Add, "plus"),
+        new(CardOperation.Subtract, "minus"),
+        new(CardOperation.Multiply, "times"),
+        new(CardOperation.Divide, "divided by"),
+    ];
+
+    private sealed record SymbolKey(string Text, string Name, CardOperation? Operation = null);
 
     /// <summary>
     /// The keypad's symbols, as the rules print them. The answer check reads − × ÷ the same
-    /// as - * /, so a tapped answer and a typed one are judged alike.
+    /// as - * /, so a tapped answer and a typed one are judged alike. The four operations are the
+    /// operation buttons': with a card picked they combine, and with none they type.
     /// </summary>
     private static readonly SymbolKey[] SymbolKeys =
     [
-        new("+", "plus"),
-        new("−", "minus"),
-        new("×", "times"),
-        new("÷", "divided by"),
+        new("+", "plus", CardOperation.Add),
+        new("−", "minus", CardOperation.Subtract),
+        new("×", "times", CardOperation.Multiply),
+        new("÷", "divided by", CardOperation.Divide),
         new("(", "open bracket"),
         new(")", "close bracket"),
     ];
+
+    private Task PressSymbol(SymbolKey key)
+    {
+        if (key.Operation is { } operation)
+        {
+            return Operate(operation);
+        }
+        Tap(key.Text);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// What the box shows and the player types. Typing takes over from combining: the cards go back
+    /// as dealt, to dim as their numbers are typed, and nothing stays picked.
+    /// </summary>
+    private string Typed
+    {
+        get => _expression;
+        set
+        {
+            // The box is disabled once the hand is over, but only in the browser; see Submit.
+            if (Locked)
+            {
+                return;
+            }
+            TakeOverFromCards();
+            _expression = value;
+        }
+    }
+
+    /// <summary>
+    /// The player's typing: any combine is set aside and the cards are the hand as dealt again, for
+    /// a typed answer uses the dealt numbers. What's in the box stays, a combine's working included,
+    /// so play can start with the cards and finish by typing, and Undo can bring the combined cards
+    /// back. Only once the caller has found the hand in play.
+    /// </summary>
+    private void TakeOverFromCards()
+    {
+        if (Table.Changed)
+        {
+            _steps.Push(new Step(Table.Save(), _expression));
+            Table.StartOver();
+            ForgetWrong();   // "That comes to 20" was about cards that have gone
+        }
+        ClearPicks();
+    }
 
     /// <summary>
     /// A keypad tap: adds that number or symbol to the end of the answer, spaced as it would
@@ -437,6 +706,7 @@
         {
             return;   // disabled in the browser; see Submit
         }
+        TakeOverFromCards();
 
         var text = _expression.TrimEnd();
         var next = text.Length == 0 || text.EndsWith('(') || key == ")"
@@ -458,6 +728,7 @@
         {
             return;
         }
+        TakeOverFromCards();
 
         var text = _expression.TrimEnd();
         if (text.Length == 0)
@@ -485,8 +756,53 @@
                 await JS.InvokeVoidAsync("oadTwentyFour.register", _selfRef);
             }
             await LoadBoardFoldAsync();
+            await LoadRulesFoldAsync();
             await LoadPlayerAsync();
             StateHasChanged();
+        }
+
+        if (_focusCard is { } at)
+        {
+            _focusCard = null;
+            if (!Locked && at < Table.Cards.Count)
+            {
+                try
+                {
+                    await _cardButtons[at].FocusAsync(preventScroll: true);
+                }
+                catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException or JSException
+                                              or InvalidOperationException)
+                {
+                    // The page went, or the card did: nothing to focus.
+                }
+            }
+        }
+
+        if (_scrollToGame)
+        {
+            _scrollToGame = false;
+            try
+            {
+                await JS.InvokeVoidAsync("oadTwentyFour.scrollToGame");
+            }
+            catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException or JSException)
+            {
+                // The page went: nothing to scroll.
+            }
+        }
+
+        if (_focusGo)
+        {
+            _focusGo = false;
+            try
+            {
+                await _goButton.FocusAsync(preventScroll: true);
+            }
+            catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException or JSException
+                                          or InvalidOperationException)
+            {
+                // The page went: nothing to focus.
+            }
         }
     }
 
@@ -503,6 +819,31 @@
         catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException or JSException)
         {
             // Nothing to go on, so it stays open.
+        }
+    }
+
+    private async Task LoadRulesFoldAsync()
+    {
+        try
+        {
+            _rulesShown = !await JS.InvokeAsync<bool>("oadTwentyFour.rulesHidden");
+        }
+        catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException or JSException)
+        {
+            // Nothing to go on, so they show.
+        }
+    }
+
+    private async Task ToggleRulesAsync()
+    {
+        _rulesShown = !_rulesShown;
+        try
+        {
+            await JS.InvokeVoidAsync("oadTwentyFour.setRulesHidden", !_rulesShown);
+        }
+        catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException or JSException)
+        {
+            // Not remembered, then: they stay this way for this visit only.
         }
     }
 
@@ -595,6 +936,7 @@
         OnScreen.SetHand(_hand);
         _expression = string.Empty;
         _state = RoundState.Playing;
+        _ = Table;   // the new hand's cards, as dealt, with nothing picked
     }
 
     /// <summary>
@@ -655,12 +997,21 @@
         // driving the live connection could otherwise keep "solving" the same hand, inflating
         // the run, the board and the site metrics (PRD 16).
         var now = Now;
-        if (Locked || await TimeIsUpAsync(now))
+        if (Locked || Table.Changed || await TimeIsUpAsync(now))
         {
             return;
         }
 
-        var typed = _expression;
+        await JudgeAsync(_expression, now);
+    }
+
+    /// <summary>
+    /// Judges an answer: one typed, or the working of the last card left from combining, whose value
+    /// is <paramref name="lastCard"/>. Both go through the one check (PRD 07), and on from here
+    /// alike: the run, the Blitz score, the board and the site metrics.
+    /// </summary>
+    private async Task JudgeAsync(string typed, DateTime now, Fraction? lastCard = null)
+    {
         var check = TwentyFourGame.Check(typed, _hand);
         _message = check.Message;
 
@@ -671,6 +1022,11 @@
         {
             _state = RoundState.Wrong;
             _tone = Tone.Wrong;
+            // The last card shows its value exactly, so the message does too: 8/3, not 2.667.
+            if (lastCard is { } value && check.Result == TwentyFourResult.WrongValue)
+            {
+                _message = $"That comes to {value}, not {TwentyFourGame.Target}.";
+            }
         }
         else if (Blitz)
         {
@@ -764,12 +1120,14 @@
         }
         else if (right)
         {
+            ShowDealtCards();
             _state = RoundState.CalledRight;
             _tone = Tone.Correct;
             _message = $"Right, these four can't make 24. {await ExtendRunAsync()}";
         }
         else
         {
+            ShowDealtCards();
             _state = RoundState.CalledWrong;
             _tone = Tone.Wrong;
             var ended = EndRun();
@@ -784,55 +1142,374 @@
         }
     }
 
-    // ---- 24 Blitz ----------------------------------------------------------------------
+    // ---- Combining cards ----------------------------------------------------------------
 
     /// <summary>
-    /// Starts a Blitz game: the clock from now, and the first hand, dealt only now (issue 84).
-    /// Also "Play again" once time's up.
+    /// A card picked, by tap, click or keyboard. The first is the left of the sum and the second the
+    /// right; picking the first again lets go of both, and the second, just it. Once two cards and an
+    /// operation are picked, in either order, they combine.
     /// </summary>
-    private void Go()
+    private async Task PickCard(int at)
     {
-        // A second Go mid-game, a double tap or a click sent again, would deal a fresh hand
-        // without a pass.
-        if (!Blitz || BlitzInPlay)
+        var now = Now;
+        if (Locked || (uint)at >= (uint)Table.Cards.Count || await TimeIsUpAsync(now))
+        {
+            return;   // disabled in the browser; see Submit
+        }
+
+        if (_first is null)
+        {
+            _first = at;
+        }
+        else if (_first == at)
+        {
+            ClearPicks();
+        }
+        else if (_second == at)
+        {
+            _second = null;
+        }
+        else
+        {
+            _second = at;
+            if (_operation is not null)
+            {
+                await CombinePickedAsync(now);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The + − × ÷ buttons, the keypad's four and the keyboard's from a card: with a card picked
+    /// they're for the cards, and with none they type into the box, so one set of buttons serves
+    /// both ways of answering.
+    /// </summary>
+    private Task Operate(CardOperation operation)
+    {
+        if (_first is not null)
+        {
+            return PickOperation(operation);
+        }
+        if (Enum.IsDefined(operation))
+        {
+            Tap(CombinedHand.Symbol(operation));
+        }
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// + − × or ÷, for the cards picked: with two picked they combine at once; with one, the next
+    /// card picked completes the sum. Nothing until a card is picked.
+    /// </summary>
+    private async Task PickOperation(CardOperation operation)
+    {
+        var now = Now;
+        if (Locked || _first is null || !Enum.IsDefined(operation) || await TimeIsUpAsync(now))
         {
             return;
         }
 
-        _game = new BlitzGame(Now);
-        _gameEnded = false;
-        _message = null;
-        Deal();
-        _ticker?.Dispose();
-        _ticker = Clock.CreateTimer(_ => _ = TickAsync(), null, UntilNextSecond(), Timeout.InfiniteTimeSpan);
+        _operation = operation;
+        if (_second is not null)
+        {
+            await CombinePickedAsync(now);
+        }
     }
 
     /// <summary>
-    /// Until the clock on the page next changes: it shows whole seconds, a part-second counting as
-    /// one, so it changes as each whole second runs out. A ticker set by this changes the clock
-    /// when the time does, and its last tick lands on 5:00 itself (cold review, 2026-11-16: a
-    /// ticker every second from Go could show 0:01 with the game already over).
+    /// A card picked up to drag: the left of the sum, wherever it's dropped. Only remembered; the
+    /// drop checks everything, as the round may end, or the cards change, while it's in the air.
     /// </summary>
-    private TimeSpan UntilNextSecond()
+    private void DragStart(int at) => _dragFrom = at;
+
+    private void DragEnd() => _dragFrom = null;
+
+    /// <summary>
+    /// A dragged card dropped on another: the two are picked, the dragged one first, and the
+    /// operation is next. Dropped on itself, or nowhere, nothing changes.
+    /// </summary>
+    private async Task DropOn(int at)
     {
-        var left = _game!.Left(Now);
-        return left - TimeSpan.FromSeconds(Math.Max(0, Math.Ceiling(left.TotalSeconds) - 1));
+        var count = Table.Cards.Count;
+        if (Locked || _dragFrom is not { } from || from == at
+            || (uint)from >= (uint)count || (uint)at >= (uint)count || await TimeIsUpAsync(Now))
+        {
+            return;
+        }
+
+        ClearPicks();
+        (_first, _second) = (from, at);
     }
 
-    /// <summary>Each whole second: the clock redrawn, and the game ended at 5:00.</summary>
+    /// <summary>
+    /// The picked cards become one. Its value shows on the card, and how it was made under the
+    /// cards; once it's the last card, it's judged, as Submit judges a typed answer, at <paramref
+    /// name="now"/>, the time the move arrived and was found in time (cold review, 2026-12-06: read
+    /// again, a combine at 4:59.999 could be judged after 5:00 and told "+1 point" for nothing).
+    /// </summary>
+    private async Task CombinePickedAsync(DateTime now)
+    {
+        var (first, second, operation) = (_first!.Value, _second!.Value, _operation!.Value);
+        ClearPicks();
+        var table = Table;
+        var before = new Step(table.Save(), _expression);
+        switch (table.Combine(first, second, operation))
+        {
+            case CombineOutcome.DivideByZero:
+                _message = "You can't divide by 0.";
+                _tone = Tone.Wrong;
+                _state = RoundState.Wrong;
+                return;
+            case CombineOutcome.NotTwoCards:
+                return;
+        }
+
+        ForgetWrong();
+        var at = second > first ? second - 1 : second;
+        var made = table.Cards[at];
+        // Into the box, so the player sees the answer taking shape, and can finish it by typing.
+        _steps.Push(before);
+        _expression = made.Working;
+        // The last card's place is 0, which in Blitz is the next hand's first card: play goes on
+        // from the keyboard.
+        _focusCard = at;
+
+        if (table.Cards.Count == 1)
+        {
+            await JudgeAsync(made.Working, now, made.Value);
+        }
+    }
+
+    /// <summary>Takes back the last step: a combine, or typing over combined cards.</summary>
+    private void Undo()
+    {
+        if (Locked || !_steps.TryPop(out var step))
+        {
+            return;
+        }
+        Table.Restore(step.Cards);
+        _expression = step.Box;
+        ClearPicks();
+        ForgetWrong();
+        if (_steps.Count == 0)
+        {
+            _focusCard = 0;   // Undo has gone with the last step, and the keyboard needs somewhere to be
+        }
+    }
+
+    /// <summary>
+    /// Back to the four cards dealt, and the box as it was before the first combine since they were
+    /// last as dealt. Typing before that stays, and so does Undo's way back past it.
+    /// </summary>
+    private void StartOver()
+    {
+        if (Locked || !Table.Changed)
+        {
+            return;
+        }
+        while (_steps.TryPop(out var step))
+        {
+            if (!step.Cards.Changed)
+            {
+                _expression = step.Box;
+                break;
+            }
+        }
+        Table.StartOver();
+        ClearPicks();
+        ForgetWrong();
+        _focusCard = 0;   // Start over has gone with what it took back
+    }
+
+    /// <summary>The hand as dealt, with nothing picked: a called hand, so the player can look at the cards.</summary>
+    private void ShowDealtCards()
+    {
+        Table.StartOver();
+        ClearPicks();
+    }
+
+    private void ClearPicks()
+    {
+        _first = null;
+        _second = null;
+        _operation = null;
+        _dragFrom = null;
+    }
+
+    /// <summary>A message about cards that have since changed, "That comes to 20" or "You can't divide by 0", goes with them.</summary>
+    private void ForgetWrong()
+    {
+        if (_state == RoundState.Wrong)
+        {
+            _state = RoundState.Playing;
+            _message = null;
+        }
+    }
+
+    /// <summary>
+    /// The keyboard's way to the operations, from the card at <paramref name="at"/> or an operation
+    /// button (null): + - * / (and x, ×, −, ÷), Backspace to undo, Escape to let go of the picked cards.
+    /// </summary>
+    private async Task OnCardKey(KeyboardEventArgs e, int? at)
+    {
+        switch (e.Key)
+        {
+            case "+":
+                await OperateFrom(at, CardOperation.Add);
+                break;
+            case "-" or "\u2212":
+                await OperateFrom(at, CardOperation.Subtract);
+                break;
+            case "*" or "x" or "X" or "\u00d7":
+                await OperateFrom(at, CardOperation.Multiply);
+                break;
+            case "/" or "\u00f7":
+                await OperateFrom(at, CardOperation.Divide);
+                break;
+            case "Backspace":
+                Undo();
+                break;
+            case "Escape" when !Locked:
+                ClearPicks();
+                break;
+        }
+    }
+
+    /// <summary>
+    /// An operation from the keyboard. From a card with nothing picked, it's for that card, which is
+    /// picked first: a combine leaves the focus on the card it made, so the player plays on from it
+    /// (cold review, 2026-12-06: typed instead, it put the cards back as dealt, and the combines were
+    /// gone). From an operation button, as its click.
+    /// </summary>
+    private async Task OperateFrom(int? at, CardOperation operation)
+    {
+        if (at is { } card && _first is null)
+        {
+            await PickCard(card);
+            if (_first is null)
+            {
+                return;   // the round's over, or the time's up
+            }
+        }
+        await Operate(operation);
+    }
+
+    /// <summary>A card as a screen reader says it, and which of the sum it is once picked, as the badge's 1 and 2 are only seen.</summary>
+    private string CardName(TableCard card, int at) =>
+        card.Value.Spoken() + (at == _first ? ", picked first" : at == _second ? ", picked second" : "");
+
+    // ---- 24 Blitz ----------------------------------------------------------------------
+
+    /// <summary>
+    /// Go, and Play again once a game is over: 3, 2, 1, and then the game (author's request,
+    /// 2026-12-05). Nothing is dealt until the countdown is done (issue 84).
+    /// </summary>
+    private void Go()
+    {
+        // A second Go mid-game or mid-countdown, a double tap or a click sent again, would deal a
+        // fresh hand without a pass, or start the count again.
+        if (!Blitz || BlitzInPlay || Counting)
+        {
+            return;
+        }
+        StartCountdown();
+    }
+
+    private void StartCountdown()
+    {
+        _countdownEndsAt = Now + Countdown;
+        _scrollToGame = true;
+        _message = null;
+        _ticker?.Dispose();
+        _ticker = Clock.CreateTimer(_ => _ = TickAsync(), null, UntilNextSecond(Countdown), Timeout.InfiniteTimeSpan);
+    }
+
+    /// <summary>
+    /// The countdown's done: the first hand, dealt only now, and five minutes from now on the
+    /// server's clock, which is when the player first sees the hand, however late the tick.
+    /// </summary>
+    private void StartGame()
+    {
+        _countdownEndsAt = null;
+        _game = new BlitzGame(Now);
+        _gameEnded = false;
+        _endedEarly = false;
+        _message = null;
+        Deal();
+        _focusCard = 0;
+        _scrollToGame = true;
+        _ticker?.Change(UntilNextSecond(_game.Left(Now)), Timeout.InfiniteTimeSpan);
+    }
+
+    /// <summary>
+    /// Restart, mid-game: a fresh game after bad hands, through the countdown again. The game left is
+    /// thrown away, neither counted in the site metrics nor put on the board (author's decision,
+    /// 2026-12-06: only a game the player ends, or the clock does, counts). Its hands still count as hands. A Restart that arrives once the
+    /// time is up is too late: that game ended by the clock, and counts.
+    /// </summary>
+    private async Task Restart()
+    {
+        if (!BlitzInPlay || await TimeIsUpAsync(Now))
+        {
+            return;
+        }
+        StopGame();
+        _game = null;
+        _gameEnded = false;
+        StartCountdown();
+    }
+
+    /// <summary>
+    /// End game, for a player who's had enough: over now, and scored as if the time had run out,
+    /// counted and on the board alike. One that arrives once the time is up just finds it up.
+    /// </summary>
+    private async Task EndEarly()
+    {
+        if (!BlitzInPlay || await TimeIsUpAsync(Now))
+        {
+            return;
+        }
+        _endedEarly = true;
+        await FinishGameAsync();
+        _focusGo = true;   // End game has gone with the game: Play again, where it was pressed
+    }
+
+    /// <summary>
+    /// Until a clock showing whole seconds next changes, a part-second counting as one: as each whole
+    /// second of what's <paramref name="left"/> runs out. A ticker set by this changes the clock when
+    /// the time does, and its last tick lands on 5:00 itself (cold review, 2026-11-16: a ticker every
+    /// second from Go could show 0:01 with the game already over). The countdown keeps time the same way.
+    /// </summary>
+    private static TimeSpan UntilNextSecond(TimeSpan left) =>
+        left - TimeSpan.FromSeconds(Math.Max(0, Math.Ceiling(left.TotalSeconds) - 1));
+
+    /// <summary>Each whole second: the countdown or the clock redrawn, the game started after 1, and ended at 5:00.</summary>
     private async Task TickAsync()
     {
         try
         {
             await InvokeAsync(async () =>
             {
+                if (_countdownEndsAt is { } go)
+                {
+                    if (Now >= go)
+                    {
+                        StartGame();
+                    }
+                    else
+                    {
+                        _ticker?.Change(UntilNextSecond(go - Now), Timeout.InfiniteTimeSpan);
+                    }
+                    StateHasChanged();
+                    return;
+                }
                 if (!BlitzInPlay)
                 {
                     return;
                 }
                 if (!await TimeIsUpAsync(Now))
                 {
-                    _ticker?.Change(UntilNextSecond(), Timeout.InfiniteTimeSpan);
+                    _ticker?.Change(UntilNextSecond(_game!.Left(Now)), Timeout.InfiniteTimeSpan);
                 }
                 StateHasChanged();
             });
@@ -850,29 +1527,35 @@
     /// </summary>
     private async Task<bool> TimeIsUpAsync(DateTime now)
     {
-        if (!Blitz || !_game!.IsOver(now))
+        if (!Blitz || _game is null || !_game.IsOver(now))
         {
             return false;
         }
         if (!_gameEnded)
         {
-            EndGame();
-            // "Time's up" first: from the ticker nothing redraws until this returns, and the
-            // confetti waits on the browser (cold review, 2026-11-16).
-            StateHasChanged();
-            if (_game.Score > 0)
-            {
-                try
-                {
-                    await JS.InvokeVoidAsync("oadCelebrate");
-                }
-                catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException or JSException)
-                {
-                    // Played out with the page closed or offline; the score is in all the same.
-                }
-            }
+            await FinishGameAsync();
         }
         return true;
+    }
+
+    /// <summary>The game ends, by the clock or End game: the score shown, then confetti for one above zero.</summary>
+    private async Task FinishGameAsync()
+    {
+        EndGame();
+        // The score first: from the ticker nothing redraws until this returns, and the confetti
+        // waits on the browser (cold review, 2026-11-16).
+        StateHasChanged();
+        if (_game!.Score > 0)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("oadCelebrate");
+            }
+            catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException or JSException)
+            {
+                // Played out with the page closed or offline; the score is in all the same.
+            }
+        }
     }
 
     /// <summary>
@@ -882,18 +1565,25 @@
     private void EndGame()
     {
         _gameEnded = true;
-        // Every game ends here exactly once, so this is where it's counted for admin and the
-        // weekly summary (PRD 16), whatever the score and whether or not it makes the board.
+        // Every game that ends ends here exactly once, so this is where it's counted for admin and
+        // the weekly summary (PRD 16), whatever the score and whether or not it makes the board.
+        // A restarted game doesn't end; it's thrown away (see Restart).
         Metrics.BlitzGame(_game!.Score);
+        StopGame();
+        if (_player is { } player)
+        {
+            Board.Blitz.Record(player, _game!.Score);
+        }
+    }
+
+    /// <summary>The clock stops and the hand leaves the table, for good: the end of a game, or a restart.</summary>
+    private void StopGame()
+    {
         _ticker?.Dispose();
         _ticker = null;
         OnScreen.ClearHand(_hand);
         _hand = [];
         _expression = string.Empty;
-        if (_player is { } player)
-        {
-            Board.Blitz.Record(player, _game!.Score);
-        }
     }
 
     /// <summary>The next Blitz hand, straight away, with what became of the last one.</summary>
@@ -944,6 +1634,9 @@
         {
             EndGame();
         }
+        // A tick already on its way when the page goes would otherwise start the counted-down game,
+        // naming a hand nobody can see in reports (cold review, 2026-12-06).
+        _countdownEndsAt = null;
         _ticker?.Dispose();
 
         // Only the live copy of this page registered with the script. The server first
