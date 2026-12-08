@@ -1,0 +1,22 @@
+@using System.Globalization
+
+@* The last week's days beside a streak (PRD 12): a gold star for a day solved at the first try, a
+   green circle with a drawn check for a day solved, a hollow circle for a day tried, a faint dot
+   for a day with no answer. Drawn, not emoji
+   (PRD 09). One picture to a screen reader, summed up in words. *@
+<div class="sw" role="img" aria-label="@Streak.WeekSummary(Day)">
+    @foreach (var (day, mark) in Streak.Week(Day))
+    {
+        <span class="sw-day @(day == Day ? "sw-today" : null)" aria-hidden="true">
+            <span class="sw-mark sw-@mark.ToString().ToLowerInvariant()"></span>
+            <span class="sw-name">@day.ToString("ddd", CultureInfo.InvariantCulture)</span>
+        </span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Streak Streak { get; set; } = default!;
+
+    /// <summary>The puzzle's day: the last one shown.</summary>
+    [Parameter, EditorRequired] public DateOnly Day { get; set; }
+}

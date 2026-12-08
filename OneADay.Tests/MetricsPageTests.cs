@@ -26,6 +26,7 @@ public class MetricsPageTests : BunitContext
         _metrics = Services.AddMetrics(_env);
         Services.AddTwentyFour(_env);
         Services.AddGrading(_env);
+        Services.AddStreaks();
     }
 
     private DayMetrics? Today => _metrics.Read().Days.GetValueOrDefault(MetricsData.Key(AppTime.Today));

@@ -64,6 +64,7 @@ letting it follow a renamed project would make every one unreadable ([PRD 11](11
 Shipped, and covered by the specs of record:
 
 - The daily challenge — midnight-Pacific rollover, countdown, confetti ([01](01-daily-challenge.md))
+- **Streaks** — days in a row with an answer sent, right or wrong, the best run, and a week of marks where a solve stands out from a try and a first-try solve gets a gold star; kept in the solver's own browser, so no account ([12](12-streaks-and-sharing.md))
 - Generous answer checking — numbers, number words, formulas, alternatives ([02](02-answer-evaluation.md))
 - Solutions published the day after a challenge runs; no hints ([03](03-hints-and-solutions.md))
 - **No archive** — only today's puzzle can be reached ([04](04-archive-and-discovery.md))
@@ -109,5 +110,5 @@ classes, so moving to a database (SQLite) later is a contained change.
 | Phase | Work |
 |---|---|
 | **Now — launch blockers** | [Deployment](11-deployment.md) |
-| **Next — retention** | [Streaks & sharing](12-streaks-and-sharing.md) |
+| **Next — retention** | [Sharing](12-streaks-and-sharing.md#sharing) (streaks built 2026-12-06) |
 | **Then — author quality of life** | [Content pipeline](13-content-pipeline.md) |

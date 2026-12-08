@@ -18,14 +18,20 @@ public sealed class InMemoryNoteStorage : IBrowserNoteStorage
     public ValueTask<BrowserNote?> ReadAsync() =>
         FailWith is null ? ValueTask.FromResult(Note) : ValueTask.FromException<BrowserNote?>(FailWith);
 
-    public ValueTask WriteAsync(BrowserNote note)
+    /// <summary>When set, saving waits for it, as saving waits on a real browser.</summary>
+    public TaskCompletionSource? HoldWrites { get; set; }
+
+    public async ValueTask WriteAsync(BrowserNote note)
     {
+        if (HoldWrites is { } hold)
+        {
+            await hold.Task;
+        }
         if ((FailWith ?? FailWritesWith) is { } failure)
         {
-            return ValueTask.FromException(failure);
+            throw failure;
         }
         Note = note;
-        return ValueTask.CompletedTask;
     }
 }
 

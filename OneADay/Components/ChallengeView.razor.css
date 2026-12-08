@@ -270,6 +270,22 @@
     100% { opacity: 0; }
 }
 
+/* The streak under the box once an answer is sent (PRD 12): kept by trying, so it shows here
+   before a solve. Left-aligned like the rest of the box. */
+.cv-kept {
+    margin-top: 0.6rem;
+}
+
+.cv-kept-line {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.cv-kept ::deep .sw {
+    justify-content: flex-start;
+}
+
 .cv-locked-note {
     margin-top: 0.6rem;
     font-size: 0.9rem;
@@ -379,9 +395,48 @@
     margin-bottom: 0.25rem;
 }
 
+.cv-solved-result {
+    margin-bottom: 1.25rem;
+}
+
 .cv-solved-sub {
     color: var(--ink-soft);
-    margin-bottom: 1.25rem;
+}
+
+/* The streak (PRD 12): the one line here that's about the solver rather than the puzzle. */
+.cv-solved-streak {
+    color: var(--ink);
+    font-weight: 700;
+    margin-top: 0.35rem;
+    line-height: 1.45;
+}
+
+/* A solve at the first try (PRD 12): a gold badge over the streak line, on white so it reads on
+   the dialog and on the gold-tint block alike. */
+.cv-firsttry {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0.55rem 0 0.15rem;
+    padding: 0.2rem 0.75rem 0.2rem 0.6rem;
+    border: 1px solid var(--gold);
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--amber);
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+
+.cv-firsttry-star {
+    width: 0.95rem;
+    height: 0.95rem;
+    background: var(--gold);
+    clip-path: polygon(50% 0%, 61.8% 34.5%, 98% 34.5%, 68.8% 56.5%, 79.4% 91%, 50% 70%, 20.6% 91%, 31.2% 56.5%, 2% 34.5%, 38.2% 34.5%);
+}
+
+@media (forced-colors: active) {
+    .cv-firsttry-star { background: CanvasText; }
 }
 
 .cv-solved-solution {
@@ -453,6 +508,13 @@
     padding: 1.4rem 1rem;
     margin-bottom: 1.25rem;
     color: var(--amber);
+}
+
+.cv-next-streak {
+    color: var(--ink);
+    font-weight: 700;
+    line-height: 1.45;
+    margin-bottom: 0.75rem;
 }
 
 .cv-next-msg {

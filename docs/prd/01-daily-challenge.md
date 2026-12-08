@@ -60,7 +60,12 @@ It never shows the puzzle's own date: puzzles get recycled, and the date would g
 
 - A **dialog** announces the solve, with the countdown, the explanation and the statistics.
   *History: the countdown used to sit only below the answer box, off-screen on most displays.*
-- The page keeps *"Hope to see you tomorrow! Next Puzzle in"* *(the author's words, 2026-12-05)*, a countdown
+- Under *"Solved in N attempts"*, a line about this browser's **streak**, such as *"6 days in a
+  row. Your best is 9."*, and the last week's days marked solved, tried or without an answer.
+  A solve at the first try gets a gold star in the week and a *"First try!"* badge.
+  Any answer keeps a streak, right or wrong, so before a solve the line shows under the answer
+  box: *"Streak kept: 6 days in a row."* Each day counts once ([PRD 12](12-streaks-and-sharing.md)).
+- The page keeps the streak line, then *"Hope to see you tomorrow! Next Puzzle in"* *(the author's words, 2026-12-05)*, a countdown
   **ticking each second** to midnight Pacific, and a note naming the time zone — so closing the
   dialog loses nothing.
 - At zero the page **reloads itself** with the new challenge.
@@ -140,7 +145,7 @@ honest; it doesn't stop a determined one.
 
 ## Non-goals
 
-- Any notion of "missing" a day — no streak penalty ([PRD 12](12-streaks-and-sharing.md))
+- Any notion of "missing" a day: a streak just starts again, with a welcome back ([PRD 12](12-streaks-and-sharing.md))
 - Stopping bots from reading puzzles. Copy protection is about people (see above)
 
 ## Acceptance criteria

@@ -1,0 +1,132 @@
+.sw {
+    display: flex;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-top: 0.65rem;
+}
+
+.sw-day {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 1.9rem;
+}
+
+.sw-mark {
+    position: relative;
+    box-sizing: border-box;
+    width: 1.35rem;
+    height: 1.35rem;
+    border-radius: 50%;
+}
+
+/* Solved: a green circle with a check drawn in it, the two strokes of an L turned on its side. */
+.sw-solved {
+    background: var(--green);
+}
+
+.sw-solved::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 44%;
+    width: 0.3rem;
+    height: 0.6rem;
+    border: solid #fff;
+    border-width: 0 2px 2px 0;
+    transform: translate(-50%, -50%) rotate(45deg);
+}
+
+/* Tried: the same circle, hollow. Told apart from solved by its fill, not by colour alone. */
+.sw-tried {
+    border: 2px solid var(--green);
+    background: var(--card);
+}
+
+/* No answer: a faint dot, so the day is there without a word about it. */
+.sw-missed::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 0.35rem;
+    height: 0.35rem;
+    border-radius: 50%;
+    background: var(--field);
+    opacity: 0.45;
+    transform: translate(-50%, -50%);
+}
+
+/* First try: a gold star with a dark gold edge, so it stands out from a solved day by its shape,
+   not its colour alone, and keeps 3:1 against white and the gold-tint block (author's request for
+   "a bit more bling", 2026-12-07). Scaled rather than sized up, so the day names stay in line. */
+.sw-firsttry {
+    background: var(--amber);
+    clip-path: polygon(50% 0%, 61.8% 34.5%, 98% 34.5%, 68.8% 56.5%, 79.4% 91%, 50% 70%, 20.6% 91%, 31.2% 56.5%, 2% 34.5%, 38.2% 34.5%);
+    transform: scale(1.35);
+    overflow: hidden;
+}
+
+.sw-firsttry::before {
+    content: "";
+    position: absolute;
+    inset: 0.17rem;
+    background: var(--gold);
+    clip-path: inherit;
+}
+
+/* The day just won: the star pops in, then a glint runs across it twice. Once, not on a loop. */
+.sw-today .sw-firsttry {
+    animation: sw-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) 0.15s both;
+}
+
+.sw-today .sw-firsttry::after {
+    content: "";
+    position: absolute;
+    top: -20%;
+    bottom: -20%;
+    left: -70%;
+    width: 45%;
+    background: rgba(255, 255, 255, 0.75);
+    transform: skewX(-20deg);
+    animation: sw-glint 0.7s ease-in-out 0.8s 2 both;
+}
+
+@keyframes sw-pop {
+    0% { transform: scale(0) rotate(-40deg); }
+    100% { transform: scale(1.35) rotate(0); }
+}
+
+@keyframes sw-glint {
+    from { left: -70%; }
+    to { left: 130%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sw-today .sw-firsttry,
+    .sw-today .sw-firsttry::after {
+        animation: none;
+    }
+}
+
+.sw-name {
+    font-size: 0.7rem;
+    line-height: 1;
+    color: var(--ink-soft);
+}
+
+.sw-today .sw-name {
+    font-weight: 700;
+    color: var(--ink);
+}
+
+/* High-contrast modes drop background colours: keep the fill, and so the difference. */
+@media (forced-colors: active) {
+    .sw-solved { background: CanvasText; }
+    .sw-solved::after { border-color: Canvas; }
+    .sw-tried { border-color: CanvasText; background: Canvas; }
+    .sw-missed::after { background: CanvasText; }
+    .sw-firsttry, .sw-firsttry::before { background: CanvasText; }
+    .sw-today .sw-firsttry::after { display: none; }
+}

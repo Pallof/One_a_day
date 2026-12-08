@@ -30,6 +30,7 @@ public class MascotTests : BunitContext
         Services.AddScoped<ProtectedLocalStorage>();
         Services.AddMetrics(_env);
         Services.AddGrading(_env);
+        Services.AddStreaks();
 
         // Last: it reads the services, and bUnit locks them on the first read.
         SetRendererInfo(new RendererInfo("Server", isInteractive: true));

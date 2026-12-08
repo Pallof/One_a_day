@@ -58,6 +58,7 @@ public class YesterdaySolutionTests : BunitContext
         Services.AddScoped<ProtectedLocalStorage>();
         Services.AddMetrics(_env);
         Services.AddGrading(_env);
+        Services.AddStreaks();
         return schedule;
     }
 
