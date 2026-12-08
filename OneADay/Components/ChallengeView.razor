@@ -229,7 +229,7 @@
                     <p class="cv-firsttry"><span class="cv-firsttry-star" aria-hidden="true"></span>First try!</p>
                 }
                 <p class="cv-solved-streak">@_streak.SolvedLine()</p>
-                <StreakWeek Streak="_streak" Day="_day" />
+                <StreakWeek Streak="_streak" Day="_day" Fresh="SolvedFirstTry" />
             }
         </div>
 
@@ -351,6 +351,9 @@
     /// page, before the first answer, or when it couldn't be kept.
     /// </summary>
     private Streak? _streak;
+
+    /// <summary>The last answer won the day its gold star (PRD 12). Set afresh at each answer.</summary>
+    private bool _wonFirstTry;
 
     private StatsSnapshot? _stats;
     private Timer? _countdownTimer;
@@ -552,7 +555,7 @@
         var submitted = _submission;
         var visitor = VisitorAddress.Key(HttpAccessor.HttpContext?.Connection.RemoteIpAddress);
         var teaser = Teaser;
-        Streak? streak = null;
+        AnswerCounted? counted = null;
         try
         {
             correct = await Grader.IsCorrectAsync(teaser, submitted, visitor);
@@ -563,7 +566,7 @@
             // clock's (PRD 12).
             if (IsDaily && !PageGone(teaser))
             {
-                streak = await Streaks.AnsweredAsync(_day, correct);
+                counted = await Streaks.AnsweredAsync(_day, correct);
             }
         }
         finally
@@ -585,7 +588,8 @@
         }
 
         HideFlair();
-        _streak = streak;
+        _streak = counted?.Streak;
+        _wonFirstTry = counted?.WonFirstTry == true;
         if (correct)
         {
             _solved = true;
@@ -650,14 +654,15 @@
         }
     }
 
-    /// <summary>Whether the page that asked about <paramref name="teaser"/> has gone, or moved on to another puzzle.</summary>
     /// <summary>
-    /// This solve was the day's first answer. Both have to say so: the page's count, so solving again
-    /// later in three tries gets no badge, and the browser's record, so reloading after a wrong
-    /// answer doesn't earn one.
+    /// This solve won the day its gold star: the badge, and the star's pop in the dialog. Both have
+    /// to say so: the browser's record, so reloading after a wrong answer, or solving again later
+    /// the same day, earns nothing (cold review, 2026-12-08); and the page's count, so the badge
+    /// never sits beside "Solved in 2 attempts".
     /// </summary>
-    private bool SolvedFirstTry => _attempts == 1 && _streak?.SolvedFirstTry(_day) == true;
+    private bool SolvedFirstTry => _attempts == 1 && _wonFirstTry;
 
+    /// <summary>Whether the page that asked about <paramref name="teaser"/> has gone, or moved on to another puzzle.</summary>
     private bool PageGone(BrainTeaser teaser) => _disposed || teaser.Id != _renderedTeaserId;
 
     /// <summary>Pops up a new flair, and takes it away after <see cref="FlairShowsFor"/>.</summary>

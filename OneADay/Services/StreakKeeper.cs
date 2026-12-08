@@ -13,8 +13,8 @@ public interface IStreakStorage
 }
 
 /// <summary>
-/// The streak in the browser's own storage, encrypted by this server, so nobody can give
-/// themselves a longer one (PRD 12).
+/// The streak in the browser's own storage, encrypted by this server, so it can't be edited into a
+/// longer one (PRD 12).
 /// </summary>
 /// <remarks>
 /// A key of its own, not a field of the metrics note (PRD 16), though both live in the browser:
@@ -31,6 +31,13 @@ public sealed class ProtectedStreakStorage(ProtectedLocalStorage storage) : IStr
     public ValueTask WriteAsync(Streak streak) => storage.SetAsync(Key, streak);
 }
 
+/// <summary>
+/// An answer counted into a browser's streak: the streak as saved, and whether this answer won the
+/// day its gold star. The "First try!" badge and the star's pop are for that answer alone, not for
+/// solving again later the same day (cold review, 2026-12-08).
+/// </summary>
+public sealed record AnswerCounted(Streak Streak, bool WonFirstTry);
+
 /// <summary>Counts a browser's answers to the daily challenge into its streak (PRD 12).</summary>
 /// <remarks>
 /// <para><b>Only a streak that's kept is shown.</b> It's read and saved at each answer, then
@@ -43,27 +50,43 @@ public sealed class ProtectedStreakStorage(ProtectedLocalStorage storage) : IStr
 /// <para>Read afresh at each answer, not when the page opens, so an answer in another tab since
 /// then is counted on, not over.</para>
 /// </remarks>
-public sealed class StreakKeeper(IStreakStorage storage, ILogger<StreakKeeper> log)
+public sealed class StreakKeeper(IStreakStorage storage, TimeProvider clock, ILogger<StreakKeeper> log)
 {
     /// <summary>
-    /// Counts an answer to <paramref name="day"/>'s challenge, right or wrong. The streak as saved,
-    /// or null when it couldn't be read or saved.
+    /// How long reading and saving may take, together, before the answer goes on without a streak.
+    /// A browser whose connection dropped mid-call may never reply, and the answer button says
+    /// "Checking" until this gives up (cold review, 2026-12-08).
     /// </summary>
-    public async Task<Streak?> AnsweredAsync(DateOnly day, bool correct)
+    public static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Counts an answer to <paramref name="day"/>'s challenge, right or wrong. Null when the streak
+    /// couldn't be read or saved in time, or the day is too old for the week to hold.
+    /// </summary>
+    public async Task<AnswerCounted?> AnsweredAsync(DateOnly day, bool correct)
     {
         try
         {
-            var before = await storage.ReadAsync() ?? new Streak();
+            using var giveUp = new CancellationTokenSource(Patience, clock);
+            var before = await storage.ReadAsync().AsTask().WaitAsync(giveUp.Token) ?? new Streak();
             var after = before.Answer(day, correct);
+            if (!after.Played(day))
+            {
+                // A page older than the week, answered after a later day was played: there's no
+                // day left in the week to count it on, and any line about the streak would be wrong.
+                log.LogDebug("Streak skipped: {Day} is older than the week.", day);
+                return null;
+            }
             if (after != before)
             {
-                await storage.WriteAsync(after);
+                await storage.WriteAsync(after).AsTask().WaitAsync(giveUp.Token);
             }
-            return after;
+            return new(after, after.SolvedFirstTry(day) && !before.SolvedFirstTry(day));
         }
-        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or InvalidOperationException)
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException or InvalidOperationException)
         {
-            // The browser went away mid-answer. There's no page left to show a streak on.
+            // The browser went away mid-answer, or stopped replying. There's no page left to show
+            // a streak on, or none worth holding the answer up for.
             log.LogDebug(ex, "Streak skipped.");
         }
         catch (Exception ex)

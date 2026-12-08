@@ -58,13 +58,18 @@ having no logins, so nothing on the page calls a streak permanent.
    page with it, so the puzzle and its day come from one reading of the clock. A day after the
    last one played adds one; any later day starts the run again at one, and the longest run
    stays. A puzzle counts for its own day however late it's answered on the page it was opened on:
-   just after midnight, or the next morning in a tab left open overnight (see Decisions).
+   just after midnight, or the next morning in a tab left open overnight, even once another tab
+   has played a later day (requirement 4, and Decisions).
 4. **Once a day.** More answers the same day add no day; the first right one marks it solved, once.
    Solving again is intended ([PRD 01](01-daily-challenge.md)) and still gets the whole
    celebration, with the streak, but counts nothing more. A day *before* the last one played (a
-   page left open overnight, answered after another tab played the next day's, or a clock that
-   went back) changes the run not at all; a right answer there still marks that day solved if it
-   was tried and is in the week.
+   page left open overnight, answered after another tab played the next day's) counts for its own
+   day as if it had been answered then, so the order the tabs are answered in makes no
+   difference: a day that fills a gap joins the run up, and its first answer, if right, is a first
+   try. The week can count a run back only seven days, so a run it joins that reaches further
+   counts fewer days than it truly has, never more. A day older than the week has nowhere to be
+   counted: it counts nothing, and the page shows no line or week rather than a wrong one
+   (cold review, 2026-12-08).
 5. **The lines.** Under the answer box once an answer is sent and the puzzle isn't solved; in the
    Correct dialog under *"Solved in N attempts"*, and again at the top of the countdown block that
    stays once the dialog is closed:
@@ -85,24 +90,29 @@ having no logins, so nothing on the page calls a streak permanent.
 
    **A solve at the first try** *(author's request for "a bit more bling", 2026-12-07)* also gets
    a gold pill, *"First try!"* with a drawn gold star, just above the line in the dialog and in
-   the block that stays. It's this solve's badge, so it agrees with *"Solved in 1 attempt"*: it
-   shows only when this page counted one attempt **and** this browser's record says the day's
-   first answer was this right one (see Decisions).
+   the block that stays. It's the badge of the answer that won the day its star: it shows only
+   when this answer won it, by this browser's record, **and** this page counted one attempt, so it
+   always agrees with *"Solved in 1 attempt"*. Solving again later the same day, even at once
+   after a reload, shows the star in the week but no badge (see Decisions).
 6. **The week of marks**, beside each line: the seven days ending on the puzzle's day, oldest
    first, each with its weekday's short name, the puzzle's day in bold. A day solved by its first
    answer is a gold star with a dark gold edge; a day solved after a wrong answer, a green circle
    with a check drawn in it; a day tried, the same circle hollow; a day with no answer, a faint
    dot. Each differs by shape or fill, not colour alone, and keeps it in high-contrast modes. The
-   puzzle's day, when it's a fresh first try, pops in and a glint runs across it twice, once, with
-   no movement for anyone who asks for reduced motion. Drawn in CSS, not characters: check mark
+   star pops in and a glint runs across it twice only in the dialog of the solve that won it, the
+   same moment as the badge: not under the answer box after a reload, not when solving again,
+   and never for anyone who asks for reduced motion. On a small phone, or zoomed in, the days
+   draw closer together so the week stays inside its box. Drawn in CSS, not characters: check mark
    and star characters count as emoji under PRD 09's rule. To a screen reader it's one picture,
    summed up as *"Last 7 days: 2 solved first try, 1 solved, 2 tried."*, the days without an
    answer left unsaid as they are on screen.
 7. **Kept in the browser's encrypted storage** (key `oad-streak`), never on the server. Encrypted
-   by this server, so nobody can write themselves a longer streak.
+   by this server, so it can't be edited into a longer streak. It could be copied from another
+   browser, or an old copy put back: harmless, as streaks are never compared.
 8. **Only a streak that's kept is shown.** It's read and saved at each answer; if the browser's
-   storage can't be read or written, the line and the week are left out, rather than showing a
-   count that won't be there tomorrow. The answer, the confetti and the countdown carry on either
+   storage can't be read or written, or doesn't reply within five seconds, the line and the week
+   are left out, rather than showing a count that won't be there tomorrow. A connection that drops
+   mid-call may never reply, and the answer says "Checking" until the streak gives up. The answer, the confetti and the countdown carry on either
    way.
 9. **Cleared or unreadable storage is a fresh start**, never an error. That includes a streak
    written under encryption keys this server no longer has ([PRD 11](11-deployment.md),
@@ -123,10 +133,11 @@ having no logins, so nothing on the page calls a streak permanent.
 - **First try is the day's first answer, as this browser recorded it** (2026-12-07). The page's
   own count of attempts starts again on a reload, so a wrong answer, a reload and the right one
   would read "Solved in 1 attempt"; the star goes by the record instead, and that solve gets a
-  green check. The star belongs to the day and stays however often it's solved again; the badge
-  belongs to the solve, so it also needs the page's count to be one, and solving again later in
-  three tries shows the star in the week but no badge. If the record of a wrong first answer
-  couldn't be saved, a later right one can still earn the star: rare, and only ever generous.
+  green check. The star belongs to the day and stays however often it's solved again; the badge,
+  and the star's pop, belong to the answer that won it, so solving again later shows the star
+  but no badge, in one try or three (cold review, 2026-12-08). If the record of a wrong first
+  answer couldn't be saved, a later right one can still earn the star: rare, and only ever
+  generous. It gets no badge, as the page counted two attempts.
 - **Puzzle day, not clock day** (2026-12-06). Counting the clock's day would give a puzzle opened at
   11:58pm and answered at 12:02am to the wrong day, and could then count the next puzzle on the
   same day as nothing.
@@ -136,7 +147,8 @@ having no logins, so nothing on the page calls a streak permanent.
 - **Read at each answer, not when the page opens**, so an answer in another tab since then is
   counted on, not over.
 - **The answer stays "Checking" while the streak is read and saved** (one round trip to the
-  browser, or two on a new day), then the result is drawn at once, line and all. So nothing pops
+  browser, or two on a new day, and five seconds at most), then the result is drawn at once,
+  line and all. So nothing pops
   in after a screen reader has started on the dialog, and a second click meanwhile counts
   nothing. The dialog is described by the attempts, the line and the week
   (`aria-describedby`), so landing on it reads them out.
@@ -144,6 +156,11 @@ having no logins, so nothing on the page calls a streak permanent.
   its tab can be answered days later and still count for the day it was for, even by someone who
   read its answer on /yesterday first. Accepted: a streak is personal and never compared, so the
   only person it could fool is the solver, and the forgiving rule never takes a day from anyone.
+  At first that held only until another tab played a later day; since the cold review of
+  2026-12-08 it holds for any day the week still has.
+- **Two tabs answered at the same moment** (known, accepted, 2026-12-08). Each answer reads the
+  streak, changes it and saves it; if two land within one round trip of each other, the later
+  save wins and the other's mark can be lost. Rare, and a streak is personal, so it's left.
 - **The countdown is left as it was past midnight** *(author's decision, 2026-12-07)*. Solving
   yesterday's puzzle on a page left open past midnight, the countdown still counts to the
   *next* midnight and the first-day line says "Come back tomorrow", though today's is already up.
@@ -166,10 +183,18 @@ having no logins, so nothing on the page calls a streak permanent.
       `A_day_with_no_answer_starts_the_run_again_and_keeps_the_best_and_the_totals`;
       mutation-verified), over a month or year end too (`Days_in_a_row_run_on_over_the_new_year`;
       mutation-verified against a day-of-the-year comparison)
-- [x] A day before the last played changes the run not at all, but a right answer marks it solved
-      if it was tried (`A_day_before_the_last_played_changes_the_run_not_at_all`,
+- [x] A day before the last played counts for its own day whatever order the tabs were answered
+      in, joining the run and the best run, and its first answer can be a first try; a day
+      already played, or older than the week, changes nothing
+      (`A_day_answered_late_counts_for_its_own_day_whatever_order_the_tabs_were_answered_in`,
+      `A_day_answered_late_is_a_first_try_only_if_its_first_answer_was_right`,
+      `A_day_already_played_or_older_than_the_week_changes_nothing_when_answered_late`,
       `A_right_answer_on_a_day_already_tried_marks_it_solved_even_after_the_next_day_was_played`;
-      mutation-verified), and coming back to solve again counts nothing
+      on the page `A_page_left_open_counts_for_its_own_day_after_the_next_days_was_played`;
+      mutation-verified); a page older than the week shows no streak and saves nothing
+      (`A_page_older_than_the_week_shows_no_streak_rather_than_a_wrong_one`,
+      `A_page_older_than_the_week_shows_no_streak_and_saves_nothing`; mutation-verified), and
+      coming back to solve again counts nothing
       (`Coming_back_to_solve_again_shows_the_streak_but_counts_no_more`,
       `An_answer_that_changes_nothing_saves_nothing`; mutation-verified)
 - [x] The week of marks: solved, tried or no answer, oldest first, moving on with the days and
@@ -192,7 +217,16 @@ having no logins, so nothing on the page calls a streak permanent.
       for a later solve in more tries though the star stays
       (`Solving_again_in_more_tries_keeps_the_days_star_but_gets_no_badge`), and not on a fresh
       page after a wrong answer (`A_fresh_page_after_a_wrong_answer_earns_no_badge_by_solving_at_once`);
-      all mutation-verified. The star's look and movement are CSS, checked by hand
+      all mutation-verified. The badge and the pop are for the answer that won the star alone:
+      not for solving again later the same day, even at once, and not beside "Solved in 2
+      attempts" (`Only_the_answer_that_wins_the_days_star_is_told_so`,
+      `Solving_again_later_the_same_day_gets_no_badge_and_the_star_doesnt_pop_again`,
+      `A_star_won_on_the_pages_second_attempt_gets_no_badge_beside_it`; the pop in the dialog
+      only, in the first-try test above, and only a star just won moves in the stylesheet,
+      `Only_a_star_just_won_moves`; mutation-verified). The star's look is CSS, checked by hand
+- [x] The week narrows to fit a small phone rather than running past its box
+      (`The_week_narrows_to_fit_a_small_phone_rather_than_running_past_the_box`; mutation-verified),
+      and was measured by hand at 320px wide (below)
 - [x] Only daily-challenge answers count (`StreakPageTests.Only_the_daily_challenge_counts`;
       mutation-verified)
 - [x] The puzzle's own Pacific day counts, past midnight too
@@ -224,7 +258,12 @@ having no logins, so nothing on the page calls a streak permanent.
       isn't shown (`A_streak_this_server_cant_read_is_none`,
       `A_streak_that_cant_be_read_is_none_and_nothing_is_saved`,
       `A_streak_that_cant_be_saved_isnt_shown`,
-      `A_streak_that_cant_be_kept_leaves_it_out_and_the_solve_goes_on`; mutation-verified)
+      `A_streak_that_cant_be_kept_leaves_it_out_and_the_solve_goes_on`; mutation-verified), and
+      a browser that never replies is given up on after five seconds, saving nothing it read too
+      late (`A_browser_is_given_five_seconds_to_reply`,
+      `A_browser_that_never_replies_to_the_reading_is_given_up_on_and_nothing_is_saved`,
+      `A_browser_that_never_finishes_saving_is_given_up_on`,
+      `A_browser_that_stops_replying_holds_the_answer_up_five_seconds_at_most`; mutation-verified)
 - [x] The dialog opens with the focus in it however late the browser confirms a redraw from
       before it (`A_render_confirmed_before_the_dialog_is_drawn_doesnt_focus_it_too_soon`,
       `A_new_puzzles_dialog_is_focused_once_drawn_not_the_last_ones`; mutation-verified). See
@@ -241,10 +280,24 @@ having no logins, so nothing on the page calls a streak permanent.
       server's keys, and the tests prove those. After the first-try star came: a fresh browser's
       solve in one attempt showed the *"First try!"* badge in the dialog and the block, and a gold
       star for the day that popped in and glinted, ending at its full size; the week read
-      *"Last 7 days: 1 solved first try."*
+      *"Last 7 days: 1 solved first try."* After the cold review of 2026-12-08, at 320px wide: the
+      week fits under the box (it had run 16px past its edge) and in the dialog, which doesn't
+      scroll sideways; a first-try solve popped the star in the dialog only; a reload and a wrong
+      answer showed the star still, under the box; another reload solved at once read "Solved in
+      1 attempt" with no badge and no pop.
 
 ### History
 
+- **Cold review of the whole change, 2026-12-08**, before release, after the week and the star
+  came. Fixed: a page left open on an earlier day, answered after another tab played a later
+  one, counted nothing and then contradicted itself ("That's day one", its own day blank, a
+  screen reader hearing nothing), against the author's decision that it counts; now it counts
+  for its own day while the week has it. The badge and the star's pop came back for a later
+  solve of a day already starred, even straight after a wrong answer; now they're for the answer
+  that won the star. The week ran 16px past its box on a 320px phone. A connection dropped
+  mid-call could hold "Checking" for a minute, Blazor's default wait; now five seconds. A gap of
+  exactly 32 days, the one an int's shift wraps at, wasn't tested. Accepted, and written down:
+  two tabs answered at the same moment, the later save wins.
 - **A gold star for a first try** (author's request, 2026-12-07, before release): "if they manage
   to solve the question in one attempt give them a bit more bling on the streak". Added a third
   set of bits to the record; nothing had been released, so nothing needed carrying over.
@@ -311,19 +364,25 @@ supply the text, and the streak is there to put in it.*
 ## Implementation notes
 
 - **`Models/Streak.cs`** — the record kept in the browser: `LastPlayed` (a Pacific day),
-  `Current`, `Longest`, `DaysPlayed`, `TotalSolved`, and `PlayedWeek` / `SolvedWeek`, bit sets
-  where bit n is n days before `LastPlayed`, masked to seven bits. `Answer(day, correct)` is the
-  whole counting rule; `Week(day)`, `SolvedLine()`, `KeptLine()` and `WeekSummary(day)` are what
-  the page shows. All pure, so they're tested without a browser, as `BrowserNote` is (PRD 16). A
+  `Current`, `Longest`, `DaysPlayed`, `TotalSolved`, and `PlayedWeek` / `SolvedWeek` /
+  `FirstTryWeek`, bit sets where bit n is n days before `LastPlayed`, masked to seven bits.
+  `Answer(day, correct)` is the whole counting rule (an earlier day goes through `PlayLate`, which
+  recounts the run from the bits); `Played(day)`, `SolvedFirstTry(day)`, `Week(day)`,
+  `SolvedLine()`, `KeptLine()` and `WeekSummary(day)` are what the keeper and the page read. All pure, so they're tested without a browser, as `BrowserNote` is (PRD 16). A
   shift of 32 or more wraps in C#, so a gap of a week or more resets the bits rather than
   shifting.
 - **`Services/StreakKeeper.cs`** — `ProtectedStreakStorage` reads and writes the record under
   `oad-streak` through `ReadOrDefaultAsync`, so an unreadable one is none. `StreakKeeper` (one per
-  live connection) reads, applies `Answer`, saves only if it changed, and returns the saved
-  streak, or null on any failure, logged and skipped.
+  live connection) reads, applies `Answer`, saves only if it changed, and returns an
+  `AnswerCounted`: the saved streak, and `WonFirstTry`, whether this answer turned the day's
+  star on. Null on any failure, logged and skipped, when the day is older than the week, or when
+  reading and saving take longer than `StreakKeeper.Patience` (five seconds, on the injected
+  `TimeProvider`, so tests can move it).
 - **`Components/StreakWeek.razor`** — the week of marks: `role="img"` with `WeekSummary` as its
   label, the days inside `aria-hidden`; the check is two borders of an empty box turned 45
-  degrees. Under the answer box it's left-aligned (`.cv-kept ::deep .sw`).
+  degrees. Under the answer box it's left-aligned (`.cv-kept ::deep .sw`). `Fresh` puts
+  `sw-fresh` on the puzzle's day, which alone sets the star's pop and glint going; the days are
+  `flex: 0 1 1.9rem` so they shrink in a narrow box.
 - **`Components/ChallengeView.razor`** — on any answer with `IsDaily`, awaits
   `Streaks.AnsweredAsync(_day, correct)` inside the checking window; on a solve it then opens the
   dialog and calls `StateHasChanged()` so it's drawn at once. `_day` is the `Day` parameter (Home
@@ -332,10 +391,11 @@ supply the text, and the streak is there to put in it.*
   whose page went while it was checked from starting anything but its statistics. The lines
   render in `.cv-kept-line` (under the box, until solved), `.cv-solved-streak` (dialog) and
   `.cv-next-streak` (the block that stays), each with a `StreakWeek`; `_streak` is cleared when a
-  new puzzle comes. The dialog is focused in `OnAfterRenderAsync` only once `_solvedDialog.Id` is
+  new puzzle comes. `SolvedFirstTry` (`_attempts == 1 && _wonFirstTry`) shows the badge, and is
+  the dialog week's `Fresh`. The dialog is focused in `OnAfterRenderAsync` only once `_solvedDialog.Id` is
   set and differs from `_focusedDialogId` (see [History](#history)).
 - **Tests** — `StreakTests` (rules, wording, keeper, real encrypted storage) and
   `StreakPageTests` (the page, on a `ManualClock`). Pages rendering `ChallengeView` register
   `Services.AddStreaks()` from `StreakTestServices`, which holds the streak in memory and can be
-  told to fail, or to wait (`HoldReads`) so the page redraws mid-solve as it does on a real
-  browser. The metrics note can wait too (`InMemoryNoteStorage.HoldWrites`).
+  told to fail, or to wait (`HoldReads`, `HoldWrites`) so the page redraws mid-solve as it does
+  on a real browser, or so the time limit can run out. The metrics note can wait too (`InMemoryNoteStorage.HoldWrites`).

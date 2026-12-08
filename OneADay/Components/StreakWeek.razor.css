@@ -10,7 +10,10 @@
     flex-direction: column;
     align-items: center;
     gap: 0.25rem;
-    min-width: 1.9rem;
+    /* As wide as 1.9rem when there's room; narrower on a small phone, or zoomed in, so the week
+       stays inside the box rather than running past its edge (cold review, 2026-12-08). */
+    flex: 0 1 1.9rem;
+    min-width: 0;
 }
 
 .sw-mark {
@@ -76,12 +79,13 @@
     clip-path: inherit;
 }
 
-/* The day just won: the star pops in, then a glint runs across it twice. Once, not on a loop. */
-.sw-today .sw-firsttry {
+/* The day just won, in the dialog of the answer that won it: the star pops in, then a glint runs
+   across it twice. Once, not on a loop, and not each time the star is drawn. */
+.sw-fresh .sw-firsttry {
     animation: sw-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) 0.15s both;
 }
 
-.sw-today .sw-firsttry::after {
+.sw-fresh .sw-firsttry::after {
     content: "";
     position: absolute;
     top: -20%;
@@ -104,8 +108,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .sw-today .sw-firsttry,
-    .sw-today .sw-firsttry::after {
+    .sw-fresh .sw-firsttry,
+    .sw-fresh .sw-firsttry::after {
         animation: none;
     }
 }
@@ -128,5 +132,5 @@
     .sw-tried { border-color: CanvasText; background: Canvas; }
     .sw-missed::after { background: CanvasText; }
     .sw-firsttry, .sw-firsttry::before { background: CanvasText; }
-    .sw-today .sw-firsttry::after { display: none; }
+    .sw-fresh .sw-firsttry::after { display: none; }
 }

@@ -3,11 +3,11 @@
 @* The last week's days beside a streak (PRD 12): a gold star for a day solved at the first try, a
    green circle with a drawn check for a day solved, a hollow circle for a day tried, a faint dot
    for a day with no answer. Drawn, not emoji
-   (PRD 09). One picture to a screen reader, summed up in words. *@
+   (PRD 09). One picture to a screen reader, summed up in words. A star just won pops in. *@
 <div class="sw" role="img" aria-label="@Streak.WeekSummary(Day)">
     @foreach (var (day, mark) in Streak.Week(Day))
     {
-        <span class="sw-day @(day == Day ? "sw-today" : null)" aria-hidden="true">
+        <span class="sw-day @(day == Day ? (Fresh ? "sw-today sw-fresh" : "sw-today") : null)" aria-hidden="true">
             <span class="sw-mark sw-@mark.ToString().ToLowerInvariant()"></span>
             <span class="sw-name">@day.ToString("ddd", CultureInfo.InvariantCulture)</span>
         </span>
@@ -19,4 +19,10 @@
 
     /// <summary>The puzzle's day: the last one shown.</summary>
     [Parameter, EditorRequired] public DateOnly Day { get; set; }
+
+    /// <summary>
+    /// The puzzle's day was won at the first try by the answer just sent, so its star pops in. Only
+    /// then: not under the answer box after a reload, nor when solving again later that day (PRD 12).
+    /// </summary>
+    [Parameter] public bool Fresh { get; set; }
 }

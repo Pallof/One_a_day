@@ -109,17 +109,48 @@ public class StreakTests
     }
 
     [Fact]
-    public void A_day_before_the_last_played_changes_the_run_not_at_all()
+    public void A_day_answered_late_counts_for_its_own_day_whatever_order_the_tabs_were_answered_in()
     {
-        // A page left open overnight, answered after another tab played the next day's.
+        // Tuesday's page left open overnight, answered after another tab played Wednesday's: it
+        // counts as if answered on the day (author's decision, 2026-12-07), filling the gap.
+        var (tuesday, wednesday) = (Monday.AddDays(1), Monday.AddDays(2));
+
+        Assert.Equal(TriedOn(Monday, tuesday, wednesday), TriedOn(Monday, wednesday).Answer(tuesday, correct: false));
+        Assert.Equal(SolvedOn(Monday, tuesday, wednesday), SolvedOn(Monday, wednesday).Answer(tuesday, correct: true));
+
+        // A gap it doesn't close still makes a run of its own, and the best run counts it.
+        var thursday = Monday.AddDays(3);
+        var late = TriedOn(Monday, thursday).Answer(tuesday, correct: false);
+        Assert.Equal(TriedOn(Monday, tuesday, thursday), late);
+        Assert.Equal((1, 2, 3), (late.Current, late.Longest, late.DaysPlayed));
+    }
+
+    [Fact]
+    public void A_day_answered_late_is_a_first_try_only_if_its_first_answer_was_right()
+    {
+        var (tuesday, wednesday) = (Monday.AddDays(1), Monday.AddDays(2));
+
+        var streak = TriedOn(wednesday).Answer(tuesday, correct: false).Answer(tuesday, correct: true);
+
+        Assert.Equal([M, M, M, M, M, S, T], Marks(streak, wednesday));
+        Assert.True(TriedOn(wednesday).Answer(tuesday, correct: true).SolvedFirstTry(tuesday));
+    }
+
+    [Fact]
+    public void A_day_already_played_or_older_than_the_week_changes_nothing_when_answered_late()
+    {
         var streak = SolvedOn(Monday, Monday.AddDays(1));
-
         Assert.Same(streak, streak.Answer(Monday, correct: false));
-        Assert.Same(streak, streak.Answer(Monday.AddDays(-3), correct: true));   // never played, so not marked
+        Assert.Same(streak, streak.Answer(Monday, correct: true));
 
-        // A tab 33 days old: far outside the week, so it marks no day in it.
-        var later = TriedOn(Monday.AddDays(32), Monday.AddDays(33));
+        // Six days back is the week's first day; seven is gone from it, so there's nowhere to count it.
+        var aWeekOn = TriedOn(Monday.AddDays(6));
+        Assert.Equal([T, M, M, M, M, M, T], Marks(aWeekOn.Answer(Monday, correct: false), Monday.AddDays(6)));
+        var later = TriedOn(Monday.AddDays(7));
         Assert.Same(later, later.Answer(Monday, correct: true));
+        Assert.False(later.Answer(Monday, correct: true).Played(Monday));
+        var muchLater = TriedOn(Monday.AddDays(32), Monday.AddDays(33));
+        Assert.Same(muchLater, muchLater.Answer(Monday, correct: true));
     }
 
     [Fact]
@@ -168,6 +199,11 @@ public class StreakTests
         Assert.Equal([M, M, M, M, M, M, T], Marks(streak, Monday.AddDays(73)));
         streak = SolvedOn(Monday, Monday.AddDays(1)).Answer(Monday.AddDays(34), correct: true);
         Assert.Equal([M, M, M, M, M, M, F], Marks(streak, Monday.AddDays(34)));
+
+        // Exactly 32: an int shifted by 32 is shifted by nothing, so it would keep every old mark.
+        streak = SolvedOn(Monday, Monday.AddDays(1)).Answer(Monday.AddDays(33), correct: false);
+        Assert.Equal([M, M, M, M, M, M, T], Marks(streak, Monday.AddDays(33)));
+        Assert.Equal((1, 0, 0), (streak.PlayedWeek, streak.SolvedWeek, streak.FirstTryWeek));
     }
 
     [Fact]
@@ -234,17 +270,23 @@ public class StreakTests
 
     // ---- keeping it -----------------------------------------------------------------
 
-    private static StreakKeeper Keeper(InMemoryStreakStorage storage) => new(storage, NullLogger<StreakKeeper>.Instance);
+    /// <summary>Real time to wait for what should be over at once, so a broken limit fails rather than hangs.</summary>
+    private static readonly TimeSpan NoLongerThan = TimeSpan.FromSeconds(10);
+
+    private static StreakKeeper Keeper(InMemoryStreakStorage storage, ManualClock? clock = null) =>
+        new(storage, clock ?? new ManualClock(), NullLogger<StreakKeeper>.Instance);
 
     [Fact]
     public async Task An_answer_is_saved_and_the_saved_streak_returned()
     {
         var storage = new InMemoryStreakStorage { Streak = SolvedOn(Monday) };
+        var clock = new ManualClock();
 
-        var streak = await Keeper(storage).AnsweredAsync(Monday.AddDays(1), correct: false);
+        var counted = await Keeper(storage, clock).AnsweredAsync(Monday.AddDays(1), correct: false);
 
-        Assert.Equal(2, streak?.Current);
-        Assert.Equal(streak, storage.Streak);
+        Assert.Equal(2, counted?.Streak.Current);
+        Assert.Equal(counted?.Streak, storage.Streak);
+        Assert.Empty(clock.Running);   // its time limit stops with it
     }
 
     [Fact]
@@ -252,9 +294,9 @@ public class StreakTests
     {
         var storage = new InMemoryStreakStorage();
 
-        var streak = await Keeper(storage).AnsweredAsync(Monday, correct: true);
+        var counted = await Keeper(storage).AnsweredAsync(Monday, correct: true);
 
-        Assert.Equal(SolvedOn(Monday), streak);
+        Assert.Equal(SolvedOn(Monday), counted?.Streak);
         Assert.Equal(1, storage.Writes);
     }
 
@@ -263,10 +305,72 @@ public class StreakTests
     {
         var storage = new InMemoryStreakStorage { Streak = SolvedOn(Monday) };
 
-        var streak = await Keeper(storage).AnsweredAsync(Monday, correct: false);
+        var counted = await Keeper(storage).AnsweredAsync(Monday, correct: false);
 
-        Assert.Equal(SolvedOn(Monday), streak);
+        Assert.Equal(SolvedOn(Monday), counted?.Streak);
         Assert.Equal(0, storage.Writes);
+    }
+
+    [Fact]
+    public async Task Only_the_answer_that_wins_the_days_star_is_told_so()
+    {
+        var storage = new InMemoryStreakStorage();
+        var keeper = Keeper(storage);
+
+        Assert.True((await keeper.AnsweredAsync(Monday, correct: true))?.WonFirstTry);
+        Assert.False((await keeper.AnsweredAsync(Monday, correct: true))?.WonFirstTry);   // solving again: the star was already there
+        Assert.False((await keeper.AnsweredAsync(Monday.AddDays(1), correct: false))?.WonFirstTry);
+        Assert.False((await keeper.AnsweredAsync(Monday.AddDays(1), correct: true))?.WonFirstTry);   // after a wrong answer
+        Assert.True((await keeper.AnsweredAsync(Monday.AddDays(2), correct: true))?.WonFirstTry);
+    }
+
+    [Fact]
+    public async Task A_page_older_than_the_week_shows_no_streak_and_saves_nothing()
+    {
+        // Any line would be wrong: "That's day one" to someone who played yesterday.
+        var storage = new InMemoryStreakStorage { Streak = TriedOn(Monday.AddDays(7)) };
+
+        Assert.Null(await Keeper(storage).AnsweredAsync(Monday, correct: true));
+        Assert.Equal(0, storage.Writes);
+    }
+
+    [Fact]
+    public void A_browser_is_given_five_seconds_to_reply()
+    {
+        // "Checking" shows meanwhile, so it mustn't be long (PRD 12).
+        Assert.Equal(TimeSpan.FromSeconds(5), StreakKeeper.Patience);
+    }
+
+    [Fact]
+    public async Task A_browser_that_never_replies_to_the_reading_is_given_up_on_and_nothing_is_saved()
+    {
+        var hold = new TaskCompletionSource();
+        var storage = new InMemoryStreakStorage { Streak = SolvedOn(Monday), HoldReads = hold };
+        var clock = new ManualClock();
+
+        var answering = Keeper(storage, clock).AnsweredAsync(Monday.AddDays(1), correct: false);
+        Assert.False(answering.IsCompleted);
+        Assert.Equal(StreakKeeper.Patience, clock.Running.Single().DueTime);
+
+        clock.Tick(StreakKeeper.Patience);
+        Assert.Null(await answering.WaitAsync(NoLongerThan));
+
+        hold.SetResult();   // the reply comes after all: too late to save anything from
+        await Task.Yield();
+        Assert.Equal(0, storage.Writes);
+    }
+
+    [Fact]
+    public async Task A_browser_that_never_finishes_saving_is_given_up_on()
+    {
+        var storage = new InMemoryStreakStorage { Streak = SolvedOn(Monday), HoldWrites = new TaskCompletionSource() };
+        var clock = new ManualClock();
+
+        var answering = Keeper(storage, clock).AnsweredAsync(Monday.AddDays(1), correct: false);
+        Assert.False(answering.IsCompleted);
+
+        clock.Tick(StreakKeeper.Patience);
+        Assert.Null(await answering.WaitAsync(NoLongerThan));
     }
 
     public static TheoryData<Exception> Failures => new()

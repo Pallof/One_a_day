@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
@@ -135,6 +136,8 @@ public class StreakPageTests : BunitContext
         Assert.Equal("firsttry", Week(cut, ".cv-solved")[^1]);
         Assert.Equal("true", cut.Find(".cv-solved .cv-firsttry-star").GetAttribute("aria-hidden"));   // drawn, so not read out
         Assert.Contains("First try!", cut.Find("#cv-solved-result").TextContent);   // what the dialog is described by
+        Assert.Contains("sw-today", Assert.Single(cut.FindAll(".cv-solved .sw-fresh")).ClassList);   // today's star pops in, in the dialog
+        Assert.Empty(cut.FindAll(".cv-next .sw-fresh"));   // and not again in the block behind it
 
         cut.Find(".cv-solved-close").Click();
         Assert.Equal("First try!", Badge(cut, ".cv-next"));
@@ -184,6 +187,72 @@ public class StreakPageTests : BunitContext
     }
 
     [Fact]
+    public void Solving_again_later_the_same_day_gets_no_badge_and_the_star_doesnt_pop_again()
+    {
+        // A first-try solve in the morning; in the evening a reload, a wrong answer, and another
+        // reload solved at once. The badge and the pop belong to the answer that won the star.
+        Answer(Challenge(), "a");
+        var evening = Challenge();
+        Answer(evening, "wrong");
+
+        Assert.Equal("firsttry", Week(evening, ".cv-kept")[^1]);
+        Assert.Empty(evening.FindAll(".sw-fresh"));   // under "Not quite", the star sits still
+
+        var again = Challenge();
+        Answer(again, "a");
+
+        Assert.Contains("Solved in 1 attempt.", again.Find(".cv-solved-sub").TextContent);
+        Assert.Null(Badge(again, ".cv-solved"));
+        Assert.Null(Badge(again, ".cv-next"));
+        Assert.Equal("firsttry", Week(again, ".cv-solved")[^1]);
+        Assert.Empty(again.FindAll(".sw-fresh"));
+    }
+
+    [Fact]
+    public void A_star_won_on_the_pages_second_attempt_gets_no_badge_beside_it()
+    {
+        // The first answer couldn't be kept, so the record takes the second for the day's first.
+        // The badge would sit beside "Solved in 2 attempts", so it's left out, and the pop with it.
+        _storage.FailWith = new JSException("storage blocked");
+        var cut = Challenge();
+        Answer(cut, "wrong");
+        _storage.FailWith = null;
+
+        Answer(cut, "a");
+
+        Assert.Contains("Solved in 2 attempts.", cut.Find(".cv-solved-sub").TextContent);
+        Assert.Null(Badge(cut, ".cv-solved"));
+        Assert.Empty(cut.FindAll(".sw-fresh"));
+    }
+
+    [Fact]
+    public void A_page_left_open_counts_for_its_own_day_after_the_next_days_was_played()
+    {
+        // Yesterday and tomorrow played in other tabs; today's page, left open, is answered last.
+        _storage.Streak = new Streak().Answer(Today.AddDays(-1), correct: false).Answer(Today.AddDays(1), correct: false);
+        var cut = Challenge();
+
+        Answer(cut, "wrong");
+
+        Assert.Equal("Streak kept: 3 days in a row.", BoxLine(cut));
+        Assert.Equal(["missed", "missed", "missed", "missed", "missed", "tried", "tried"], Week(cut, ".cv-kept"));
+    }
+
+    [Fact]
+    public void A_page_older_than_the_week_shows_no_streak_rather_than_a_wrong_one()
+    {
+        _storage.Streak = new Streak().Answer(Today.AddDays(7), correct: false);
+        var cut = Challenge();
+
+        Answer(cut, "a");
+
+        Assert.Contains("Correct!", cut.Find(".cv-feedback").TextContent);
+        Assert.Null(DialogLine(cut));
+        Assert.Empty(cut.FindAll(".sw, .cv-firsttry"));
+        Assert.Equal(0, _storage.Writes);
+    }
+
+    [Fact]
     public void A_first_wrong_answer_is_day_one()
     {
         var cut = Challenge();
@@ -225,7 +294,8 @@ public class StreakPageTests : BunitContext
     [Fact]
     public void Only_the_daily_challenge_counts()
     {
-        // Yesterday's puzzle uses the same page, without IsDaily.
+        // Only the home page shows this page, as the daily challenge; anything else that shows it
+        // later, without IsDaily, mustn't count.
         var cut = Challenge(daily: false);
 
         Answer(cut, "wrong");
@@ -376,6 +446,23 @@ public class StreakPageTests : BunitContext
     }
 
     [Fact]
+    public async Task A_browser_that_stops_replying_holds_the_answer_up_five_seconds_at_most()
+    {
+        // A connection dropped mid-read may never bring the reply.
+        _storage.HoldReads = new TaskCompletionSource();
+        var cut = Challenge();
+
+        var sending = Send(cut, "wrong");
+        Assert.Equal("Checking…", cut.Find("button.oad-btn-green").TextContent.Trim());
+        await cut.InvokeAsync(() => _clock.Tick(StreakKeeper.Patience));
+        await sending.WaitAsync(TimeSpan.FromSeconds(10));   // a broken limit fails rather than hangs
+
+        Assert.Equal("Submit answer", cut.Find("button.oad-btn-green").TextContent.Trim());
+        Assert.Contains("Not quite", cut.Find(".cv-feedback").TextContent);
+        Assert.Null(BoxLine(cut));
+    }
+
+    [Fact]
     public async Task The_dialog_is_drawn_before_the_confetti_and_the_counting_finish()
     {
         var hold = _storage.HoldReads = new TaskCompletionSource();
@@ -440,6 +527,34 @@ public class StreakPageTests : BunitContext
         Assert.Null(cut.Find("textarea.cv-input").GetAttribute("disabled"));
         Assert.Equal(new StatsSnapshot(1, 1), Services.GetRequiredService<StatsStore>().Get(Teaser.Id));
         Assert.Equal(new StatsSnapshot(0, 0), Services.GetRequiredService<StatsStore>().Get(next.Id));
+    }
+
+    // ---- the stylesheet ------------------------------------------------------------------
+
+    private static string WeekCss() =>
+        File.ReadAllText(Path.Combine(RepoFiles.Root, "OneADay", "Components", "StreakWeek.razor.css"));
+
+    private static string Rule(string css, string selector) =>
+        Regex.Match(css, @"(?m)^" + Regex.Escape(selector) + @"\s*\{([^}]*)\}").Groups[1].Value;
+
+    [Fact]
+    public void The_week_narrows_to_fit_a_small_phone_rather_than_running_past_the_box()
+    {
+        // Seven days at full width need about 261px; under the box on a 320px phone there are 219.
+        var day = Rule(WeekCss(), ".sw-day");
+
+        Assert.Contains("flex: 0 1 1.9rem;", day);
+        Assert.Contains("min-width: 0;", day);
+    }
+
+    [Fact]
+    public void Only_a_star_just_won_moves()
+    {
+        var css = WeekCss();
+
+        Assert.Matches(@"animation:\s*sw-pop\b", Rule(css, ".sw-fresh .sw-firsttry"));
+        Assert.Matches(@"animation:\s*sw-glint\b", Rule(css, ".sw-fresh .sw-firsttry::after"));
+        Assert.Equal(2, Regex.Matches(css, @"animation:\s*sw-").Count);   // nothing else sets them going
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 
 namespace OneADay.Models;
 
@@ -69,19 +70,18 @@ public sealed record Streak
     /// An answer to <paramref name="day"/>'s challenge was sent, right or wrong: any answer plays the
     /// day (author's decision, 2026-12-07). The day after the last one played adds one; any later
     /// day starts again at one, and the longest run stays. Once a day: more answers that day add no
-    /// day, though the first right one marks the day solved. A day before the last one played
-    /// changes the run not at all, as from a page left open overnight and answered after another
-    /// tab played the next day's, or after the clock went back; a right answer there still marks
-    /// that day solved if it was played and is in the week. A right answer that is the day's first
-    /// marks it first try as well; this browser's record decides that, not the page's count of
-    /// attempts, so reloading after a wrong answer doesn't earn one.
+    /// day, though the first right one marks the day solved. A day before the last one played, as
+    /// from a page left open overnight and answered after another tab played the next day's,
+    /// counts for its own day while the week still holds it (see <see cref="PlayLate"/>); older
+    /// than the week, it counts nothing. A right answer that is the day's first marks it first try
+    /// as well; this browser's record decides that, not the page's count of attempts, so reloading
+    /// after a wrong answer doesn't earn one.
     /// </summary>
     public Streak Answer(DateOnly day, bool correct)
     {
-        var firstAnswer = LastPlayed is not { } last || last < day;
+        var firstAnswer = !Played(day);
         var next = Play(day);
-        if (!correct || Bit(next.LastPlayed, day) is not { } bit
-            || (next.PlayedWeek & bit) == 0 || (next.SolvedWeek & bit) != 0)
+        if (!correct || Bit(next.LastPlayed, day) is not { } bit || (next.SolvedWeek & bit) != 0)
         {
             return next;
         }
@@ -97,7 +97,7 @@ public sealed record Streak
     {
         if (LastPlayed is { } last && last >= day)
         {
-            return this;
+            return Bit(last, day) is { } bit && (PlayedWeek & bit) == 0 ? PlayLate(bit) : this;
         }
 
         var shift = LastPlayed is { } previous ? day.DayNumber - previous.DayNumber : WeekDays;
@@ -112,6 +112,38 @@ public sealed record Streak
             SolvedWeek = shift >= WeekDays ? 0 : (SolvedWeek << shift) & WeekBits,
             FirstTryWeek = shift >= WeekDays ? 0 : (FirstTryWeek << shift) & WeekBits,
         };
+    }
+
+    /// <summary>
+    /// An earlier day of the week, answered late on a page left open while another tab played a
+    /// later one. It counts for its own day (author's decision, 2026-12-07), so the order the tabs
+    /// were answered in makes no difference, and it joins the run if it fills a gap in it. The week
+    /// holds only seven days, so a run it joins is counted back as far as the week goes: fewer days
+    /// than it may truly have, never more.
+    /// </summary>
+    private Streak PlayLate(int bit)
+    {
+        var played = PlayedWeek | bit;
+        var current = BitOperations.TrailingZeroCount(~played);   // days in a row back from the last
+        return this with
+        {
+            Current = current,
+            Longest = Math.Max(Longest, LongestRun(played)),
+            DaysPlayed = DaysPlayed + 1,
+            PlayedWeek = played,
+        };
+    }
+
+    /// <summary>The most days in a row among <paramref name="played"/>'s.</summary>
+    private static int LongestRun(int played)
+    {
+        var (longest, run) = (0, 0);
+        for (var n = 0; n < WeekDays; n++)
+        {
+            run = (played & (1 << n)) != 0 ? run + 1 : 0;
+            longest = Math.Max(longest, run);
+        }
+        return longest;
     }
 
     /// <summary>The bit for <paramref name="day"/> in the week ending <paramref name="last"/>; null outside it.</summary>
@@ -134,6 +166,9 @@ public sealed record Streak
         { } bit when (PlayedWeek & bit) != 0 => DayMark.Tried,
         _ => DayMark.Missed,
     };
+
+    /// <summary>Whether an answer to <paramref name="day"/> is in the week's record.</summary>
+    public bool Played(DateOnly day) => MarkFor(day) != DayMark.Missed;
 
     /// <summary>Whether <paramref name="day"/> was solved by its first answer.</summary>
     public bool SolvedFirstTry(DateOnly day) => MarkFor(day) == DayMark.FirstTry;

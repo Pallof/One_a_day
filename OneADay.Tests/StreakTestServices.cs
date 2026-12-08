@@ -24,6 +24,9 @@ public sealed class InMemoryStreakStorage : IStreakStorage
     /// </summary>
     public TaskCompletionSource? HoldReads { get; set; }
 
+    /// <summary>When set, a save waits for it before it's kept.</summary>
+    public TaskCompletionSource? HoldWrites { get; set; }
+
     public async ValueTask<Streak?> ReadAsync()
     {
         if (HoldReads is { } hold)
@@ -33,15 +36,18 @@ public sealed class InMemoryStreakStorage : IStreakStorage
         return FailWith is null ? Streak : throw FailWith;
     }
 
-    public ValueTask WriteAsync(Streak streak)
+    public async ValueTask WriteAsync(Streak streak)
     {
         if ((FailWith ?? FailWritesWith) is { } failure)
         {
-            return ValueTask.FromException(failure);
+            throw failure;
+        }
+        if (HoldWrites is { } hold)
+        {
+            await hold.Task;
         }
         Streak = streak;
         Writes++;
-        return ValueTask.CompletedTask;
     }
 }
 
