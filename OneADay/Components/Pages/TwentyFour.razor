@@ -368,8 +368,12 @@
                                 {
                                     var row = runs[place];
                                     var mine = row.Player.Id == _player?.Id;
+                                    // First place on Blitz's board wears a gold ribbon round its 1, with a
+                                    // glint and sparkles (author's requests, 2026-12-08). Drawn, so it
+                                    // still reads "1".
+                                    var first = Blitz && place == 0;
                                     <li class="tf-row @(mine ? "tf-row-you" : "")">
-                                        <span class="tf-place">@(place + 1)</span>
+                                        <span class="tf-place @(first ? "tf-place-first" : null)">@if (first) {<span class="tf-ribbon" aria-hidden="true"></span><span class="tf-medal">@(place + 1)</span><span class="tf-sparkles" aria-hidden="true"></span>} else {<text>@(place + 1)</text>}</span>
                                         <span class="tf-name">@row.Player.Name@(mine ? " (you)" : "")</span>
                                         <span class="tf-length">@row.Run</span>
                                     </li>

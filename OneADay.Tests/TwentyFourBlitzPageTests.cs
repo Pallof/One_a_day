@@ -567,6 +567,56 @@ public class TwentyFourBlitzPageTests : BunitContext
     }
 
     [Fact]
+    public void First_place_on_each_Blitz_list_wears_a_ribbon()
+    {
+        // A gold ribbon round the 1 (author's request, 2026-12-08). Drawn, so the place still reads "1".
+        var first = new TwentyFourPlayer(Guid.NewGuid(), 1);
+        var second = new TwentyFourPlayer(Guid.NewGuid(), 2);
+        _board.Blitz.Record(first, 9);
+        _board.Blitz.Record(second, 4);
+
+        var lists = Blitz().FindAll(".tf-board-list");
+
+        Assert.Equal(2, lists.Count);   // Today and All time
+        foreach (var list in lists)
+        {
+            var places = list.QuerySelectorAll(".tf-place");
+            Assert.Equal(["1", "2"], places.Select(p => p.TextContent.Trim()));
+            Assert.Contains("tf-place-first", places[0].ClassList);
+            Assert.DoesNotContain("tf-place-first", places[1].ClassList);
+            Assert.Equal("1", places[0].QuerySelector(".tf-medal")!.TextContent);
+            // The ribbon, glint and sparkles are only drawn: nothing in them to read out.
+            var drawn = places[0].QuerySelectorAll(".tf-ribbon, .tf-sparkles");
+            Assert.Equal(2, drawn.Length);
+            Assert.All(drawn, part => Assert.Equal("true", part.GetAttribute("aria-hidden")));
+        }
+    }
+
+    [Fact]
+    public void The_normal_board_has_no_ribbon()
+    {
+        _board.Record(new TwentyFourPlayer(Guid.NewGuid(), 1), 9);
+
+        var page = Render<TwentyFour>();
+
+        Assert.NotEmpty(page.FindAll(".tf-place"));
+        Assert.Empty(page.FindAll(".tf-place-first, .tf-ribbon, .tf-medal, .tf-sparkles"));
+    }
+
+    [Fact]
+    public void The_ribbons_glint_and_sparkles_run_a_few_times_and_never_for_reduced_motion()
+    {
+        // The board sits beside a game against the clock, so nothing on it may move for long.
+        var css = File.ReadAllText(Path.Combine(RepoFiles.Root, "OneADay", "Components", "Pages", "TwentyFour.razor.css"));
+        var ribbon = css[css.IndexOf(".tf-medal::after {", StringComparison.Ordinal)..];
+
+        Assert.Matches(@"animation:\s*tf-glint\s+[\d.]+s\s+[\w-]+\s+[\d.]+s\s+2\s", ribbon);
+        Assert.Matches(@"animation:\s*tf-twinkle\s+[\d.]+s\s+[\w-]+\s+[\d.]+s\s+3\s", ribbon);
+        Assert.DoesNotContain("infinite", ribbon[..ribbon.IndexOf(".tf-name {", StringComparison.Ordinal)]);
+        Assert.Matches(@"prefers-reduced-motion:\s*reduce\)\s*\{\s*\.tf-medal::after,\s*\.tf-sparkles::before,\s*\.tf-sparkles::after\s*\{\s*animation:\s*none;", ribbon);
+    }
+
+    [Fact]
     public void An_empty_Blitz_board_says_how_to_get_on_it()
     {
         var lists = Blitz().FindAll(".tf-board-list");
