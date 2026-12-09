@@ -50,6 +50,14 @@ It never shows the puzzle's own date: puzzles get recycled, and the date would g
   request can't get round it. 600 because a whole method didn't fit in 300 *(author's decision,
   2026-11-12)*; other questions' answers are a word or a number, so they keep 300. How answers
   are judged: [PRD 02](02-answer-evaluation.md).
+- **On a question with a number answer, the box asks for the hundredths:** *"Not a whole number?
+  Round it to two decimal places."*, small, under the box, and read out with it by a screen
+  reader, while the box takes answers *(author's decision, 2026-12-08)*. On every question where
+  an accepted answer is one amount (the test Jev's number bar uses), **whole or not**: shown only
+  where the answer is a decimal, it would say the answer isn't whole. Not on a word, ratio, time,
+  formula or explanation question. **No example number** in it: shown on every such question, an
+  example would be the answer itself on the day it was, as 2.67 is for 8/3, a classic. A solver
+  who gives more places, or the sum itself, is still right: [PRD 02](02-answer-evaluation.md#matching-rules).
 - **Wrong** → an encouraging message; unlimited retries. A wrong number on a question whose answer
   is a number also gets a flair saying how close it came, twice a day ([PRD 02](02-answer-evaluation.md#the-closeness-meter)).
 - **Right** → *"Correct! Solved in N attempts."*, the box locks, and the author's explanation
@@ -163,6 +171,12 @@ honest; it doesn't stop a determined one.
 - [x] Confetti fires on a correct answer and is suppressed under reduced-motion
 - [x] Submission length enforced on both client and server: `AnswerLengthTests`, each test
       mutation-verified on 2026-11-12
+- [x] **The rounding note** (`RoundingNoteTests`, each case mutation-verified on 2026-12-08): on a
+      question whose answers include one amount, whole or not, with the box described by it; not on
+      a word, ratio, time, two-amount, formula or explanation question; the answer box exactly the
+      same whether the answer is whole or not; gone once solved or revealed, still there after a
+      wrong answer. By hand in Chrome at 1280×860 (the page still ends at 860, no scrollbar) and
+      375×812 (two lines; Submit ends at 672)
 - [x] **Scratch pad** — `ScratchPadTests`, each mutation-verified: on the challenge page, and not
       in the layout or on Twenty Four; Pen, Eraser, Undo, Clear and nothing else, with a drawing area;
       starts closed with the pen picked; nothing on it has a server-side handler

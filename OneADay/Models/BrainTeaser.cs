@@ -120,13 +120,31 @@ public class BrainTeaser
     /// Whether <paramref name="number"/> is the number one of the accepted answers gives: 533 for
     /// "533; 533 marbles". A typed "about 533" can be graded wrong (Jev off, unsure or out of
     /// today's share), and the meter then says the number is right instead of "Close" (author's
-    /// decision, 2026-11-27).
+    /// decision, 2026-11-27). Held to the same places as a typed answer is: 12.667 is a stored
+    /// 12.67's number (<see cref="Arithmetic.GivesStoredNumber"/>).
     /// </summary>
     public bool IsAcceptedNumber(decimal number) =>
-        AcceptedAnswers().SelectMany(Variants).Any(a => NumberGiven(a) is { } value && Arithmetic.ValuesClose(value, number));
+        AcceptedAnswers().SelectMany(Variants).Any(a => NumberGiven(a) is { } value && Arithmetic.GivesStoredNumber(value, number));
 
     /// <summary>Whether a wrong number on this question gets a closeness reading.</summary>
     public bool ShowsClosenessMeter() => !NoClosenessMeter && ClosenessAnswer() is not null;
+
+    /// <summary>
+    /// What the answer box says on a question with a number answer (PRD 01). No example number:
+    /// shown on every such question, one would be the answer itself on the day it was, as 2.67
+    /// for 8/3, a classic.
+    /// </summary>
+    public const string RoundingNote = "Not a whole number? Round it to two decimal places.";
+
+    /// <summary>
+    /// Whether the answer box asks for an answer that isn't whole to be rounded to the hundredths
+    /// (<see cref="RoundingNote"/>): on every question where an accepted answer is one amount
+    /// (<see cref="OneAmountIn"/>), whole or not, so it never says which (author's decision,
+    /// 2026-12-08). Not on a word, ratio, time or formula question, nor an explanation question,
+    /// whose methods are too long to be one amount.
+    /// </summary>
+    public bool ShowsRoundingNote() =>
+        AcceptedAnswers().SelectMany(Variants).Any(a => OneAmountIn(a) is not null);
 
     /// <summary>
     /// The number <paramref name="submission"/> gives, where this question shows a closeness
@@ -388,7 +406,7 @@ public class BrainTeaser
         var next = 0;
         foreach (var number in typed)
         {
-            while (next < accepted.Count && !Arithmetic.ValuesClose(accepted[next], number))
+            while (next < accepted.Count && !Arithmetic.GivesStoredNumber(accepted[next], number))
             {
                 next++;
             }
@@ -548,36 +566,40 @@ public class BrainTeaser
         }
 
         // Numeric answers compare by value, so "9", "9.0", "1,000" vs "1000",
-        // and spelled-out words like "eighty" all line up.
-        if (TryParseNumber(accepted, out var acceptedNumber) &&
-            TryParseNumber(submission, out var submittedNumber))
+        // and spelled-out words like "eighty" all line up. One written to the hundredths takes
+        // the typed number rounded to the hundredths: 2.667 for "2.67" (Arithmetic.GivesStoredNumber).
+        var acceptedIsNumber = TryParseNumber(accepted, out var acceptedNumber);
+        if (acceptedIsNumber && TryParseNumber(submission, out var submittedNumber))
         {
-            return Arithmetic.ValuesClose(acceptedNumber, submittedNumber);
+            return Arithmetic.GivesStoredNumber(acceptedNumber, submittedNumber);
         }
 
         // Formula answers are evaluated, so any arithmetically equivalent way of
         // writing the same expression counts: "5*(5-1/5)" and "(5-1/5)*5" are
         // the same answer.
         var acceptedEvaluates = Arithmetic.TryEvaluate(accepted, out var acceptedResult);
-        if (acceptedEvaluates &&
-            Arithmetic.TryEvaluate(submission, out var submittedResult) &&
-            Arithmetic.ValuesClose(acceptedResult, submittedResult))
+        if (acceptedEvaluates && Arithmetic.TryEvaluate(submission, out var submittedResult))
         {
-            var acceptedIsFormula = !TryParseNumber(accepted, out _);
-            if (!acceptedIsFormula)
+            if (acceptedIsNumber)
             {
-                // Plain-number answer: any arithmetic reaching it counts as showing work.
-                return true;
+                // Plain-number answer: any arithmetic reaching it counts as showing work, held
+                // to the number as written, so "8/3" gives "2.67".
+                if (Arithmetic.GivesStoredNumber(acceptedNumber, submittedResult))
+                {
+                    return true;
+                }
             }
-
-            // Formula puzzles ("make 24 from 5,5,5,1") are only solved by an
-            // expression built from exactly the numbers the question supplies —
-            // so a bare "24", or an unrelated "12+12", is not a solution.
-            var submissionIsFormula = !TryParseNumber(submission, out _);
-            if (submissionIsFormula &&
-                Arithmetic.Operands(accepted).SequenceEqual(Arithmetic.Operands(submission)))
+            else if (Arithmetic.ValuesClose(acceptedResult, submittedResult))
             {
-                return true;
+                // Formula puzzles ("make 24 from 5,5,5,1") are only solved by an
+                // expression built from exactly the numbers the question supplies —
+                // so a bare "24", or an unrelated "12+12", is not a solution.
+                var submissionIsFormula = !TryParseNumber(submission, out _);
+                if (submissionIsFormula &&
+                    Arithmetic.Operands(accepted).SequenceEqual(Arithmetic.Operands(submission)))
+                {
+                    return true;
+                }
             }
         }
 
@@ -603,10 +625,12 @@ public class BrainTeaser
         // different number is a wrong answer here and now: left to the text check below, it
         // loses its point or space and reads the same, so "4.8 mph" and "4 8 mph" passed for
         // "48 mph" and "53.3 bottles" for "533.33 bottles" (review of 2026-11-03).
-        if (TrySplitNumberAndUnit(accepted, out var acceptedValue, out var acceptedUnit) &&
-            TrySplitNumberAndUnit(submission, out var submittedValue, out var submittedUnit))
+        // A unit stuck to its number ("4.8mph", "50%", "$5") is split the same way: left whole, it
+        // reached the text check too, and "4.8mph" passed for "48 mph" (2026-12-08).
+        if (TrySplitAmount(accepted, out var acceptedValue, out var acceptedUnit) &&
+            TrySplitAmount(submission, out var submittedValue, out var submittedUnit))
         {
-            if (!Arithmetic.ValuesClose(acceptedValue, submittedValue))
+            if (!Arithmetic.GivesStoredNumber(acceptedValue, submittedValue))
             {
                 return false;
             }
@@ -618,6 +642,32 @@ public class BrainTeaser
 
         var normalizedAccepted = Normalize(accepted);
         return normalizedAccepted.Length > 0 && normalizedAccepted == Normalize(submission);
+    }
+
+    /// <summary>
+    /// A number with its unit stuck on, as one word or the start of one: "48mph", "48-mph",
+    /// "50%", "-3°C", "10kg", "3rd floor", or a currency sign before it, "$5". The unit starts
+    /// with a letter or a symbol, so "2-1" and "3:15" aren't one.
+    /// </summary>
+    private static readonly Regex StuckUnit = new(
+        @"^(?:(?<u>[$£€¥])(?<n>\d[\d,]*(?:\.\d+)?)|(?<n>-?\d[\d,]*(?:\.\d+)?)-?(?<u>[A-Za-z%°].*))$");
+
+    /// <summary>
+    /// Rule 4's number and unit: <see cref="TrySplitNumberAndUnit"/>'s "80 degrees", or the same
+    /// with the unit stuck on (<see cref="StuckUnit"/>). For matching only: the rules on asking Jev
+    /// read <see cref="NumberIn"/>, where "50%" is still a word answer, so "half" can be asked about.
+    /// </summary>
+    private static bool TrySplitAmount(string text, out decimal value, out string unit)
+    {
+        if (TrySplitNumberAndUnit(text, out value, out unit))
+        {
+            return true;
+        }
+        var stuck = StuckUnit.Match(text.Trim());
+        unit = stuck.Groups["u"].Value;
+        return stuck.Success &&
+               decimal.TryParse(stuck.Groups["n"].Value.Replace(",", ""), NumberStyles.Number | NumberStyles.AllowLeadingSign,
+                   CultureInfo.InvariantCulture, out value);
     }
 
     /// <summary>

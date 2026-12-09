@@ -172,6 +172,14 @@
     font-size: 1.05rem;
 }
 
+/* Asks for the hundredths on a number question (PRD 01): small, under the box, read before Submit. */
+.cv-round-note {
+    margin-top: 0.35rem;
+    font-size: 0.85rem;
+    line-height: 1.4;
+    color: var(--ink-soft);
+}
+
 .cv-submit-row {
     position: relative;   /* the closeness flair floats from here */
     display: flex;

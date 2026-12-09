@@ -122,6 +122,69 @@ public class AnswerValidationTests
         Assert.False(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
 
     [Theory]
+    // Questions ask for an answer that isn't whole rounded to the hundredths (author's decision,
+    // 2026-12-08), and the answer is stored that way. A solver who gives more places, or the sum
+    // itself, rounds to it, so is right.
+    [InlineData("2.67", "2.67")]
+    [InlineData("2.67", "2.667")]
+    [InlineData("2.67", "2.6667")]
+    [InlineData("2.67", "8/3")]
+    [InlineData("2.67", "8 ÷ 3")]
+    [InlineData("-2.67", "-8/3")]
+    [InlineData("0.33", "1/3")]
+    [InlineData("2.67", "2.665")]                // the midpoint rounds away from zero, to 2.67
+    [InlineData("2.50", "2.5")]                  // a trailing 0 written or not
+    [InlineData("12.67; 12.67 metres", "12.667 metres")]
+    public void Accepts_more_places_for_an_answer_stored_to_the_hundredths(string storedAnswer, string submission) =>
+        Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // The page asks for the hundredths on every number question, older ones too, so a solver who
+    // rounds as asked is right where the answer was written to more places before the rule.
+    [InlineData("0.333", "0.33")]
+    [InlineData("2.667", "2.67")]
+    [InlineData("12.6667 metres", "12.67 metres")]
+    [InlineData("2.698", "2.7")]                 // 2.70, its last 0 left off
+    [InlineData("2.998", "3")]                   // 3.00 likewise
+    public void Accepts_the_hundredths_for_an_answer_stored_to_more_places(string storedAnswer, string submission) =>
+        Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    [InlineData("2.667", "2.66")]                // not how it rounds
+    [InlineData("2.667", "2.7")]                 // the tenths weren't asked for
+    [InlineData("2.698", "2.69")]
+    [InlineData("0.333", "0.3")]
+    [InlineData("2.6", "2.61")]                  // a shorter answer isn't rounded to the hundredths
+    public void Rejects_other_numbers_for_an_answer_stored_to_more_places(string storedAnswer, string submission) =>
+        Assert.False(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // Fewer places, or more that round elsewhere, are still wrong.
+    [InlineData("2.67", "2.7")]
+    [InlineData("2.67", "2.66")]
+    [InlineData("2.67", "2.675")]                // rounds to 2.68
+    [InlineData("2.67", "3")]
+    [InlineData("2.67", "5/2")]
+    [InlineData("12.67; 12.67 metres", "12.7 metres")]
+    // Only an answer written to exactly two places: rounding a typed number to fewer would make
+    // near answers right ("37.4" for "37"), and one written to three is compared at three.
+    [InlineData("37", "37.4")]
+    [InlineData("37.3", "37.25")]
+    [InlineData("2.670", "8/3")]
+    public void Rejects_what_doesnt_round_to_an_answer_stored_to_the_hundredths(string storedAnswer, string submission) =>
+        Assert.False(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Fact]
+    public void Ruling_an_answer_out_rounds_the_same_way()
+    {
+        // The author's rulings go through the same check, so ruling out 2.67 rules out 8/3 too.
+        var teaser = new BrainTeaser { Answer = "2.33", NotAccepted = "2.67" };
+
+        Assert.True(teaser.RulesOut("8/3"));
+        Assert.False(teaser.RulesOut("7/3"));
+    }
+
+    [Theory]
     // Formula puzzles must still require a formula — a bare result is not a solution
     [InlineData(Formula24, "24")]
     [InlineData(Formula3388, "24")]
@@ -191,6 +254,39 @@ public class AnswerValidationTests
     [InlineData("533; 533 bottles; 533.33 bottles", "533.330 bottles")]
     [InlineData("1,000 feet", "1000 feet")]
     public void Accepts_the_same_number_with_the_right_unit(string storedAnswer, string submission) =>
+        Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // A unit stuck to its number is split from it too. Left whole, it went to the text check,
+    // which strips the point: "4.8mph" passed for "48 mph" until 2026-12-08, and "$4.8" for "$48".
+    [InlineData("48; 48 mph", "4.8mph")]
+    [InlineData("48 mph", "4.8-mph")]
+    [InlineData("48 mph", "4.8MPH")]
+    [InlineData("48mph", "4.8 mph")]             // stored stuck, typed spaced
+    [InlineData("$48", "$4.8")]
+    [InlineData("10 kg", "1.0kg")]
+    [InlineData("50%", "5.0%")]
+    [InlineData("2.67%", "2.7%")]                // the hundredths were asked for
+    [InlineData("3rd floor", "4th floor")]
+    [InlineData("48 mph", " 4.8mph ")]           // spaces round it
+    [InlineData("-3°C", "3°C")]                  // the sign is the number's
+    [InlineData("12kg of flour", "1.2kg of flour")]
+    public void Rejects_a_wrong_number_with_its_unit_stuck_on(string storedAnswer, string submission) =>
+        Assert.False(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    [InlineData("48 mph", "48mph")]
+    [InlineData("48 mph", "48.0mph")]
+    [InlineData("48 mph", "48-mph")]
+    [InlineData("48mph", "48 mph")]
+    [InlineData("10kg", "10 kg")]
+    [InlineData("$5", "$5.00")]
+    [InlineData("1,000ft", "1000ft")]
+    [InlineData("-3°C", "-3 °C")]
+    [InlineData("2.67%", "2.667%")]              // rounds to the hundredths, as a spaced unit does
+    [InlineData("2.67%", "2.67 %")]
+    [InlineData("10am", "10 am")]
+    public void Accepts_the_same_number_with_its_unit_stuck_on(string storedAnswer, string submission) =>
         Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
 
     [Theory]

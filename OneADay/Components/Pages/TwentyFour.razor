@@ -46,9 +46,22 @@
             </button>
         </div>
         <div id="tf-rules-body" class="tf-rules-body" hidden="@(!_rulesShown)">
+            @* How to combine cards is in the first line, which never folds under How to play, for new
+               players who read no further, and starts "New:" for a while, for returning ones who know
+               the rest (author's decision, 2026-12-08: a pop-up gets closed unread). "Tap two" because
+               dragging is unreliable on a touch screen. Two lines on a laptop, no more: a third put 24
+               Blitz's answer box below an 860px window when a message showed. *@
             <p class="tf-lead">
                 Make <strong>24</strong> from all four numbers, using only
                 <strong>+ &minus; &times; &divide;</strong> and parentheses.
+                @if (CombiningIsNew)
+                {
+                    <strong class="tf-new">New:</strong><text> drag one card onto another, or tap two.</text>
+                }
+                else
+                {
+                    <text>Drag one card onto another, or tap two.</text>
+                }
             </p>
             @if (Blitz && !BlitzInPlay && !Counting)
             {
@@ -67,7 +80,7 @@
             </p>
             @* How to answer, both ways (play-test, 2026-12-06: nothing said the cards could be combined). *@
             <p class="tf-rules tf-more" id="tf-rule-cards">
-                Pick two cards and an operation to make them one card, or drag one card onto another.
+                Two cards and an operation become one card holding the result.
                 From a keyboard, Enter picks a card, and the keys for + &minus; &times; &divide; pick the
                 operation. Or type your answer and press Submit.
             </p>
@@ -411,6 +424,15 @@
     private Tone _tone;
     private RoundState _state = RoundState.Playing;
     private DotNetObjectReference<TwentyFour>? _selfRef;
+
+    /// <summary>
+    /// The first day the first line's drag sentence no longer starts "New:" (author's decision,
+    /// 2026-12-08: until January 5). Pacific, like the rest of the site's days. The tag and this can
+    /// go after it.
+    /// </summary>
+    internal static readonly DateOnly CombiningNewUntil = new(2027, 1, 5);
+
+    private bool CombiningIsNew => DateOnly.FromDateTime(AppTime.ToPacific(Now)) < CombiningNewUntil;
 
     /// <summary>Whether "How to play" has opened the rest of the rules. Only a laptop folds them.</summary>
     private bool _rulesOpen;

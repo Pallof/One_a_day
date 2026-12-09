@@ -36,6 +36,21 @@ One line of text. **Alternative accepted answers are separated by `;`** — e.g.
    - **Values compare to three decimal places.** Both sides are rounded to 3 decimals (halves
      away from zero), because puzzle arithmetic rarely divides evenly: a stored `0.333` accepts
      `1/3` and `0.3333333`, while `0.334` is still wrong.
+   - **The hundredths, as the page asks** *(author's decision, 2026-12-08)*. The answer box asks
+     for an answer that isn't whole to be rounded to two decimal places
+     ([PRD 01](01-daily-challenge.md#answering)), so the hundredths decide where they come into
+     it. A stored number written to exactly two places takes the solver's rounded to two: a stored
+     `2.67` accepts `2.667`, `2.6667` and `8/3`. One written to more places, before the rule, is
+     rounded to two for a solver who typed two places or fewer: a stored `0.333` accepts `0.33`,
+     and a stored `2.698` accepts `2.7` (2.70 with its last 0 left off). `2.7` is
+     still wrong for `2.67` and `2.667` (the tenths weren't asked for), and `2.675` rounds to
+     `2.68`. Only to the hundredths: rounded to fewer places, a stored `37` would take
+     `37.4` and `37.3` would take `37.25`, so neither does, and a stored `2.670` is compared at
+     three places. The places are the number's as written; a formula's worked-out value has none
+     that mean anything, so a stored formula keeps three places. The same rule holds for a number
+     with a unit (rule 4), the author's rulings, which numbers let Jev be asked ("roughly 2.667
+     metres" names a stored `2.67 metres`' number), and the closeness meter's "That number's
+     right". `Arithmetic.GivesStoredNumber` is the one check.
    - Only the final value is rounded; steps inside a formula keep full precision, so errors don't
      pile up.
 3. **Spelled-out numbers count as their value**, both ways round: `eighty` = `80`, `forty-eight` =
@@ -44,7 +59,12 @@ One line of text. **Alternative accepted answers are separated by `;`** — e.g.
 4. **Number + unit** compare separately: `eighty degrees` matches `80 degrees`; `eighty radians`
    doesn't. A different number with the same unit is wrong outright, never handed to the text
    check, which strips points and spaces: `4.8 mph` and `4 8 mph` would read as `48 mph` there.
-   *(Both were accepted until the review of 2026-11-03.)*
+   *(Both were accepted until the review of 2026-11-03.)* A unit stuck to its number is split the
+   same way, on either side: `48mph`, `48-mph`, `50%`, `10kg`, `-3°C`, `3rd floor`, or a currency
+   sign before it, `$5`. So `48mph` and `48.0mph` match `48 mph`, `2.667%` matches `2.67%` (rule 2's
+   hundredths), and `4.8mph`, `$4.8` for `$48` and `3°C` for `-3°C` are wrong *(the stuck form
+   reached the text check until 2026-12-08)*. Only for matching: on whether Jev may be asked,
+   `50%` is still a word answer, so `half` can be.
 5. **One pair of brackets creates alternatives:** storing `12 (a dozen)` accepts `12`, `a dozen`,
    or `12 (a dozen)`. Not in a method written out (10 words or more, as on an explanation
    question): an aside in one is part of the method, not an answer on its own.
@@ -93,7 +113,9 @@ One line of text. **Alternative accepted answers are separated by `;`** — e.g.
 
 > **Authoring guidance.** Store a **formula** only when the formula *is* the puzzle ("make 24 from
 > these numbers"). When the answer is a value, store the **number** — `0.333`, not `1/3` — or
-> solvers must rebuild a formula from the same numbers instead of just giving the value.
+> solvers must rebuild a formula from the same numbers instead of just giving the value. A value
+> that isn't whole goes to **two decimal places**, as solvers are asked: `2.67` for 8/3 *(from
+> 2026-12-08)*. Three places still match a solver's two, but two is what the page tells them.
 
 ### The second opinion: Jev
 
@@ -420,6 +442,17 @@ cases:
 - [x] `TeaserBankTests.cs` — every question in the live bank, accepted phrasings and plausible
       wrong answers
 - [x] Rules 9 and 10, in `AnswerValidationTests.cs`, each mutation-verified on 2026-10-27
+- [x] **A unit stuck to its number** (rule 4), `AnswerValidationTests.cs`, each case
+      mutation-verified on 2026-12-08 (15 breaks, 14 caught; the other dropped a check that's
+      redundant): wrong numbers with the unit stuck on, typed or stored, with a hyphen, a currency
+      sign, a minus, spaces round it or words after it; the same number written stuck or spaced
+- [x] **The hundredths** (rule 2), each test case mutation-verified on 2026-12-08 (19 breaks, 17
+      caught; the other two changed nothing a solver could see): `AnswerValidationTests.cs` (more
+      places and sums for an answer written to two, two places for one written to more, what
+      doesn't round to it, only exactly two places, a number with a unit, the author's rulings),
+      `ClosenessTests.cs` ("That number's right" for 12.667 against 12.67, not 12.7 or 12.675) and
+      `AnswerGraderTests.cs` (a typed number that rounds to the answer lets Jev be asked; one that
+      doesn't, doesn't)
 - [x] **The second opinion**, each test mutation-verified on 2026-10-27:
       `AnswerGraderTests.cs` (the order above, the bar, kept verdicts, no verdict asked again,
       formula and number questions, the author's ruling, the cap, the switch and the key),

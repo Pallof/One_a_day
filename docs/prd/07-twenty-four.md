@@ -1,6 +1,6 @@
 # PRD 07 — The Twenty Four game
 
-**Status:** Spec of record (Impossible and the board added 2026-10-29; 24 Blitz 2026-11-16; combining cards, and Blitz's countdown, End game and Restart 2026-12-05; Blitz's first-place ribbon 2026-12-08) · **Routes:** `/twentyfour` (also answers `/questions`), and `/twentyfour/blitz` for [24 Blitz](#24-blitz)
+**Status:** Spec of record (Impossible and the board added 2026-10-29; 24 Blitz 2026-11-16; combining cards, and Blitz's countdown, End game and Restart 2026-12-05; Blitz's first-place ribbon 2026-12-08; how to combine cards in the rules' first line 2026-12-08) · **Routes:** `/twentyfour` (also answers `/questions`), and `/twentyfour/blitz` for [24 Blitz](#24-blitz)
 
 ## In plain terms
 
@@ -117,6 +117,19 @@ two cards" mechanic, in Stumpty's own look.
       cards. Once a combine is made, the new card has the focus, without the page scrolling to it,
       so the player plays on from it: `*` there and then another card multiplies by it. When Undo
       or Start over goes, the first card gets the focus; when End game goes, Play again.
+53. **The rules' first line says how to combine cards**: *"Make 24 from all four numbers, using
+    only + − × ÷ and parentheses. Drag one card onto another, or tap two."*, the second sentence
+    starting with a bold, blue **New:** until January 5, 2027, Pacific *(author's decision,
+    2026-12-08)*. New players don't read past the first line, and returning ones skip what they
+    know: the first line is the one How to play never folds on a laptop, in both games, through
+    a Blitz game too, and the tag says what's changed. A pop-up was the other way offered, and was
+    turned down because pop-ups get closed unread. "Tap two" as well, because dragging is
+    unreliable on a touch screen. Two lines on a laptop, no more: with *"then pick the operation"*
+    it took three, and 24 Blitz's answer box went past an 860px window whenever a message showed.
+    The folded paragraph has the rest: two cards and an operation become one card, the keyboard,
+    and typing. Rules a browser had folded before this change open once more, so returning players
+    see the line: the browser remembers the fold as `oad-24-rules-hidden-2` now and clears the old
+    `oad-24-rules-hidden` (rule 52); folding them again is remembered as before.
 41. **Order matters for − and ÷**: the first card picked, or the one dragged, is on the left. A
     picked card wears a small **1** or **2** in its corner (a screen reader hears *"8, picked
     first"*), and the operation picked stays pressed, beside the box and on the keypad alike. The
@@ -604,7 +617,15 @@ taps don't zoom the page.
       is greyed while cards are combined, and refused if sent
 - [x] Start over goes back to the box as it was before the first combine since the cards were
       last as dealt, after any number of combines and after typing; a new hand starts afresh
-- [x] How to play says how to combine, by tap, drag or keyboard, and that typing works too
+- [x] The first line says how to combine, by drag or tap, in both games and through a Blitz game;
+      it starts *New:* until 23:59 on January 4 in California and not from midnight; How to play
+      adds the keyboard and that typing works too (`TwentyFourPageTests`,
+      `TwentyFourBlitzPageTests`, each mutation-verified on 2026-12-08)
+- [x] By hand, in Chrome (2026-12-08): at 1280×860 the first line is two lines; in a Blitz game
+      with a message showing, the message ends at 822 and the answer box at 842, as before; a fold
+      remembered under the old name opens once and the old name is cleared; folding again is
+      remembered under the new one and folds as the page loads. At 375×812 the line is four lines,
+      one more than before, with no sideways scroll
 - [x] Card, card, operation and card, operation, card both combine; drag picks the dragged card
       first; a drop on itself or with nothing dragged picks nothing; cards can't be dragged once
       the hand is over; picking again lets go; picked cards wear 1 and 2 in the order picked
@@ -729,8 +750,10 @@ is the page. The arithmetic and its rounding are shared with teaser answers in
   cards undo alike. `wwwroot/js/twentyfour.js` helps Firefox drag, with a data type of its own so
   a card dropped on the answer box types nothing; stops `/` opening its quick find from a card or
   an operation button; brings Blitz's game box up on a phone (`scrollToGame`); and remembers the
-  rules' fold (`oad-24-rules-hidden`), putting it on as it loads, by the `oad-24-rules-hidden`
-  class on the page's root, which the stylesheet folds the rules by until the page is live.
+  rules' fold (`oad-24-rules-hidden-2`, renamed from `oad-24-rules-hidden` on 2026-12-08 so old
+  folds open once, rule 53), putting it on as it loads, by the `oad-24-rules-hidden` class on the
+  page's root, which the stylesheet folds the rules by until the page is live. The *New:* tag's
+  last day is `CombiningNewUntil` in `TwentyFour.razor`; the tag and it can go after January 5.
 - **24 Blitz** is `TwentyFour.razor` with `Blitz` set, by `Components/Pages/TwentyFourBlitz.razor`
   at `/twentyfour/blitz`. **`Models/BlitzGame.cs`** holds a game's rules: the clock, the score and
   the passes. The page reads the time from `TimeProvider` (registered in `Program.cs`), so the

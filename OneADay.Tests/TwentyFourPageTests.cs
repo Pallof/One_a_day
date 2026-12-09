@@ -683,13 +683,57 @@ public class TwentyFourPageTests : BunitContext
 
         Assert.Equal(2, shown.Length);
         Assert.StartsWith("Make 24 from all four numbers", shown[0]);
+        Assert.EndsWith("drag one card onto another, or tap two.", shown[0]);
         Assert.StartsWith("Not every hand can make 24.", shown[1]);
         Assert.Equal(4, folded.Length);
         Assert.StartsWith("Each number must be used exactly once.", folded[0]);
-        Assert.StartsWith("Pick two cards and an operation to make them one card", folded[1]);
+        Assert.StartsWith("Two cards and an operation become one card holding the result.", folded[1]);
+        Assert.Contains("Enter picks a card", folded[1]);
         Assert.EndsWith("Or type your answer and press Submit.", folded[1]);
         Assert.StartsWith("Each hand you solve", folded[2]);
         Assert.StartsWith("For example", folded[3]);
+    }
+
+    // ---- the first line says how to combine cards (author's request, 2026-12-08) ---------------
+    //
+    // New players don't read on, and returning ones skip what they know, so dragging one card onto
+    // another is in the line that never folds under How to play, starting "New:" for a while.
+
+    /// <summary>The first line, read at this moment, Pacific time.</summary>
+    private string FirstLineAt(DateTimeOffset now)
+    {
+        Services.AddSingleton<TimeProvider>(new ManualClock { Now = now });
+        return Normalised(Render<TwentyFour>().Find("p.tf-lead"));
+    }
+
+    [Fact]
+    public void Until_January_5_the_first_line_says_dragging_is_new()
+    {
+        // 23:59 on January 4 in California is 07:59 on the 5th in UTC.
+        var line = FirstLineAt(new DateTimeOffset(2027, 1, 5, 7, 59, 0, TimeSpan.Zero));
+
+        Assert.Equal("Make 24 from all four numbers, using only + − × ÷ and parentheses. "
+                     + "New: drag one card onto another, or tap two.", line);
+    }
+
+    [Fact]
+    public void From_January_5_it_just_says_how()
+    {
+        var line = FirstLineAt(new DateTimeOffset(2027, 1, 5, 8, 0, 0, TimeSpan.Zero));
+
+        Assert.Equal("Make 24 from all four numbers, using only + − × ÷ and parentheses. "
+                     + "Drag one card onto another, or tap two.", line);
+    }
+
+    [Fact]
+    public void The_New_tag_stands_out_on_its_own()
+    {
+        Services.AddSingleton<TimeProvider>(new ManualClock { Now = new DateTimeOffset(2026, 12, 8, 20, 0, 0, TimeSpan.Zero) });
+
+        var tag = Render<TwentyFour>().Find("p.tf-lead strong.tf-new");
+
+        Assert.Equal("New:", tag.TextContent);
+        Assert.Null(tag.Closest(".tf-more"));
     }
 
     [Fact]

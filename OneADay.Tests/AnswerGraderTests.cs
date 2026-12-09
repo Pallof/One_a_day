@@ -181,6 +181,21 @@ public sealed class AnswerGraderTests : IDisposable
         Assert.Equal(asked, _jev.Asked.Count == 1);
     }
 
+    [Theory]
+    // An answer written to the hundredths: a number typed to more places that rounds to it is
+    // its number, so the wording round it can be asked about; one that doesn't round to it can't.
+    [InlineData("roughly 2.667 metres", true)]
+    [InlineData("roughly 2.7 metres", false)]
+    public async Task A_number_that_rounds_to_an_answer_stored_to_the_hundredths_is_its_number(string typed, bool asked)
+    {
+        _jev.Chance = _ => 0.99;
+        var rope = TeaserFactory.On("2026-08-22", "How long is each piece of rope?", answer: "2.67 metres");
+
+        await Grader().IsCorrectAsync(rope, typed);
+
+        Assert.Equal(asked, _jev.Asked.Count == 1);
+    }
+
     private const string Method = "Put 1 pill of type 1, 2 of type 2, and so on up to 25 of type 25, and weigh them all at once";
 
     [Theory]

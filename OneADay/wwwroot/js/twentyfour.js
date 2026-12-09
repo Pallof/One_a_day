@@ -86,9 +86,13 @@ window.oadTwentyFour = {
     },
 
     // Whether this browser folded the rules last time, the same way as the board, in both games.
+    // Remembered as 'oad-24-rules-hidden-2', renamed from 'oad-24-rules-hidden' (2026-12-08), so
+    // rules folded before their first line said cards could be dragged open once more, and returning
+    // players see what's new; folding them again is remembered as before (author's decision). The
+    // old name is cleared as this script loads.
     rulesHidden: function () {
         try {
-            return localStorage.getItem('oad-24-rules-hidden') === 'yes';
+            return localStorage.getItem('oad-24-rules-hidden-2') === 'yes';
         } catch (e) {
             return false;
         }
@@ -100,9 +104,9 @@ window.oadTwentyFour = {
         document.documentElement.classList.toggle('oad-24-rules-hidden', hidden);
         try {
             if (hidden) {
-                localStorage.setItem('oad-24-rules-hidden', 'yes');
+                localStorage.setItem('oad-24-rules-hidden-2', 'yes');
             } else {
-                localStorage.removeItem('oad-24-rules-hidden');
+                localStorage.removeItem('oad-24-rules-hidden-2');
             }
         } catch (e) {
             // Not remembered; nothing else depends on it.
@@ -124,6 +128,11 @@ window.oadTwentyFour = {
 // Rules folded last time, folded as this script loads, before the page goes live: they're above the
 // game, so folding them only once the page could ask would make the game jump up under the player.
 document.documentElement.classList.toggle('oad-24-rules-hidden', window.oadTwentyFour.rulesHidden());
+try {
+    localStorage.removeItem('oad-24-rules-hidden');
+} catch (e) {
+    // Nothing to clear where storage is off.
+}
 
 // Combining cards, in both games (Blitz never registers above). Installed once, for the page's
 // whole life, and acting only on the cards and the operation buttons.

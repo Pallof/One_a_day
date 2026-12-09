@@ -5,6 +5,11 @@
     margin-bottom: 0.5rem;
 }
 
+/* "New:" before how to combine cards, until January 5 (author's decision, 2026-12-08). */
+.tf-new {
+    color: var(--blue-deep);
+}
+
 .tf-rules {
     font-size: 0.97rem;
     line-height: 1.6;

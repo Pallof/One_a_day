@@ -139,6 +139,22 @@ public class TwentyFourBlitzPageTests : BunitContext
             rules.QuerySelector("button.tf-how")!.GetAttribute("aria-controls")!.Split(' '));
     }
 
+    [Fact]
+    public void The_first_line_says_how_to_combine_cards_before_Go_and_through_the_game()
+    {
+        // Blitz players read least of all (author's request, 2026-12-08), and the line stays in
+        // play, when the scoring paragraph goes.
+        var page = Blitz();
+        static string Line(IRenderedComponent<TwentyFour> p) => Regex.Replace(p.Find("p.tf-lead").TextContent, @"\s+", " ");
+
+        Assert.Contains("New: drag one card onto another, or tap two.", Line(page));
+
+        Start(page);
+
+        Assert.Empty(page.FindAll(".tf-blitz-rules"));
+        Assert.Contains("New: drag one card onto another, or tap two.", Line(page));
+    }
+
     // ---- nothing before Go, and the clock from Go --------------------------------------
 
     [Fact]
