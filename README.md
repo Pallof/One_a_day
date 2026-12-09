@@ -30,11 +30,13 @@ Built with **C# / Blazor Server (.NET 10)**.
 - **Confetti** on a correct answer
 - **Post-solve countdown** to the next challenge
 - **Streaks** — any answer keeps one going, right or wrong; a week of marks shows which days you solved and which you tried, with a gold star for a first-try solve; kept in your own browser, so no account
+- **Challenge a friend** — after a solve, a button that sends "I solved today's Stumpty challenge. Can you?" and the link (the phone's share menu, or copied on a laptop); after a wrong answer, a quieter "Phone a friend". Never the puzzle, the answer or your guess
 - **Community stats** — "342 out of 1,208 total submissions were correct", revealed only after you solve
 - **Suggest a teaser** — visitors can submit their own (rate-limited to one per day)
 - **Twenty Four** — make 24 from four dealt cards, as many hands as you like. Not every hand can:
   press **Impossible** if you think yours can't. Hands solved in a row make a run, and the longest
-  runs go on a scoreboard, today's and of all time, under given names like *Otter 17*, numbered in the order players joined
+  runs go on a scoreboard, today's and of all time, under given names like *Otter 17*, numbered in the order players joined.
+  **24 Blitz** gives you five minutes to score as many as you can, and then challenge a friend to beat your score: the link shows them the number before they press Go
 
 **For the author (`/admin`)**
 - Add, edit, delete, and queue teasers; new ones run first, one a day in date order,
@@ -329,7 +331,7 @@ Before deploying publicly:
 
 Ideas after that:
 - [x] Streaks (PRD 12, 2026-12-07)
-- [ ] A share button ("Stumpty #12 · solved in 2 attempts")
+- [x] A share button: "Challenge a friend" after the daily challenge and 24 Blitz (PRD 12 and 07, 2026-12-09)
 - [ ] A "queue is running dry" warning when no teaser is scheduled for tomorrow
 - [ ] Bulk import so a week of teasers can be added at once
 

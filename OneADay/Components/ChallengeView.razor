@@ -142,6 +142,17 @@
             <p class="cv-locked-note">No peeking today. The solution unlocks tomorrow.</p>
         }
 
+        @* Tried and not solved yet: the softer way to bring a friend in (author's decision,
+           2026-12-09), called after the quiz-show lifeline (the author's wording, the same day).
+           Quiet, as the box is still for answering. Nothing in it but fixed words and the home
+           page: never the question, the answer or a guess (OAD-42, PRD 12). Only once an answer
+           has been judged wrong: the attempts go up before the check, which can take seconds, and
+           "stumped" over a first answer that turns out right was the cold review's one bug. *@
+        @if (IsDaily && !_solved && !_revealed && _missed > 0)
+        {
+            <ShareButton Class="cv-ask" Label="Phone a friend" Text="@FriendChallenge.Stumped" Path="@FriendChallenge.DailyPath" />
+        }
+
         @if (_revealed || (_solved && !string.IsNullOrWhiteSpace(Teaser.Solution)))
         {
             <div class="cv-solution">
@@ -184,6 +195,7 @@
             <p class="cv-next-msg">Hope to see you tomorrow! Next Puzzle in</p>
             <div class="cv-next-timer">@FormatCountdown(AppTime.UntilNextChallenge)</div>
             <p class="cv-next-sub">New challenge at midnight (Pacific Time)</p>
+            <ShareButton Class="cv-next-share" Label="Challenge a friend" Text="@SolvedShareText" Path="@FriendChallenge.DailyPath" />
         </div>
     }
 
@@ -239,6 +251,12 @@
                 <StreakWeek Streak="_streak" Day="_day" Fresh="SolvedFirstTry" />
             }
         </div>
+
+        @* Right under the result, while it's fresh, and above the solution, which can be long enough
+           to push the dialog's last buttons out of a laptop's sight. The friend gets the home page,
+           so today's puzzle if they're quick (OAD-42, PRD 12). *@
+        <ShareButton Class="cv-solved-share" ButtonClass="oad-btn-green" Label="Challenge a friend"
+                     Text="@SolvedShareText" Path="@FriendChallenge.DailyPath" />
 
         @if (!string.IsNullOrWhiteSpace(Teaser.Solution))
         {
@@ -319,6 +337,9 @@
     private bool _solved;
     private bool _revealed;
     private int _attempts;
+
+    /// <summary>Answers to this puzzle judged wrong. Unlike <see cref="_attempts"/>, only once the check is done.</summary>
+    private int _missed;
 
     /// <summary>While an answer is with the grader, which can wait up to five seconds on Jev (PRD 02).</summary>
     private bool _checking;
@@ -401,6 +422,7 @@
         _solved = false;
         _revealed = false;
         _attempts = 0;
+        _missed = 0;
         _showSolved = false;
         HideFlair();
         _lastBand = null;
@@ -616,6 +638,7 @@
         }
         else
         {
+            _missed++;
             _feedback = CanReveal
                 ? "Not quite. Try again, or reveal the solution."
                 : "Not quite. Try again.";
@@ -671,6 +694,12 @@
     /// never sits beside "Solved in 2 attempts".
     /// </summary>
     private bool SolvedFirstTry => _attempts == 1 && _wonFirstTry;
+
+    /// <summary>
+    /// What "Challenge a friend" sends after a solve: "on my first try" only with the badge, so only
+    /// for the answer that won the day's star (author's decision, 2026-12-09).
+    /// </summary>
+    private string SolvedShareText => FriendChallenge.SolvedLine(SolvedFirstTry);
 
     /// <summary>Whether the page that asked about <paramref name="teaser"/> has gone, or moved on to another puzzle.</summary>
     private bool PageGone(BrainTeaser teaser) => _disposed || teaser.Id != _renderedTeaserId;

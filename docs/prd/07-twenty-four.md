@@ -1,6 +1,6 @@
 # PRD 07 — The Twenty Four game
 
-**Status:** Spec of record (Impossible and the board added 2026-10-29; 24 Blitz 2026-11-16; combining cards, and Blitz's countdown, End game and Restart 2026-12-05; Blitz's first-place ribbon 2026-12-08; how to combine cards in the rules' first line 2026-12-08) · **Routes:** `/twentyfour` (also answers `/questions`), and `/twentyfour/blitz` for [24 Blitz](#24-blitz)
+**Status:** Spec of record (Impossible and the board added 2026-10-29; 24 Blitz 2026-11-16; combining cards, and Blitz's countdown, End game and Restart 2026-12-05; Blitz's first-place ribbon 2026-12-08; how to combine cards in the rules' first line 2026-12-08; challenge a friend 2026-12-09, OAD-42) · **Routes:** `/twentyfour` (also answers `/questions`), and `/twentyfour/blitz` for [24 Blitz](#24-blitz)
 
 ## In plain terms
 
@@ -25,7 +25,9 @@ To give players something to chase, hands solved in a row make a **run**, and th
 a **scoreboard**, today's and of all time *(author's decision, 2026-10-29)*.
 
 For players who want a race, **24 Blitz** gives them five minutes to score as many hands as they
-can, on a board of its own *(issue 84, 2026-11-16)*. It's the one timed part of the game.
+can, on a board of its own *(issue 84, 2026-11-16)*. It's the one timed part of the game. After
+a game, **Challenge a friend** sends them the score to beat, and the link shows it to them before
+they press Go *(OAD-42, 2026-12-09)*.
 
 ## The game
 
@@ -338,6 +340,39 @@ Impossible verdict, cards and keypad.
     after the end. Neither asks to be confirmed, which in a timed game would cost time. Sent when
     there's no game on, neither does anything.
 
+#### Challenge a friend
+
+*(OAD-42, 2026-12-09.)* The author's words: a button after a game, as after the daily question,
+*"but see if they can beat your score"*. The daily challenge's half, and the button itself, are in
+[PRD 12](12-streaks-and-sharing.md#sharing).
+
+54. **After a game of 1 or more**, ended by the clock or by End game, **Challenge a friend** sits
+    beside Play again (under it on a phone), in the site's plain button, at least 12rem wide so
+    its shorter *"Link copied"* doesn't move Play again; with the words to copy by hand under it,
+    it takes a row of its own. It sends *"I scored 7 in
+    24 Blitz. Can you beat it?"* and a link to `/twentyfour/blitz?beat=7`. Not for 0 or less, which
+    leaves nothing to beat, the board's own line; not before Go, during the countdown or while a
+    game is on; and never in the normal game. Play again puts it away until the next game ends.
+55. **The link carries the score** *(author's decision, 2026-12-09)*, so the friend sees it before
+    Go: *"Your friend scored 7. Can you beat it?"* over *"Press Go..."*, in Blitz's blue, the
+    number in a ring. It goes once the countdown starts.
+56. **After the friend's game, the result says how it went**: *"Time's up. You scored 9. You beat
+    your friend's 7!"* (in blue), *"You tied your friend's 7."* or *"Your friend's 7 still
+    stands."* For every game on that visit; their own button then sends their own score back. A
+    screen reader hears the whole line from a status region that's **always on the Blitz page**,
+    out of sight and out of the layout, empty until a game ends and emptied again at Go: the box
+    the result is seen in is new at a game's end, and a live region that arrives with its words in
+    it often isn't read (cold review, 2026-12-09; the score alone had the same gap before).
+57. **Anyone can edit a link, so the score is only shown and compared with.** Only plain digits
+    from 1 to 999 count (far above any real five minutes); anything else, a sign, a space, a point,
+    another script's digits, a word, is ignored and the page is the plain Blitz page. It's read as
+    text and checked by the page: a number Blazor couldn't read would otherwise stop the page. It
+    never touches the game, the score, the board or the metrics.
+58. The button works as the daily one does: the share menu on a touch screen, otherwise copied with
+    *"Link copied"*, and told to a screen reader ([PRD 12](12-streaks-and-sharing.md#sharing),
+    requirements 16 and 17). This is Blitz's competitive flair; the normal game stays plain
+    *(author's decision, 2026-12-08)*.
+
 ### Showing the hand
 
 18. The numbers are drawn as **playing cards** — corner ranks, a centre symbol, red and black
@@ -490,6 +525,10 @@ Checked in this order, each failure naming what went wrong:
   Some browsers won't drag a button (Firefox has long refused to), and touch screens are unreliable
   at it, which is why tapping and the keyboard always work. A small script gives Firefox's drag the
   data it needs to start, and stops `/` opening its quick find from a card.
+- **A friend's score can be made up.** Anyone can change `?beat=7` to `?beat=900`. It's a
+  friendly challenge: the number is only shown and compared with, and checked to be a whole number
+  from 1 to 999 before it's drawn, so the page never echoes anything else from its address (which
+  also keeps PRD 11's page compression safe).
 - **A restart drops a game from the metrics**, by the author's choice: a player who restarts
   their bad games leaves only the better ones counted, so the average reads high. The board can't
   gain from it, since a dropped game loses its score.
@@ -725,6 +764,37 @@ taps don't zoom the page.
 - [x] Played by a fresh agent for feel, at both sizes (2026-12-06), and reviewed cold by another;
       what they found is fixed above, or is the rules (no solution ever shown)
 
+### Challenge a friend (`FriendChallengeTests`, `ShareButtonTests`, `BlitzChallengeTests`), each mutation-verified
+
+- [x] After a game of 1 or more, ended by the clock or End game, the button beside Play again
+      sends the score in the words and the link; none for 0 or below, before Go, in the countdown,
+      while playing, after Play again, or in the normal game
+- [x] `?beat=7` shows the friend's score before Go, gone once the countdown starts; letters, 0,
+      1000, a sign, a point, a script tag, another key or none is the plain page; the result says
+      beaten (in blue), tied or still stands, read out with the score; the friend can send their
+      own back; a score to beat never reaches the board or the metrics
+- [x] The parse takes 1 to 999 in plain digits only, and every score a challenge sends reads back
+      from its own link; the verdict's three cases
+- [x] The button: a real `type="button"` carrying the words and the absolute link, handed to the
+      script once; *"Link copied"* on the button and to a screen reader for four seconds, a second
+      press heard again and not cut short by the first one's timer; *"Couldn't copy"* with the
+      words and link to copy by hand, and a later copy that works saying so; a share menu's outcome
+      changing nothing; a missing script breaking nothing; every page loads the script, which uses
+      a share menu only on a touch screen and copies otherwise, in that order
+- [x] Cold review (2026-12-09), fixed and each mutation-verified: the result read out from a region
+      on the page before any result, emptied for the next game, said once (the visible line has no
+      role of its own), with the verdict and the right opening words; by hand at 1280×860, Play
+      again stayed at the same place as the button said *"Link copied"* (both 192px), and with
+      copying refused the button and the words took their own row; at 375×812 the two buttons
+      stack, nothing scrolls sideways, and the region held each game's result in turn
+- [x] By hand on the local site (2026-12-09): at 1280×860, `?beat=1` showed *"Your friend scored
+      1"* before Go; two solves and End game gave *"You beat your friend's 1!"* with Challenge a
+      friend beside Play again, which copied *"I scored 2 in 24 Blitz. Can you beat it?"* and
+      `?beat=2`. At 375×812 with touch, `?beat=3`, one solve: *"Your friend's 3 still stands."*,
+      the buttons stacked, no sideways scroll; a stand-in share menu got the words and the link
+      separately, a cancel said nothing, and a refusal fell back to copying. The server's HTML for
+      `?beat=` letters, 0, 1000, −3, 7.5, a script tag and an Arabic 7 has no friend's line
+
 ## Implementation notes
 
 `Models/TwentyFourGame.cs` holds dealing, the solver and `Check`; `Components/Pages/TwentyFour.razor`
@@ -758,3 +828,8 @@ is the page. The arithmetic and its rounding are shared with teaser answers in
   at `/twentyfour/blitz`. **`Models/BlitzGame.cs`** holds a game's rules: the clock, the score and
   the passes. The page reads the time from `TimeProvider` (registered in `Program.cs`), so the
   tests drive the clock and its one-second ticker by hand (`ManualClock`).
+- **Challenge a friend**: `TwentyFourBlitz.razor` reads `?beat=` as text
+  (`[SupplyParameterFromQuery]`) and passes `FriendChallenge.ScoreToBeat` of it to the page's
+  `ScoreToBeat` parameter. `Models/FriendChallenge.cs` holds the words, `BlitzPath`, the parse and
+  the verdict; `ResultSaid` in `TwentyFour.razor` is the line read out from `.tf-result-said`; `Components/ShareButton.razor` and `wwwroot/js/share.js` are the button, shared with
+  the daily challenge ([PRD 12](12-streaks-and-sharing.md#implementation-notes)).

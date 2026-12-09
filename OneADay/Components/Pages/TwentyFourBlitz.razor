@@ -4,4 +4,14 @@
    cards, keypad, styles and board code. A page of its own rather than a third address on
    TwentyFour.razor: Blazor keeps a page across its own addresses, so switching games would carry
    a game in play over. Here every switch starts the page afresh, which also ends a Blitz game. *@
-<TwentyFour Blitz="true" />
+<TwentyFour Blitz="true" ScoreToBeat="FriendChallenge.ScoreToBeat(Beat)" />
+
+@code {
+    /// <summary>
+    /// A friend's score, from a "Challenge a friend" link (OAD-42): /twentyfour/blitz?beat=7. Read as
+    /// text and checked here, as anyone can edit a link, and a number Blazor couldn't read would
+    /// otherwise stop the page. Anything but a whole number from 1 to 999 is the plain Blitz page.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = FriendChallenge.ScoreToBeatKey)]
+    public string? Beat { get; set; }
+}

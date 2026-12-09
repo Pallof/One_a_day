@@ -1,0 +1,143 @@
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@inject TimeProvider Clock
+@implements IDisposable
+
+@* "Challenge a friend" (OAD-42): after the Challenge of the day (PRD 12) and after a game of 24 Blitz
+   (PRD 07). The press is handled in the browser, by js/share.js, not sent here first: a phone opens
+   its share menu only from inside the tap itself, and a browser lets the clipboard be written only
+   then too, and a round trip to the server takes longer than either waits. The script reads the
+   text and link from the button, and tells this component how it went, which then says so on the
+   button and to a screen reader.
+
+   The link is absolute, from the address the visitor is on, so it works pasted into any chat. *@
+<div class="sh @Class">
+    <button type="button" class="sh-button @ButtonClass" @ref="_button"
+            data-share-text="@Text" data-share-url="@Link">@(_said ?? Label)</button>
+    @* Always on the page, so a screen reader hears what goes into it; a new element each time, so
+       pressing twice is heard twice. *@
+    <span class="sh-status" role="status">
+        @if (_said is not null)
+        {
+            <span @key="_saidCount">@_announced</span>
+        }
+    </span>
+    @if (_byHand)
+    {
+        @* No clipboard, or it refused: the words, to copy by hand. *@
+        <p class="sh-by-hand">Copy this and send it to a friend: <span class="sh-words">@Text @Link</span></p>
+    }
+</div>
+
+@code {
+    /// <summary>What the button says until it's pressed.</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = default!;
+
+    /// <summary>What's sent. Fixed words or a score, from <see cref="FriendChallenge"/>: never anything from the bank.</summary>
+    [Parameter, EditorRequired] public string Text { get; set; } = default!;
+
+    /// <summary>Where it sends a friend, site-relative: "" for the home page.</summary>
+    [Parameter, EditorRequired] public string Path { get; set; } = default!;
+
+    /// <summary>The button's look, one of the site's own (app.css).</summary>
+    [Parameter] public string ButtonClass { get; set; } = "oad-btn-plain";
+
+    /// <summary>A class for the whole, for the page to place it.</summary>
+    [Parameter] public string? Class { get; set; }
+
+    /// <summary>How long "Link copied" stays on the button before it says <see cref="Label"/> again.</summary>
+    public static readonly TimeSpan SaidFor = TimeSpan.FromSeconds(4);
+
+    /// <summary>What the script reports back: the words went to the clipboard, or couldn't.</summary>
+    public const string Copied = "copied";
+    public const string Failed = "failed";
+
+    private ElementReference _button;
+    private DotNetObjectReference<ShareButton>? _self;
+
+    /// <summary>What the button says after a press, for <see cref="SaidFor"/>; null otherwise.</summary>
+    private string? _said;
+
+    /// <summary>What a screen reader hears with it: the button's new words, and what to do next.</summary>
+    private string? _announced;
+
+    /// <summary>Counts what's been said, so each is a new element and heard afresh.</summary>
+    private int _saidCount;
+
+    /// <summary>The clipboard refused, so the words are shown to copy by hand. They stay.</summary>
+    private bool _byHand;
+
+    private ITimer? _saidTimer;
+
+    private bool _disposed;
+
+    private string Link => Nav.ToAbsoluteUri(Path).AbsoluteUri;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+        _self = DotNetObjectReference.Create(this);
+        try
+        {
+            await JS.InvokeVoidAsync("oadShare.attach", _button, _self);
+        }
+        catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException or JSException)
+        {
+            // The page went, or the script didn't load: the button does nothing, and nothing breaks.
+        }
+    }
+
+    /// <summary>
+    /// The script's word on a press: <see cref="Copied"/>, <see cref="Failed"/>, or "shared" and
+    /// "cancelled" from a phone's share menu, which says nothing more, as the menu was the answer.
+    /// </summary>
+    [JSInvokable]
+    public void Shared(string outcome)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+        switch (outcome)
+        {
+            case Copied:
+                Say("Link copied", "Link copied. Paste it to a friend.");
+                break;
+            case Failed:
+                _byHand = true;
+                Say("Couldn't copy", "Couldn't copy. The words to send are under the button.");
+                break;
+            default:
+                return;
+        }
+        StateHasChanged();
+    }
+
+    private void Say(string words, string announced)
+    {
+        _said = words;
+        _announced = announced;
+        var said = ++_saidCount;
+        _saidTimer?.Dispose();
+        _saidTimer = Clock.CreateTimer(_ => InvokeAsync(() =>
+        {
+            // A timer let go can still fire once; it mustn't take newer words away. Once the page has
+            // gone, the redraw asked for here is ignored.
+            if (_saidCount == said)
+            {
+                _said = null;
+                StateHasChanged();
+            }
+        }), null, SaidFor, Timeout.InfiniteTimeSpan);
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _saidTimer?.Dispose();
+        _self?.Dispose();
+    }
+}

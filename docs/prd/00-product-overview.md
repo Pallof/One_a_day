@@ -65,6 +65,7 @@ Shipped, and covered by the specs of record:
 
 - The daily challenge — midnight-Pacific rollover, countdown, confetti ([01](01-daily-challenge.md))
 - **Streaks** — days in a row with an answer sent, right or wrong, the best run, and a week of marks where a solve stands out from a try and a first-try solve gets a gold star; kept in the solver's own browser, so no account ([12](12-streaks-and-sharing.md))
+- **Challenge a friend** — a button after the daily challenge, and after 24 Blitz with the score to beat, that shares or copies a short invitation and a link, never the puzzle or its answer ([12](12-streaks-and-sharing.md#sharing), [07](07-twenty-four.md#challenge-a-friend))
 - Generous answer checking — numbers, number words, formulas, alternatives ([02](02-answer-evaluation.md))
 - Solutions published the day after a challenge runs; no hints ([03](03-hints-and-solutions.md))
 - **No archive** — only today's puzzle can be reached ([04](04-archive-and-discovery.md))
@@ -110,5 +111,5 @@ classes, so moving to a database (SQLite) later is a contained change.
 | Phase | Work |
 |---|---|
 | **Now — launch blockers** | [Deployment](11-deployment.md) |
-| **Next — retention** | [Sharing](12-streaks-and-sharing.md#sharing) (streaks built 2026-12-06) |
+| **Next — retention** | Done: streaks (2026-12-06) and [sharing](12-streaks-and-sharing.md#sharing) (2026-12-09) |
 | **Then — author quality of life** | [Content pipeline](13-content-pipeline.md) |

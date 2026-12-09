@@ -121,6 +121,15 @@
         </div>
     </div>
 
+    @* How a Blitz game ended, for a screen reader: always on the page, empty until then, as the box the
+       result is seen in is new at the end of a game, and a live region that arrives with its words in
+       it often isn't read at all (cold review of OAD-42, 2026-12-09). Out of the page's flow, so the
+       laptop's two columns don't count it. *@
+    @if (Blitz)
+    {
+        <p class="tf-sr-only tf-result-said" role="status">@ResultSaid</p>
+    }
+
     @if (Blitz && !BlitzInPlay)
     {
         @* Nothing is dealt until Go, so no number of the first hand exists, on the server or in the
@@ -139,13 +148,36 @@
             {
                 @if (_game is { } done)
                 {
-                    <p class="tf-result" role="status">@(_endedEarly ? "Game over." : "Time's up.") You scored <strong>@Points(done.Score)</strong>.</p>
+                    @* With a friend's score to beat, how it went against it. Read out from the region
+                       above, in the same words. *@
+                    <p class="tf-result">
+                        @(_endedEarly ? "Game over." : "Time's up.") You scored <strong>@Points(done.Score)</strong>.
+                        @if (ScoreToBeat is { } toBeat)
+                        {
+                            <span class="tf-verdict @(done.Score > toBeat ? "tf-verdict-won" : null)">@FriendChallenge.Verdict(done.Score, toBeat)</span>
+                        }
+                    </p>
                 }
                 else
                 {
+                    @* A friend's score, from the link they sent (OAD-42). Shown before Go, so the player knows what
+                       to beat; never on the board, as anyone can edit a link. *@
+                    @if (ScoreToBeat is { } toBeat)
+                    {
+                        <p class="tf-beat">Your friend scored <strong class="tf-beat-score">@toBeat</strong>. Can you beat it?</p>
+                    }
                     <p class="tf-start-note">Press Go, and the clock starts after 3, 2, 1.</p>
                 }
-                <button class="oad-btn-green tf-go" @ref="_goButton" @onclick="Go">@(_game is null ? "Go" : "Play again")</button>
+                <div class="tf-start-actions">
+                    <button class="oad-btn-green tf-go" @ref="_goButton" @onclick="Go">@(_game is null ? "Go" : "Play again")</button>
+                    @* A game of 1 or more, as for the board: a friend gets the score to beat, in the words and the link
+                       (author's decision, 2026-12-09). *@
+                    @if (_game is { } played && FriendChallenge.CanChallengeWith(played.Score))
+                    {
+                        <ShareButton Class="tf-share" Label="Challenge a friend"
+                                     Text="@FriendChallenge.Blitz(played.Score)" Path="@FriendChallenge.BlitzPath(played.Score)" />
+                    }
+                </div>
             }
         </div>
     }
@@ -417,6 +449,13 @@
     /// </summary>
     [Parameter] public bool Blitz { get; set; }
 
+    /// <summary>
+    /// A friend's Blitz score to beat, from the link they sent (OAD-42), already checked by
+    /// <see cref="FriendChallenge.ScoreToBeat"/>. Shown and compared with, and nothing else: it never
+    /// touches the game, the score or the board.
+    /// </summary>
+    [Parameter] public int? ScoreToBeat { get; set; }
+
     private readonly Random _random = new();
     private int[] _hand = [];
     private string _expression = string.Empty;
@@ -557,6 +596,16 @@
 
     /// <summary>The server's time, which alone says when a Blitz game ends.</summary>
     private DateTime Now => Clock.GetUtcNow().UtcDateTime;
+
+    /// <summary>
+    /// What the screen reader hears when a Blitz game ends, the words of the result line: null until
+    /// then, and again from Go, Play again or Restart, so each game's end is news.
+    /// </summary>
+    private string? ResultSaid =>
+        _game is { } done && !BlitzInPlay && !Counting
+            ? $"{(_endedEarly ? "Game over." : "Time's up.")} You scored {Points(done.Score)}."
+              + (ScoreToBeat is { } toBeat ? " " + FriendChallenge.Verdict(done.Score, toBeat) : "")
+            : null;
 
     /// <summary>A score as the page shows it, with a real minus sign below zero.</summary>
     private static string Points(int score) =>

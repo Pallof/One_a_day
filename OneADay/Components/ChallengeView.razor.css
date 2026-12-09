@@ -552,3 +552,20 @@
     color: var(--ink-soft);
     margin-top: 0.25rem;
 }
+
+/* ------------------------------------------------------ challenge a friend --- */
+
+/* OAD-42 (PRD 12). In the dialog, under the result and above the solution. */
+.cv-solved ::deep .cv-solved-share {
+    margin: 1rem 0 1.25rem;
+}
+
+/* In the block that stays, under the countdown. */
+.cv-next ::deep .cv-next-share {
+    margin-top: 1rem;
+}
+
+/* Under the box after a wrong answer: there, but not louder than answering again. */
+.cv-answer ::deep .cv-ask {
+    margin-top: 0.75rem;
+}
