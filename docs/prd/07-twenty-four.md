@@ -1,6 +1,6 @@
 # PRD 07 — The Twenty Four game
 
-**Status:** Spec of record (Impossible and the board added 2026-10-29; 24 Blitz 2026-11-16; combining cards, and Blitz's countdown, End game and Restart 2026-12-05) · **Routes:** `/twentyfour` (also answers `/questions`), and `/twentyfour/blitz` for [24 Blitz](#24-blitz)
+**Status:** Spec of record (Impossible and the board added 2026-10-29; 24 Blitz 2026-11-16; combining cards, and Blitz's countdown, End game and Restart 2026-12-05; Blitz's first-place ribbon 2026-12-08) · **Routes:** `/twentyfour` (also answers `/questions`), and `/twentyfour/blitz` for [24 Blitz](#24-blitz)
 
 ## In plain terms
 
@@ -293,7 +293,14 @@ Impossible verdict, cards and keypad.
     leaves the page. Leaving is the same as stopping play, so it gains nothing. Only scores of 1
     or more go on. Stored in `App_Data/twentyfour-blitz-board.json` and set aside like the other
     board if it can't be read. A lost player counter carries on past the highest number on
-    either board.
+    either board. **First place wears a ribbon** *(author's requests, 2026-12-08: a ribbon, then
+    "a bit more bling")*: on both lists, Today and All time, the top row's 1 sits on a shiny gold
+    medal in a ruffled dark gold rosette, with two notched tails. When the board appears a glint
+    crosses the medal twice and two small sparkles twinkle three times, then go. Nothing loops,
+    as the board sits beside a game against the clock, and nothing moves for anyone who asks for
+    reduced motion. Drawn in CSS, as ribbon and medal characters count as emoji
+    ([PRD 09](09-visual-design.md#removed-on-purpose)), so the place still reads "1" to a screen
+    reader. The normal board has none.
 38. **The server holds the game:** the clock, the score, the passes and the hand. Nothing a
     browser sends can stretch the time, change the score or pick the numbers. Anticheat (issue
     84's fifth criterion) is left for later, by the author's choice. It can be built on top of
@@ -645,6 +652,14 @@ taps don't zoom the page.
 - [x] A game's score goes on the Blitz board when it ends, or when the player leaves, and never on
       the runs board; a normal run never goes on the Blitz board; each page shows its own board
 - [x] A score of 0 or less stays off; a new player gets a number at their first point
+- [x] First place on each Blitz list, Today and All time, wears the ribbon, and only first place;
+      the place still reads "1", from the medal, and the drawn parts are hidden from screen
+      readers; the normal board has none (`First_place_on_each_Blitz_list_wears_a_ribbon`,
+      `The_normal_board_has_no_ribbon`); the glint runs twice and the sparkles three times, never
+      on a loop, and neither for reduced motion
+      (`The_ribbons_glint_and_sparkles_run_a_few_times_and_never_for_reduced_motion`). Its look
+      is CSS, checked by hand at 1024px with rows put on the page for the picture, the local board
+      being empty: on white and on the player's own blue row, at rest and held mid-shine
 - [x] The Blitz board keeps its own file by the same rules, survives a restart, is set aside on its
       own when unreadable, and a lost counter goes on past the highest number on either board
 - [x] The rules say what a game scores and how long it lasts, never fold that away, and still say
