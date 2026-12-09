@@ -1,6 +1,6 @@
 # PRD 12 — Streaks & sharing
 
-**Status:** Streaks: Spec of record (built 2026-12-06, OAD-37) · Sharing: Proposed · **Priority: P2 — post-launch retention**
+**Status:** Streaks: Spec of record (built 2026-12-06, OAD-37) · Sharing: Spec of record (built 2026-12-09, OAD-42) · **Priority: P2 — post-launch retention**
 
 ## In plain terms
 
@@ -24,7 +24,13 @@ It needs no account: your browser keeps it, encrypted, the way the site already 
 things. Clearing the browser, or using another one, starts afresh. That's the honest cost of
 having no logins, so nothing on the page calls a streak permanent.
 
-**The share button is not built yet** (see [Sharing](#sharing), below).
+**The share button is built** (see [Sharing](#sharing), below). Solve the puzzle and the Correct
+dialog has **Challenge a friend**, which sends *"I solved today's Stumpty challenge. Can you?"* and
+the site's address. Get one wrong and a quieter **Phone a friend** sends *"Today's Stumpty challenge
+has me stumped. Can you solve it?"* instead. On a phone it opens the phone's own share menu; on a
+laptop it copies the words and the link, and the button says *"Link copied"*. Neither ever says
+what the puzzle is, what the answer is, or what you guessed. 24 Blitz has its own, with the score
+to beat in the link ([PRD 07](07-twenty-four.md#challenge-a-friend)).
 
 ## Goals
 
@@ -47,7 +53,7 @@ having no logins, so nothing on the page calls a streak permanent.
 ### Requirements
 
 1. Each browser keeps its **current run** of days played, its **longest run**, its **days
-   played**, its **days solved** (not shown yet: kept for the share button), and **which of the
+   played**, its **days solved** (not shown yet; the share button didn't need it), and **which of the
    last seven days it tried, which it solved and which it solved at the first try**.
 2. **Any answer sent plays the day, right or wrong** *(author's decision, 2026-12-07)*. One answer
    to that day's Challenge of the day is enough; a right one also marks the day solved. Nothing
@@ -327,36 +333,96 @@ having no logins, so nothing on the page calls a streak permanent.
 
 ## Sharing
 
-**Proposed, not built.**
+**Spec of record** (built 2026-12-09, OAD-42). The author asked for a button after the daily
+question *"that you can share to a friend to see if they can solve it"*, and the same for Blitz,
+*"but see if they can beat your score"*. Blitz's half is in [PRD 07](07-twenty-four.md#challenge-a-friend).
 
 ### Requirements
 
-11. A **Share** button after solving copies a short summary, e.g.
-    `Stumpty · 29 Jul 2026 · solved in 2 attempts, 6-day streak https://…`
-    (no em-dash or emoji: [PRD 09](09-visual-design.md#removed-on-purpose))
-12. It must **never** include the question, the answer, or anything that spoils the puzzle.
-13. Confirm the copy visibly ("Copied!").
-14. Use the device's own share menu where available, otherwise the clipboard.
+11. **After a solve, *Challenge a friend*** sends *"I solved today's Stumpty challenge. Can you?"*
+    and the site's address. It's in the Correct dialog, right under the result and the streak,
+    where it's seen at once, above the explanation, which can be long enough to push the dialog's
+    last buttons out of a laptop's window; and in the block that stays once the dialog is closed,
+    under the countdown. Green in the dialog, the site's plain button in the block.
+12. **On the first try, it says so:** *"I solved today's Stumpty challenge on my first try. Can
+    you?"*, exactly when the *"First try!"* badge shows (requirement 5), so never for a second
+    solve the same day *(author's decision, 2026-12-09: the attempts only when it was one, so a
+    scrappy solve is never put off sharing)*.
+13. **After a wrong answer, *Phone a friend***, quieter, under the answer box: *"Today's Stumpty
+    challenge has me stumped. Can you solve it?"* *(author's decisions, 2026-12-09: a softer one
+    for someone still trying; called after the quiz-show lifeline, in the author's words)*. Only
+    once an answer has been **judged** wrong, not while one is being checked, which can take
+    seconds: "stumped" mustn't flash up over a first answer that turns out right (the cold review's
+    one bug, 2026-12-09). It stays while the next answer is checked, goes once the puzzle is solved,
+    when *Challenge a friend* takes over, and a new puzzle at midnight starts without it.
+14. **It never includes the question, the answer, the solution, a guess, or anything else from
+    the bank.** The words are fixed; only "on my first try" changes. Only the Challenge of the
+    day has them: they say "today's".
+15. **The link is the home page**, never an address for that day's puzzle, which would bring back
+    the archive [PRD 04](04-archive-and-discovery.md) took away *(author's decision,
+    2026-12-09)*. A friend who opens it tomorrow gets tomorrow's puzzle; yesterday's answer is a
+    click away, as for anyone. The link is absolute, from the address the visitor is on, and
+    previews with the site's picture ([PRD 09](09-visual-design.md#the-link-preview)).
+16. **On a touch screen with a share menu, the menu**, which can pass the link to any app.
+    **Anywhere else, a laptop included, the words and the link are copied**, ready to paste, and
+    the button says *"Link copied"* for four seconds. A laptop's share menu, where there is one,
+    offers fewer places than the chat a laptop already has open. If the clipboard refuses, as some
+    in-app browsers do, the older way of copying is tried (selecting the words by range, which an
+    iPhone needs); if that refuses too, the button says *"Couldn't copy"* and the words and link
+    are shown under it to copy by hand. A second tap while a share is still going does nothing, and
+    a share menu that's already open is no reason to copy over it.
+17. **Accessible:** a real button. What it says after a press is told to a screen reader too
+    (*"Link copied. Paste it to a friend."*), by a live region that's always on the page, with a
+    new element each time so a second press is heard again. A share menu's own outcome, sent or
+    cancelled, needs no word from the page.
+18. No em-dash or emoji in any of it ([PRD 09](09-visual-design.md#removed-on-purpose)).
 
-*Already built: the shared link previews with a picture and a description of the site
-([PRD 09](09-visual-design.md#the-link-preview), 2026-10-15). The Share button only needs to
-supply the text, and the streak is there to put in it.*
+### Decisions
+
+- **What the button sends:** fixed words and a link, no result grid. A daily teaser has one
+  answer, not a pattern of guesses, so there's nothing spoiler-free to draw.
+- **The streak isn't in it.** The first idea here was `solved in 2 attempts, 6-day streak`; the
+  author chose the attempts only for a first try, and the streak was left out to keep it short.
+- **The press is handled in the browser**, not sent to the server first: a phone opens its share
+  menu only from inside the tap itself, and browsers let the clipboard be written only then too,
+  and a round trip takes longer than either waits.
 
 ### Open questions
 
-- Include the attempt count? It's the interesting part, but might put people off sharing a scrappy
-  8-attempt solve. Suggest including it, and revisiting.
 - Should revealing a solution break the streak? Moot today: the daily challenge never offers a
   reveal ([PRD 03](03-hints-and-solutions.md)). Revisit only if an archive returns.
 
 ### Acceptance criteria
 
-- [ ] Share text contains no spoilers and copies with confirmation
+- [x] Share text contains no spoilers and copies with confirmation
+- [x] `ChallengeShareTests`, each mutation-verified: nothing before an answer; *Phone a friend*
+      after a wrong answer, with the stumped words and the home page; *Challenge a friend* after a
+      solve in the dialog (green, before the explanation) and in the block that stays, and *Phone
+      a friend* gone; "on my first try" only with the badge, never after a wrong answer or for a
+      second solve the same day; nothing sent contains the question, answer, solution, hint, guess,
+      teaser id or date; every link the home page; nothing on a challenge that isn't the day's
+- [x] `ShareButtonTests` and `FriendChallengeTests`, each mutation-verified: the button (see
+      [PRD 07](07-twenty-four.md#challenge-a-friend) for the full list)
+- [x] Cold review (2026-12-09), fixed and each mutation-verified: *Phone a friend* waits for the
+      answer to be judged (tested by holding the streak's read open), stays while the next is
+      checked, and is gone for a new puzzle; the button's way back to the page is let go with it;
+      the script keeps the latest component, ignores a second tap mid-share, treats a share menu
+      already open as a cancel, and selects the old way's words by range
+- [x] By hand on the local site (2026-12-09), at 1280×860: a wrong answer brings *Phone a friend*,
+      which copied the stumped words and the link; a solve brings *Challenge a friend* in view in
+      the dialog (it was out of sight at the dialog's foot on a long explanation, so it was moved
+      up), which copied the solved words and went back to its label after four seconds; the block
+      that stays has it. At 375×812 with touch: both fit, and a stand-in share menu got the words
+      and the home link separately. The app's own browser pane refuses the clipboard, which is how
+      the older way of copying came to be added.
 
 ## Risks
 
 - **Streaks kept on one device get lost.** A new browser or cleared storage loses progress, and
   solvers may find that unfair. The page never calls a streak permanent.
+- **A friend may open the link on another day** and get another puzzle. The words say "today's",
+  so it reads right on the day it's sent, which is when most links are opened. A link that kept
+  the day's puzzle would be an archive one guessed address away (PRD 04).
 - **A streak can make a daily habit feel like an obligation.** So the tone stays light: a run that
   starts again is a welcome back, nothing reminds anyone before their first answer of the day,
   and no email nags.
@@ -394,6 +460,19 @@ supply the text, and the streak is there to put in it.*
   new puzzle comes. `SolvedFirstTry` (`_attempts == 1 && _wonFirstTry`) shows the badge, and is
   the dialog week's `Fresh`. The dialog is focused in `OnAfterRenderAsync` only once `_solvedDialog.Id` is
   set and differs from `_focusedDialogId` (see [History](#history)).
+- **Sharing** — `Models/FriendChallenge.cs` holds every word the buttons send, and the links.
+  `Components/ShareButton.razor` is the button: `data-share-text` and `data-share-url` (made
+  absolute with `NavigationManager`), handed once drawn to `oadShare.attach` in
+  `wwwroot/js/share.js`, which handles the press (share menu on `(pointer: coarse)` with
+  `navigator.share`, else `navigator.clipboard.writeText`, else `execCommand('copy')`) and calls
+  `Shared(outcome)` back: `copied` and `failed` change the button for `ShareButton.SaidFor` (four
+  seconds, on the injected `TimeProvider`); `shared` and `cancelled` change nothing. The page passes
+  one of the site's button classes (`ButtonClass`). `ChallengeView` shows it under the box
+  (`cv-ask`, once `_missed`, the answers judged wrong, is above zero; not `_attempts`, which goes
+  up before the check), in the dialog (`cv-solved-share`) and in the block that stays (`cv-next-share`);
+  `SolvedShareText` is `FriendChallenge.SolvedLine(SolvedFirstTry)`, the badge's own rule. Tests:
+  `ChallengeShareTests`, `ShareButtonTests`, `FriendChallengeTests`; the script is checked by hand,
+  and its order of attempts pinned by `ShareButtonTests`.
 - **Tests** — `StreakTests` (rules, wording, keeper, real encrypted storage) and
   `StreakPageTests` (the page, on a `ManualClock`). Pages rendering `ChallengeView` register
   `Services.AddStreaks()` from `StreakTestServices`, which holds the streak in memory and can be

@@ -77,6 +77,10 @@ It never shows the puzzle's own date: puzzles get recycled, and the date would g
   **ticking each second** to midnight Pacific, and a note naming the time zone — so closing the
   dialog loses nothing.
 - At zero the page **reloads itself** with the new challenge.
+- **Challenge a friend**, in the dialog and the block that stays, sends *"I solved today's Stumpty
+  challenge. Can you?"* and the home page; after a wrong answer, a quieter **Phone a friend** under
+  the box sends *"Today's Stumpty challenge has me stumped. Can you solve it?"*. Never the question,
+  the answer or a guess ([PRD 12](12-streaks-and-sharing.md#sharing)).
 - Statistics appear only after solving ([PRD 06](06-community-feedback.md#statistics)).
 
 ### Scratch pad

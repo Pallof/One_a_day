@@ -51,6 +51,12 @@ public sealed class ManualTimer(TimerCallback callback, object? state, TimeSpan 
         }
     }
 
+    /// <summary>
+    /// Fires even once stopped, as a real timer can: its callback may already be on its way when
+    /// the timer is let go.
+    /// </summary>
+    public void FireLate() => callback(state);
+
     public bool Change(TimeSpan dueTime, TimeSpan period)
     {
         if (Disposed)

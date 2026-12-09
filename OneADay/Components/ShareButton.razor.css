@@ -1,0 +1,31 @@
+/* "Challenge a friend" (OAD-42). The button wears one of the site's own looks, passed in by the
+   page; this only adds what every one of them needs. */
+
+/* The button's new words are seen; this is what a screen reader hears with them. */
+.sh-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* No clipboard: the words, on their own line, easy to select. */
+.sh-by-hand {
+    margin: 0.6rem 0 0;
+    font-size: 0.9rem;
+    color: var(--ink-soft);
+}
+
+.sh-words {
+    display: block;
+    margin-top: 0.25rem;
+    color: var(--ink);
+    font-weight: 700;
+    overflow-wrap: anywhere;
+    user-select: all;
+}
