@@ -294,8 +294,9 @@ Impossible verdict, cards and keypad.
     or more go on. Stored in `App_Data/twentyfour-blitz-board.json` and set aside like the other
     board if it can't be read. A lost player counter carries on past the highest number on
     either board. **First place wears a ribbon** *(author's requests, 2026-12-08: a ribbon, then
-    "a bit more bling")*: on both lists, Today and All time, the top row's 1 sits on a shiny gold
-    medal in a ruffled dark gold rosette, with two notched tails. When the board appears a glint
+    "a bit more bling")*: on both lists, Today and All time, the top row's 1 sits on a shiny blue
+    medal in a ruffled dark blue rosette, with two notched tails, in the site's own blues (the
+    author chose blue over gold, the same day). When the board appears a glint
     crosses the medal twice and two small sparkles twinkle three times, then go. Nothing loops,
     as the board sits beside a game against the clock, and nothing moves for anyone who asks for
     reduced motion. Drawn in CSS, as ribbon and medal characters count as emoji

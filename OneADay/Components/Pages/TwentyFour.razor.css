@@ -638,12 +638,13 @@ button.tf-card:disabled:hover {
     color: inherit;
 }
 
-/* First place on Blitz's board: a gold medal round the 1, in a ruffled rosette, with two notched
+/* First place on Blitz's board: a blue medal round the 1, in a ruffled rosette, with two notched
    tails behind it (author's request, 2026-12-08), and a bit more bling (the same day): the medal
    shines, a glint crosses it twice when the board appears, and two sparkles twinkle, then go.
-   Drawn, not a ribbon character, which counts as emoji (PRD 09). A layer of its own, so its parts
-   sit behind the 1 and above the row's tint. The dark gold edges keep 3:1 against white and the
-   blue of the player's own row; the 1 is ink on light gold, 6:1 or more. */
+   Blue, in the site's own blues, not gold (author's choice, the same day). Drawn, not a ribbon
+   character, which counts as emoji (PRD 09). A layer of its own, so its parts sit behind the 1
+   and above the row's tint. The dark blue edges keep 6:1 against white and the blue of the
+   player's own row; the 1 is ink on light blue, 6:1 or more. */
 .tf-place.tf-place-first {
     position: relative;
     z-index: 0;
@@ -672,7 +673,7 @@ button.tf-card:disabled:hover {
     width: 1.2rem;
     height: 0.9rem;
     transform: translateX(-50%);
-    background: var(--amber);
+    background: var(--blue-deep);
     clip-path: polygon(22% 0, 78% 0, 100% 100%, 84% 82%, 66% 100%, 50% 50%, 34% 100%, 16% 82%, 0 100%);
 }
 
@@ -682,11 +683,11 @@ button.tf-card:disabled:hover {
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: var(--amber);
+    background: var(--blue-deep);
     clip-path: polygon(50% 0%, 59.8% 15.1%, 69.1% 3.8%, 72.4% 21.3%, 85.4% 14.6%, 82.4% 32.1%, 96.2% 30.9%, 87.4% 46.3%, 100% 50%, 87.4% 53.7%, 96.2% 69.1%, 82.4% 67.9%, 85.4% 85.4%, 72.4% 78.7%, 69.1% 96.2%, 59.8% 84.9%, 50% 100%, 40.2% 84.9%, 30.9% 96.2%, 27.6% 78.7%, 14.6% 85.4%, 17.6% 67.9%, 3.8% 69.1%, 12.6% 53.7%, 0% 50%, 12.6% 46.3%, 3.8% 30.9%, 17.6% 32.1%, 14.6% 14.6%, 27.6% 21.3%, 30.9% 3.8%, 40.2% 15.1%);
 }
 
-/* The medal: gold that catches the light at its top left, ringed in dark gold. */
+/* The medal: blue that catches the light at its top left, ringed in dark blue. */
 .tf-medal {
     position: relative;
     display: grid;
@@ -695,8 +696,8 @@ button.tf-card:disabled:hover {
     height: 1.1rem;
     overflow: hidden;
     border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, #FFE9A8 0%, var(--gold) 60%, #C98A00 100%);
-    box-shadow: inset 0 0 0 1.5px var(--amber);
+    background: radial-gradient(circle at 35% 30%, #D6ECFC 0%, #7DB6E8 60%, var(--blue) 100%);
+    box-shadow: inset 0 0 0 1.5px var(--blue-deep);
 }
 
 /* The glint: a bright band that crosses the medal twice when the board appears. Not on a loop:
@@ -718,7 +719,7 @@ button.tf-card:disabled:hover {
 .tf-sparkles::after {
     content: "";
     position: absolute;
-    background: var(--gold);
+    background: var(--blue);
     clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
     animation: tf-twinkle 1.1s ease-in-out 0.3s 3 both;
 }
