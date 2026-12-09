@@ -1,13 +1,22 @@
 @inherits LayoutComponentBase
 @inject NavigationManager Nav
+@inject TimeProvider Clock
 @implements IDisposable
 
 <a class="oad-skip" href="#oad-main">Skip to content</a>
 
+@* Today's sky (PRD 09): faint weather either side of the page's column, never over the page
+   itself, and in the header's band. Drawn by the stylesheet alone, so it's still for a visitor
+   who asks for reduced motion, and decoration only, so a screen reader skips it. *@
+@if (SkyToday is { } sky)
+{
+    <div class="oad-sky @SkyClass(sky)" aria-hidden="true"></div>
+}
+
 @* Full-bleed band. The bar spans the whole viewport; only .oad-header-inner is
    capped and centred, so the rule under the header reaches both edges on a wide
    monitor instead of stopping short. *@
-<header class="oad-header">
+<header class="oad-header @(SkyToday is { } headerSky ? SkyClass(headerSky) : null)">
     <div class="oad-header-inner">
         @* The brand doubles as the way home — one click back to today's
            challenge from anywhere, without opening the menu. *@
@@ -127,6 +136,15 @@
     private bool IsSplitPage =>
         IsHomePage || IsCurrent("yesterday") || IsCurrent("twentyfour") || IsCurrent("questions")
         || IsCurrent("twentyfour/blitz");
+
+    /// <summary>
+    /// The sky for today, a Pacific day like the challenge's, or none on 24 Blitz, where a player
+    /// races the clock and nothing should move but the game (author's decision, 2026-12-08).
+    /// </summary>
+    private Sky? SkyToday =>
+        IsCurrent("twentyfour/blitz") ? null : TodaysSky.For(DateOnly.FromDateTime(AppTime.ToPacific(Clock.GetUtcNow().UtcDateTime)));
+
+    private static string SkyClass(Sky sky) => "oad-sky-" + sky.ToString().ToLowerInvariant();
 
     protected override void OnInitialized() => Nav.LocationChanged += OnLocationChanged;
 

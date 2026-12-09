@@ -21,7 +21,8 @@
 /* ----------------------------------------------------------------- header --- */
 
 .oad-header {
-    background: var(--paper);
+    /* Today's sky tints the band and puts a sun in it (app.css, PRD 09); paper on 24 Blitz. */
+    background: var(--sky-glow, none), var(--sky-tint, var(--paper));
     border-bottom: 1px solid var(--line);
     position: sticky;
     top: 0;

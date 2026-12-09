@@ -6,7 +6,7 @@ namespace OneADay.Models;
 /// Shared arithmetic for anything that has to judge a written expression —
 /// teaser answers (<see cref="BrainTeaser"/>) and the Twenty Four game.
 /// Keeping one implementation means the "compare at the thousandths place"
-/// rule can't drift between them.
+/// rule, and the hundredths for answers written to two places, can't drift between them.
 /// </summary>
 public static class Arithmetic
 {
@@ -94,6 +94,43 @@ public static class Arithmetic
 
     public static bool ValuesClose(decimal a, decimal b) =>
         Round(a) == Round(b);
+
+    /// <summary>
+    /// The places a question asks for an answer that isn't a whole number: the hundredths, so
+    /// 8/3 is written 2.67 (author's decision, 2026-12-08, for questions written from then on).
+    /// </summary>
+    public const int RoundedAnswerDecimals = 2;
+
+    /// <summary>
+    /// Whether a number the solver gave is a stored answer's number. Compared at the thousandths,
+    /// as <see cref="ValuesClose"/> is, except where the hundredths come into it, as questions now
+    /// ask for. A stored number written to the hundredths takes the solver's rounded to them: 2.667,
+    /// 2.6667 and 8/3 all give a stored 2.67. A stored number written to more places, before the
+    /// rule, is rounded to them for a solver who typed no more: 0.33 gives a stored 0.333, and 2.7
+    /// a stored 2.698, as 2.70 written short. Only to the
+    /// hundredths: rounded to fewer places, a stored "37" would take 37.4, and "37.3" would take
+    /// 37.25.
+    /// </summary>
+    /// <param name="stored">
+    /// The number as the author wrote it, whose places say how it was rounded: 2 for "2.67", 0
+    /// for "48" or "forty-eight". Not one worked out from a formula, whose places mean nothing.
+    /// </param>
+    /// <param name="given">The solver's number: as typed, or worked out from what they typed.</param>
+    public static bool GivesStoredNumber(decimal stored, decimal given)
+    {
+        if (stored.Scale == RoundedAnswerDecimals)
+        {
+            return ToTheHundredths(given) == stored;
+        }
+        if (given.Scale <= RoundedAnswerDecimals && stored.Scale > RoundedAnswerDecimals)
+        {
+            return ToTheHundredths(stored) == given;
+        }
+        return ValuesClose(stored, given);
+    }
+
+    private static decimal ToTheHundredths(decimal value) =>
+        Math.Round(value, RoundedAnswerDecimals, MidpointRounding.AwayFromZero);
 
     private static void SkipWhitespace(string s, ref int i)
     {

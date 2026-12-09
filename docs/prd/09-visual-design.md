@@ -321,6 +321,48 @@ exists, showing it again is nagging.
 > time turns an offer into pestering someone who is concentrating. To make it convert better, make
 > the panel better — don't make it interrupt sooner.
 
+### Today's sky
+
+*(author's request and decision, 2026-12-08.)* A faint weather round the page, one a day: a live
+background that goes with the season, so in winter mostly rain and snow, and in summer mostly sun
+with the odd shower. **One sky a day for everyone**, picked from the date by
+`Models/TodaysSky.cs`, by the site's Pacific day like the challenge, the same on every server and
+after every restart. Not each visitor's real weather: that needs their location, by a browser
+prompt or a lookup of their address, and a weather service with a key, which is a lot of plumbing
+and privacy for a decoration.
+
+| Month | Sunny | Cloudy | Showers | Rain | Snow |
+|---|---|---|---|---|---|
+| December, January, February | 10 | 20 | | 35 | 35 |
+| March | 20 | 25 | 10 | 30 | 15 |
+| April | 30 | 25 | 20 | 25 | |
+| May | 45 | 20 | 25 | 10 | |
+| June, August | 65 | 15 | 20 | | |
+| July | 70 | 10 | 20 | | |
+| September | 50 | 20 | 20 | 10 | |
+| October | 30 | 30 | 10 | 30 | |
+| November | 15 | 30 | | 40 | 15 |
+
+Chances out of 100 for a day. Each day is rolled on its own, so one day's sky says nothing about
+the next.
+
+**It never sits over the page.** A moving thing beside a puzzle competes with it (the reason the
+animated buttons went, below), so the sky is kept to where nothing is read:
+
+- **The header's band** takes the sky's tint, the palette's own colours mixed paler (gold for sun,
+  blue for rain and snow, the hairline grey for cloud), with rain, snow or cloud drifting faintly
+  behind the links and a pale sun at its right end. The links keep at least 5.4:1 on every tint.
+- **Either side of the page's column**, on a screen wide enough to have room, 1180px and up: a
+  layer behind everything, faded out over the widest column (1040px and its gutters), so on a
+  1280px laptop it's a thin strip at each edge and on a big monitor a margin's worth. Narrower, it
+  isn't drawn at all, so a phone has the header's band only.
+- **None on 24 Blitz**, where a player races the clock and nothing should move but the game.
+- **Still for a visitor who asks for reduced motion**, by the rule that stops every animation; the
+  drops and flakes stay where they are. A sunny day doesn't move at all.
+- Decoration only: hidden from screen readers, and drawn by the stylesheet alone, with no script
+  and nothing sent to the browser but a class name. The margin layer moves by its transform, which
+  the browser does without repainting the page; the header's small band moves by position.
+
 ### Removed on purpose
 
 - **Bootstrap** (a ready-made style library) — nothing used it, so it was ~230 KB whose only effect
@@ -345,7 +387,8 @@ exists, showing it again is nagging.
 
 - A dark theme — the paper background is the identity
 - A component library or style framework
-- Animation beyond hover feedback and the confetti
+- Animation beyond hover feedback, the confetti and today's sky, which stays off the page itself
+  *(the sky added 2026-12-08, at the author's request)*
 
 ## Acceptance criteria
 
@@ -386,6 +429,16 @@ exists, showing it again is nagging.
 - [x] The mascot, checked by hand: with the 40px duck the header stays 65.8px tall on a wide
       screen and 69px on a phone. At 375px, About's text wraps round a 96px duck with no sideways
       scroll. The solve dialog with its duck fits 1512 × 860 without scrolling
+- [x] **Today's sky**: `TodaysSkyTests`, each mutation-verified on 2026-12-08: each month's
+      chances add up to 100; a day has one sky; winter mostly rain and snow, summer mostly sun with
+      showers and never rain or snow, snow only November to March and showers only March to
+      October, every month near its chances over forty years, and a day's sky as often the same
+      as the day before's as chance has it; the layer and the header wear the day's sky, by
+      California's day, hidden from screen readers; none on Blitz
+- [x] Today's sky, by hand in Chrome (2026-12-08): at 1280×860 rain falls in the header and the
+      thin strips either side, nothing over the question or the answer box, the challenge page
+      still ends at 860; snow, sun and cloud looked at the same way; at 375×812 only the header
+      band, with no sideways scroll; Blitz plain
 - [x] **The link preview** — `LinkPreviewTests`, each mutation-verified: the title, description
       and site name; search and preview descriptions match; the picture's address is absolute,
       the card is 1200 × 630 as the tags say and under 300 KB; the tag for X's large picture; the

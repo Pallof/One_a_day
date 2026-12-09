@@ -173,6 +173,7 @@ public class ClosenessTests
     [InlineData("533; 533 marbles", 533)]
     [InlineData("212.5; 212", 212)]                              // any accepted wording's number
     [InlineData("212.5; 212", 212.5)]
+    [InlineData("12.67; 12.67 litres", 12.667)]                  // rounds to an answer written to the hundredths
     public void An_accepted_answers_number_is_known_as_right(string answer, double typed)
     {
         Assert.True(Teaser(answer).IsAcceptedNumber((decimal)typed));
@@ -182,6 +183,8 @@ public class ClosenessTests
     [InlineData("533; 533 marbles", 532)]
     [InlineData("533; 533 marbles", 533.4)]                      // near isn't right
     [InlineData("212.5; 212", 213)]
+    [InlineData("12.67; 12.67 litres", 12.7)]                    // fewer places
+    [InlineData("12.67; 12.67 litres", 12.675)]                  // rounds to 12.68
     public void Any_other_number_is_not(string answer, double typed)
     {
         Assert.False(Teaser(answer).IsAcceptedNumber((decimal)typed));
