@@ -109,6 +109,7 @@ public class ScratchPadTests : BunitContext
         Services.AddScoped<ProtectedLocalStorage>();
         Services.AddMetrics(_env);
         Services.AddGrading(_env);
+        Services.AddStreaks();
 
         var home = Render<Home>();
 
@@ -123,6 +124,7 @@ public class ScratchPadTests : BunitContext
         Services.AddMetrics(_env);
         Services.AddTwentyFour(_env);
         Services.AddGrading(_env);
+        Services.AddStreaks();
         SetRendererInfo(new RendererInfo("Server", isInteractive: true));
         Services.GetRequiredService<NavigationManager>().NavigateTo("yesterday");
 

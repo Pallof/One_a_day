@@ -10,6 +10,7 @@
 @inject ClosenessMeter Meter
 @inject TimeProvider Clock
 @inject IHttpContextAccessor HttpAccessor
+@inject StreakKeeper Streaks
 @implements IDisposable
 
 @{
@@ -117,6 +118,16 @@
             <p class="cv-feedback @(_solved ? "cv-correct" : "cv-incorrect")">@_feedback</p>
         }
 
+        @* The streak, kept by any answer sent, right or wrong (PRD 12). Once solved it moves to the
+           dialog and the block under the box, with the day's check. *@
+        @if (_streak is not null && !_solved)
+        {
+            <div class="cv-kept">
+                <p class="cv-kept-line">@_streak.KeptLine()</p>
+                <StreakWeek Streak="_streak" Day="_day" />
+            </div>
+        }
+
         @* While a challenge is live its answer stays sealed — set expectations
            rather than leaving solvers hunting for a reveal button. *@
         @if (!CanReveal && !_solved && _attempts > 0)
@@ -154,6 +165,15 @@
     @if (_solved && IsDaily)
     {
         <div class="cv-next">
+            @if (_streak is not null)
+            {
+                @if (SolvedFirstTry)
+                {
+                    <p class="cv-firsttry"><span class="cv-firsttry-star" aria-hidden="true"></span>First try!</p>
+                }
+                <p class="cv-next-streak">@_streak.SolvedLine()</p>
+                <StreakWeek Streak="_streak" Day="_day" />
+            }
             <p class="cv-next-msg">Hope to see you tomorrow! Next Puzzle in</p>
             <div class="cv-next-timer">@FormatCountdown(AppTime.UntilNextChallenge)</div>
             <p class="cv-next-sub">New challenge at midnight (Pacific Time)</p>
@@ -186,17 +206,32 @@
 {
     <div class="cv-solved-backdrop" @onclick="DismissSolved"></div>
 
+    @* Described by the result, so a screen reader landing on the dialog hears the attempts and
+       the streak, not just "Correct!" (cold review, 2026-12-07). *@
     <div class="cv-solved" role="dialog" aria-modal="true" aria-labelledby="cv-solved-title"
-         tabindex="-1" @ref="_solvedDialog" @onkeydown="OnSolvedKeyDown">
+         aria-describedby="cv-solved-result" tabindex="-1" @ref="_solvedDialog" @onkeydown="OnSolvedKeyDown">
         <button class="cv-solved-close" @onclick="DismissSolved" aria-label="Close">✕</button>
 
         @* The mascot, still stumped — by the visitor this time (PRD 09). The confetti is
            the celebration. *@
         <img class="cv-solved-mark" src="@Assets["img/stumpty.png"]" alt="" width="327" height="400" />
         <h2 id="cv-solved-title" class="cv-solved-title">Correct!</h2>
-        <p class="cv-solved-sub">
-            Solved in @_attempts @Wording.Plural(_attempts, "attempt").
-        </p>
+        <div id="cv-solved-result" class="cv-solved-result">
+            <p class="cv-solved-sub">
+                Solved in @_attempts @Wording.Plural(_attempts, "attempt").
+            </p>
+            @* This browser's streak and its week (PRD 12). None when it couldn't be kept. A solve
+               at the first try gets a gold badge to go with its star (author's request, 2026-12-07). *@
+            @if (_streak is not null)
+            {
+                @if (SolvedFirstTry)
+                {
+                    <p class="cv-firsttry"><span class="cv-firsttry-star" aria-hidden="true"></span>First try!</p>
+                }
+                <p class="cv-solved-streak">@_streak.SolvedLine()</p>
+                <StreakWeek Streak="_streak" Day="_day" Fresh="SolvedFirstTry" />
+            }
+        </div>
 
         @if (!string.IsNullOrWhiteSpace(Teaser.Solution))
         {
@@ -248,10 +283,21 @@
 
     private Guid _renderedTeaserId;
 
+    /// <summary>Set once the page has gone, for an answer still being checked.</summary>
+    private bool _disposed;
+
     /// <summary>
-    /// The Pacific day the puzzle on screen was loaded, for the line over the question. Set once
-    /// per puzzle, not on every redraw: typing redraws the page, and past midnight that put
-    /// tomorrow's date over the puzzle still showing (cold review, 2026-12-05).
+    /// The day the puzzle is for, as the page that chose it says, so the puzzle and its day come
+    /// from one reading of the clock (cold review, 2026-12-07). Without it, the day the puzzle was
+    /// loaded.
+    /// </summary>
+    [Parameter] public DateOnly? Day { get; set; }
+
+    /// <summary>
+    /// The Pacific day of the puzzle on screen: <see cref="Day"/>, or else the day it was loaded.
+    /// For the line over the question and the streak (PRD 12). Set once per puzzle, not on every
+    /// redraw: typing redraws the page, and past midnight that put tomorrow's date over the puzzle
+    /// still showing (cold review, 2026-12-05).
     /// </summary>
     private DateOnly _day;
 
@@ -299,6 +345,16 @@
     /// all" would be news of readings they never had (cold review of 2026-11-27).
     /// </summary>
     private bool _hadReading;
+
+    /// <summary>
+    /// This browser's streak, set at each answer to the daily challenge (PRD 12); null on any other
+    /// page, before the first answer, or when it couldn't be kept.
+    /// </summary>
+    private Streak? _streak;
+
+    /// <summary>The last answer won the day its gold star (PRD 12). Set afresh at each answer.</summary>
+    private bool _wonFirstTry;
+
     private StatsSnapshot? _stats;
     private Timer? _countdownTimer;
     private DateOnly _solvedOn;
@@ -310,6 +366,9 @@
 
     /// <summary>Set once, so focus moves to the dialog on the render that opens it.</summary>
     private bool _focusSolvedDialog;
+
+    /// <summary>The dialog element last given focus: each dialog drawn is focused once, and only once it's drawn.</summary>
+    private string? _focusedDialogId;
 
     // ---- the Twenty Four nudge ------------------------------------------------
     private bool _showNudge;
@@ -326,7 +385,7 @@
             return;
         }
         _renderedTeaserId = Teaser.Id;
-        _day = DateOnly.FromDateTime(AppTime.ToPacific(Clock.GetUtcNow().UtcDateTime));
+        _day = Day ?? DateOnly.FromDateTime(AppTime.ToPacific(Clock.GetUtcNow().UtcDateTime));
         _submission = string.Empty;
         _feedback = null;
         _solved = false;
@@ -336,6 +395,7 @@
         HideFlair();
         _lastBand = null;
         _hadReading = false;
+        _streak = null;   // shown before a solve too, so a new puzzle starts without the last one's
         _stats = Stats.Get(Teaser.Id);
         StopCountdown();
         // Let "Report an issue" name the question being viewed.
@@ -347,9 +407,16 @@
         // Move focus into the dialog the render it appears, so keyboard and screen
         // reader users land on it rather than being left behind on the submit button
         // with an announcement they can't reach.
-        if (_focusSolvedDialog)
+        // Not before it's drawn. This runs once the browser confirms a render, and that can be a
+        // render from before the dialog: the solve waits on the browser for the streak, the page
+        // redraws meanwhile, and the browser's word on that redraw can come in after the dialog
+        // was asked for. Focusing a dialog not yet drawn throws, and that took the page down
+        // (found by hand, 2026-12-06). A dialog is drawn once its element has an id; a new one
+        // gets a new id.
+        if (_focusSolvedDialog && _solvedDialog.Id is { } dialogId && dialogId != _focusedDialogId)
         {
             _focusSolvedDialog = false;
+            _focusedDialogId = dialogId;
             try
             {
                 await _solvedDialog.FocusAsync();
@@ -487,16 +554,42 @@
         // questions to Jev, and of the meter's readings.
         var submitted = _submission;
         var visitor = VisitorAddress.Key(HttpAccessor.HttpContext?.Connection.RemoteIpAddress);
+        var teaser = Teaser;
+        AnswerCounted? counted = null;
         try
         {
-            correct = await Grader.IsCorrectAsync(Teaser, submitted, visitor);
+            correct = await Grader.IsCorrectAsync(teaser, submitted, visitor);
+
+            // Any answer to the daily challenge keeps the streak, right or wrong (author's decision,
+            // 2026-12-07). Read while the button still says "Checking", so the dialog opens with
+            // it in and a second click meanwhile counts nothing. The puzzle's own day, not the
+            // clock's (PRD 12).
+            if (IsDaily && !PageGone(teaser))
+            {
+                counted = await Streaks.AnsweredAsync(_day, correct);
+            }
         }
         finally
         {
             _checking = false;
         }
 
+        // Left, or a new puzzle came, while the answer was checked. It still counts in the
+        // statistics, but there's no page to show it on, and a timer started now would outlive
+        // the page and reload whatever is open at midnight (cold review, 2026-12-07).
+        if (PageGone(teaser))
+        {
+            Stats.RecordSubmission(teaser.Id, correct);
+            if (IsDaily)
+            {
+                await Metrics.AnswerAsync(teaser.Id, correct);
+            }
+            return;
+        }
+
         HideFlair();
+        _streak = counted?.Streak;
+        _wonFirstTry = counted?.WonFirstTry == true;
         if (correct)
         {
             _solved = true;
@@ -506,6 +599,9 @@
                 StartCountdown();
                 _showSolved = true;
                 _focusSolvedDialog = true;
+                // Drawn now. A handler that has waited is otherwise drawn again only when it ends,
+                // after the counting and the confetti below (cold review, 2026-12-07).
+                StateHasChanged();
             }
         }
         else
@@ -552,11 +648,22 @@
             await Metrics.AnswerAsync(Teaser.Id, correct: _solved);
         }
 
-        if (_solved)
+        if (_solved && !PageGone(teaser))
         {
             await JS.InvokeVoidAsync("oadCelebrate");
         }
     }
+
+    /// <summary>
+    /// This solve won the day its gold star: the badge, and the star's pop in the dialog. Both have
+    /// to say so: the browser's record, so reloading after a wrong answer, or solving again later
+    /// the same day, earns nothing (cold review, 2026-12-08); and the page's count, so the badge
+    /// never sits beside "Solved in 2 attempts".
+    /// </summary>
+    private bool SolvedFirstTry => _attempts == 1 && _wonFirstTry;
+
+    /// <summary>Whether the page that asked about <paramref name="teaser"/> has gone, or moved on to another puzzle.</summary>
+    private bool PageGone(BrainTeaser teaser) => _disposed || teaser.Id != _renderedTeaserId;
 
     /// <summary>Pops up a new flair, and takes it away after <see cref="FlairShowsFor"/>.</summary>
     private void ShowFlair(Flair flair)
@@ -626,6 +733,7 @@
 
     public void Dispose()
     {
+        _disposed = true;
         StopCountdown();
         // Without this the idle timer outlives the component and fires into a dead
         // circuit five minutes after someone navigates away.

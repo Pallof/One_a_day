@@ -111,6 +111,11 @@ builder.Services.AddScoped<IBrowserNoteStorage, ProtectedBrowserNoteStorage>();
 builder.Services.AddScoped<MetricsCounter>();
 builder.Services.AddHostedService<MetricsFlusher>();
 
+// Solve streaks (PRD 12): days in a row, kept encrypted in each browser alone. The server keeps
+// no copy.
+builder.Services.AddScoped<IStreakStorage, ProtectedStreakStorage>();
+builder.Services.AddScoped<StreakKeeper>();
+
 // A second opinion from Jev on answers the checker turns down (PRD 02). Nothing is sent
 // without Jev__ApiKey; judged-answers.json remembers each verdict for admin to review.
 JevOptions.Register(builder.Services, builder.Configuration);

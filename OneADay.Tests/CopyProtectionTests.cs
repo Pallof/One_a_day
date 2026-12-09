@@ -27,6 +27,7 @@ public class CopyProtectionTests : BunitContext
         Services.AddSingleton(_env.NewStatsStore());
         Services.AddMetrics(_env);
         Services.AddGrading(_env);
+        Services.AddStreaks();
         Services.AddReportDialog(_env);
     }
 

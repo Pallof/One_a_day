@@ -106,6 +106,7 @@ public class TeaserPictureTests : BunitContext
         Services.AddSingleton(_env.NewStatsStore());
         Services.AddMetrics(_env);
         Services.AddGrading(_env);
+        Services.AddStreaks();
         Services.AddScoped<CurrentTeaserContext>();
         var schedule = new DailySchedule(_env.NewTeaserStore(), _env.NewRotationStore());
         schedule.ForDay(AppTime.Today.AddDays(-1));   // someone opened the site yesterday

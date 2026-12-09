@@ -29,6 +29,7 @@ Built with **C# / Blazor Server (.NET 10)**.
 - **Difficulty badges** — Easy / Medium / Hard, colour-coded green / yellow / red
 - **Confetti** on a correct answer
 - **Post-solve countdown** to the next challenge
+- **Streaks** — any answer keeps one going, right or wrong; a week of marks shows which days you solved and which you tried, with a gold star for a first-try solve; kept in your own browser, so no account
 - **Community stats** — "342 out of 1,208 total submissions were correct", revealed only after you solve
 - **Suggest a teaser** — visitors can submit their own (rate-limited to one per day)
 - **Twenty Four** — make 24 from four dealt cards, as many hands as you like. Not every hand can:
@@ -327,7 +328,8 @@ Before deploying publicly:
 - [x] Deploy — live at https://stumpty.com; see [Deploying to Fly.io](#deploying-to-flyio)
 
 Ideas after that:
-- [ ] Solve streaks and a share button ("Stumpty #12 — solved in 2 attempts")
+- [x] Streaks (PRD 12, 2026-12-07)
+- [ ] A share button ("Stumpty #12 · solved in 2 attempts")
 - [ ] A "queue is running dry" warning when no teaser is scheduled for tomorrow
 - [ ] Bulk import so a week of teasers can be added at once
 

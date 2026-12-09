@@ -61,9 +61,10 @@ destroy every puzzle, statistic and subscriber.
    already covers and the repository already excludes.
 
    These keys encrypt the small things the site keeps in each browser: the anonymous visitor ID the
-   suggestion form uses for its one-a-day limit, and whether the Twenty Four panel was closed. By
-   default the keys don't survive a restart, and losing them makes all of it unreadable — the daily
-   suggestion limit resets for everyone, and the panel comes back.
+   suggestion form uses for its one-a-day limit, whether the Twenty Four panel was closed, and
+   since 2026-12-06 each solver's streak ([PRD 12](12-streaks-and-sharing.md)). By default the keys
+   don't survive a restart, and losing them makes all of it unreadable — the daily suggestion limit
+   resets for everyone, the panel comes back, and **every streak starts again from nothing**.
 
    > **History — a correction:** an earlier draft called this failure *silent*. It wasn't — reading
    > an unreadable ID **crashed** the visitor's connection and broke their page, as moving the keys

@@ -34,6 +34,7 @@ public class AnswerLengthTests : BunitContext
         Services.AddScoped<ProtectedLocalStorage>();
         Services.AddMetrics(_env);
         Services.AddGrading(_env);
+        Services.AddStreaks();
     }
 
     /// <summary>The kinds of question, by their accepted answers.</summary>

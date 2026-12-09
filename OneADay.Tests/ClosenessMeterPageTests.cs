@@ -45,6 +45,7 @@ public class ClosenessMeterPageTests : BunitContext
         Services.AddMetrics(_env);
         Services.AddSingleton<TimeProvider>(_clock);
         _jev = Services.AddGrading(_env, GradingTestServices.On());
+        Services.AddStreaks();
         Services.AddSingleton<IHttpContextAccessor>(_address);
     }
 

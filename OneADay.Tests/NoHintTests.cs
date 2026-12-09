@@ -27,6 +27,7 @@ public class NoHintTests : BunitContext
         Services.AddScoped<ProtectedLocalStorage>();
         Services.AddMetrics(_env);
         Services.AddGrading(_env);
+        Services.AddStreaks();
     }
 
     private IRenderedComponent<ChallengeView> RenderPuzzle(bool canReveal = false) =>

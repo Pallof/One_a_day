@@ -358,8 +358,9 @@ All mutation-verified: 43 deliberate breaks on 2026-10-07, each failing the test
   puzzle, whether it was seen, attempts so far and whether it's solved; the last day it played
   Twenty Four. Every rule is a pure method on the note (`Visit`, `SeePuzzle`, `Answer`,
   `PlayTwentyFour`), so the rules are tested without a browser. It needs no ID: the server never
-  has to tell browsers apart. A future streak ([PRD 12](12-streaks-and-sharing.md)) can live in
-  the same note.
+  has to tell browsers apart. The streak ([PRD 12](12-streaks-and-sharing.md)) was suggested
+  for this note too, but has a key of its own: it's shown to the solver, and showing it mustn't
+  hang on counting.
 - **`Services/MetricsCounter.cs`** — one per live connection. Reads the note once
   (`ProtectedStorageExtensions.ReadOrDefaultAsync`, so an unreadable note is a fresh one), applies
   a rule, **saves the note, then counts**, one step at a time. Also holds `MetricsFlusher`, which
