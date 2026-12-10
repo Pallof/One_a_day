@@ -207,13 +207,15 @@ public class BrainTeaser
         Answer.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     /// <summary>
-    /// A short fingerprint of what Jev is shown: the question and its accepted answers. A kept
-    /// verdict stands only while this is unchanged, so editing either means Jev is asked again
-    /// (PRD 02). The picture, solution, date and rulings don't count.
+    /// A short fingerprint of what Jev is shown and asked: the question, its accepted answers and
+    /// the instructions it judges them by (<see cref="JevInstructions.For"/>, left out while
+    /// they're the original wording). A kept verdict stands only while this is unchanged, so
+    /// editing the question or its answers, or rewording Jev's instructions, means Jev is asked
+    /// again (PRD 02). The picture, solution, date and rulings don't count.
     /// </summary>
     public string Fingerprint() =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-            Question + "\n" + string.Join("\n", AcceptedAnswers()))))[..16];
+            Question + "\n" + string.Join("\n", AcceptedAnswers()) + JevInstructions.FingerprintPart(JevInstructions.For(this)))))[..16];
 
     /// <summary>
     /// Whether Jev may give a second opinion on <paramref name="submission"/> (PRD 02).

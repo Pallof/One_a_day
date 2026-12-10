@@ -215,6 +215,90 @@ public sealed class AnswerGraderTests : IDisposable
         Assert.Equal(asked, _jev.Asked.Count == 1);
     }
 
+    /// <summary>A made-up yes-or-no question that wants the reason: every accepted answer starts "No".</summary>
+    private static readonly BrainTeaser WhyNot = TeaserFactory.On("2026-08-22",
+        "A stranger offers to swap your dry umbrella for one with a hole in it. Should you swap? Answer yes or no, and give your reason.",
+        answer: "No, the umbrella with a hole in it would let the rain through, so mine is better; " +
+                "No, because a dry umbrella keeps me dry and the holed one would not do that");
+
+    /// <summary>A fingerprint as it was made before 2026-12-10: the question and its answers alone.</summary>
+    private static string FingerprintBeforeInstructions(BrainTeaser teaser) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+            teaser.Question + "\n" + string.Join("\n", teaser.AcceptedAnswers()))))[..16];
+
+    [Fact]
+    public async Task An_explanation_question_sends_Jev_the_instructions_that_grade_the_reason()
+    {
+        // 2026-12-10: asked only for the same answer, Jev passed "no lol" at 0.93 on a real
+        // question like this one, as "no" was the answer and the rest read as extra words.
+        _jev.Chance = _ => 0.03;
+
+        await Grader().IsCorrectAsync(WhyNot, "no lol");
+
+        Assert.Equal(JevInstructions.SameReason, _jev.LastInstructions);
+    }
+
+    [Fact]
+    public async Task A_word_question_sends_Jev_the_instructions_that_allow_extra_words()
+    {
+        _jev.Chance = _ => 0.95;
+
+        await Grader().IsCorrectAsync(Place, "right behind the leader");
+
+        Assert.Equal(JevInstructions.SameAnswer, _jev.LastInstructions);
+    }
+
+    [Fact]
+    public async Task A_verdict_kept_under_other_instructions_is_asked_again()
+    {
+        // Kept before 2026-12-10, when "no lol" passed: the question is asked another way now,
+        // so the old verdict no longer stands, and the answer is judged again.
+        _env.WriteDataFile(JudgedAnswerStore.FileName, JsonSerializer.Serialize(new[]
+        {
+            new JudgedAnswer { TeaserId = WhyNot.Id, Submission = "no lol", Chance = 0.93, Against = FingerprintBeforeInstructions(WhyNot) },
+        }));
+        _jev.Chance = _ => 0.03;
+
+        Assert.False(await Grader().IsCorrectAsync(WhyNot, "no lol"));
+        Assert.Equal(["no lol"], _jev.Asked);
+    }
+
+    [Fact]
+    public async Task A_verdict_kept_under_the_original_instructions_still_stands()
+    {
+        // A word question is asked as it always was, so its verdicts from before 2026-12-10, and
+        // the author's agreements with them, still count: nothing to ask again or review again.
+        _env.WriteDataFile(JudgedAnswerStore.FileName, JsonSerializer.Serialize(new[]
+        {
+            new JudgedAnswer { TeaserId = Place.Id, Submission = "right behind the leader", Chance = 0.95, Against = FingerprintBeforeInstructions(Place) },
+        }));
+
+        Assert.True(await Grader().IsCorrectAsync(Place, "right behind the leader"));
+        Assert.Empty(_jev.Asked);
+    }
+
+    [Fact]
+    public void Rewording_the_usual_instructions_would_still_change_the_fingerprint()
+    {
+        // The original wording is left out of a fingerprint, but only while it's word for word
+        // what was asked before 2026-12-10: any other wording counts.
+        Assert.Equal("", JevInstructions.FingerprintPart(JevInstructions.Original));
+        Assert.Equal("\n" + JevInstructions.SameReason, JevInstructions.FingerprintPart(JevInstructions.SameReason));
+        Assert.NotEqual("", JevInstructions.FingerprintPart(JevInstructions.Original + " Be fair."));
+    }
+
+    [Fact]
+    public async Task One_short_answer_among_the_reasons_asks_Jev_for_the_same_answer_again()
+    {
+        // Why admin warns before one is added: a yes-or-no question then gets the lenient wording.
+        var withShort = TeaserFactory.On("2026-08-22", WhyNot.Question, answer: WhyNot.Answer + "; No");
+        _jev.Chance = _ => 0.9;
+
+        await Grader().IsCorrectAsync(withShort, "no lol");
+
+        Assert.Equal(JevInstructions.SameAnswer, _jev.LastInstructions);
+    }
+
     [Fact]
     public async Task One_short_answer_beside_the_methods_keeps_the_number_rule()
     {

@@ -444,6 +444,7 @@ public class JudgedAnswersAdminTests : BunitContext
 
         var warning = page.Find(".jv-accept-method-warning").TextContent;
         Assert.Contains("some right methods will be marked wrong", warning);
+        Assert.Contains("stops requiring a reason", warning);
         Assert.Equal(mentionsReveal, warning.Contains("above the solution"));
         Assert.False(page.Find("button.jv-accept-add").HasAttribute("disabled"));   // a warning, not a refusal
 

@@ -27,8 +27,8 @@ public sealed class JudgedAnswer
     public JevQuestionKind? Kind { get; set; }
 
     /// <summary>
-    /// What Jev was shown, as <see cref="BrainTeaser.Fingerprint"/>. The verdict stands only
-    /// while the question and its accepted answers are unchanged.
+    /// What Jev was shown and asked, as <see cref="BrainTeaser.Fingerprint"/>. The verdict stands
+    /// only while the question, its accepted answers and Jev's instructions for it are unchanged.
     /// </summary>
     public string? Against { get; set; }
 

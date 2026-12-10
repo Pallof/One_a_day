@@ -166,10 +166,16 @@ so there's no text to parse and nothing it can be talked into saying.
    `2 1` and `21` are three answers, as are `2.5` and `25`. (Kept as one, Jev's yes to `2-1` once
    made a typed `21` right. PR 74 review.) What's kept is Jev's chance, not a yes or no, and it's
    held against its question's bar today (step 6): moving a bar regrades every kept answer on that
-   kind of question at once, without asking Jev again. A verdict also records the question and accepted answers Jev saw. **Edit either and
-   that question's verdicts no longer count**: each answer is asked about again the next time
-   it's typed, and the new verdict replaces the old. Editing the picture, the solution, the date
-   or the rulings changes nothing.
+   kind of question at once, without asking Jev again. A verdict also records the question and accepted answers Jev saw, and the
+   instructions it was given (below). **Change any of them and that question's verdicts no
+   longer count**: each answer is asked about again the next time it's typed, and the new
+   verdict replaces the old. So rewording Jev's instructions regrades every answer they apply to,
+   with no file to clear. The original wording, the only one before 2026-12-10, is left out of
+   the record, so word and number questions, still asked that way, kept their verdicts and the
+   author's agreements with them. Explanation questions, asked a new way from that day, had
+   theirs asked again, once each, and those come back to admin for review (cold review,
+   2026-12-10: putting the wording in everywhere would have retired every verdict and agreement
+   on every question). Editing the picture, the solution, the date or the rulings changes nothing.
 5. **Jev**, if there's room in today's caps, counted whether Jev answers or not and restarted with
    the app:
    - **1,000 questions a Pacific day** for the whole site, the ceiling on the bill: about 50
@@ -218,16 +224,31 @@ so there's no text to parse and nothing it can be talked into saying.
    - **Explanation questions stay at 70**, not the 65 first suggested. Wrong-reason answers on a
      yes-or-no question reached 0.60 (one scored 0.51, then 0.60 on the next run), too close to
      65. And since reworded accepted answers went in (2026-11-12), right methods score 0.78 to
-     0.98: more wordings fixed it, not a lower bar. No bar stops a bare `No` on a yes-or-no
-     question (0.95 or more); only *Ruled wrong* does.
+     0.98: more wordings fixed it, not a lower bar. A bare `No` on a yes-or-no question scored
+     0.95 or more, which no bar could stop; the instructions do now (below).
    - **No bar for a single question.** Ruled wrong and Accept… already fix single answers.
    If Jev doesn't answer within **5 seconds**, or fails, the answer is wrong and nothing is kept,
    so it's asked about again next time. The answer button reads "Checking…" while it waits. A
    verdict that can't be saved (a full disk, say) still counts, and is held in memory until the
    next restart *(PR 74 review: it used to end the visitor's page)*.
 
-**What Jev is sent:** the question, the author's accepted answers, and what was typed. No
-address, no visitor id. (The address counts the visitor's share of the day, in memory only, and
+**What Jev is asked** depends on the kind of question (`JevInstructions.For`):
+- **Word and number questions:** does the answer mean the same as the accepted ones, even with
+  other wording, spelling mistakes, extra words or units? So `right behind the leader` passes
+  for `second`.
+- **Explanation questions:** the reason is what's graded. Does the answer give the same answer
+  *for the same reason*? A conclusion with no reason, or a reason that's wrong, vague or not
+  about the puzzle (a joke, an insult, filler, "because I said so"), is a no. Asked only the
+  first way, Jev judged the conclusion: on a yes-or-no question that wants the reason, where
+  every accepted answer starts with the same one-word conclusion, `no lol`, `no blah blah blah`
+  and `No. Trust me` scored 0.82 to 0.93 and passed (author's report, 2026-12-10). Asked this way, the same day, 10 wrong
+  or empty reasons scored 0.07 or less and 7 right ones in a player's own words 0.77 to 0.98; on
+  the three method questions, 18 wrong methods scored 0.07 or less and 11 of 12 right ones 0.74
+  to 0.98, much as before (the twelfth stops a step short and failed both ways). *Ruled wrong*
+  still catches the bare forms first, which saves asking.
+
+**What Jev is sent:** the question, the author's accepted answers, what was typed, and the
+instructions above. No address, no visitor id. (The address counts the visitor's share of the day, in memory only, and
 is never sent, stored or logged.) The author agreed to this on 2026-10-27, knowing TypeSafe says requests
 aren't used for training and keeps data "as long as reasonably necessary". What was typed can be
 anything, which is why the request names asking to be marked correct as a "no".
@@ -265,8 +286,11 @@ of the other two:
   Jev is asked afresh when one of those answers is typed again. Edit has always done the same.
   On a question whose accepted answers are all methods written out (an *explanation question*,
   above), the box warns while the wording is under 10 words, since one short answer ends that:
-  the number rules hold again, turning some right methods down before Jev sees them, and where
-  there's a solution the reveal shows the first answer above it, so the method appears twice. It
+  the number rules hold again, turning some right methods down before Jev sees them; Jev is
+  asked for the same answer rather than the same reason, so a bare conclusion padded with filler
+  can pass a yes-or-no question again (cold review, 2026-12-10); and where there's a solution the
+  reveal shows the first answer above it, so the method appears twice. Edit gives no such
+  warning. It
   warns rather than refuses: the author may still want the short answer (author's decision,
   2026-11-11).
 
@@ -300,6 +324,10 @@ its question's kind today, and the report says how many did. It also counts Jev'
 bands by kind of question, and the verdicts a scheme would change for visitors: only those the
 live site still reuses, so not one ruled wrong, accepted, or no longer allowed to reach Jev. It
 only reads App_Data, and prints counts and dates, never a typed answer or a question.
+Explanation questions' verdicts from before 2026-12-10 were made under the old instructions, so
+the report counts them as made before an edit, and none of them can flip until its answer is
+typed again. Until they're all asked again, the explanation band mixes chances from both
+wordings; read it with that in mind.
 
 This replay is the A/B test (author's decision, 2026-11-26). A live split would give two visitors
 different verdicts for the same answer, with far too little traffic to measure anything. Nor is
@@ -468,6 +496,15 @@ cases:
       text to the accepted answers, Agree with Jev, a ruling while the form is open),
       `SolvedAnswerTests.cs` (one press counts while Jev is asked), and `DeployFilesTests.cs`
       (the verdicts file exists from startup)
+- [x] **Explanation questions grade the reason** (2026-12-10), with the cold review's fixes the
+      same day, each test mutation-verified: `AnswerGraderTests.cs` (an explanation question
+      sends the reason instructions and a word question the usual ones; a verdict kept under
+      other instructions is asked again, one kept under the original wording still stands, and
+      only that exact wording is left out of a fingerprint; one short answer among the reasons
+      brings the usual instructions back), `JevClientTests.cs` (the instructions given are the
+      ones sent) and `JudgedAnswersAdminTests.cs` (the Accept box warns of it). Checked against
+      live Jev through the site's own code: all 17 trial answers to the yes-or-no question
+      graded as expected
 - [x] **The request shape**, confirmed with a real key on 2026-10-28: `instructions` alone is
       enough (no `criteria`), the chance comes back at `answers.same_answer.noul`, and replies
       took 130 to 340 ms, well inside the 5 second wait

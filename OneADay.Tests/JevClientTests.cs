@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using OneADay.Models;
 using OneADay.Services;
 
 namespace OneADay.Tests;
@@ -31,9 +32,9 @@ public class JevClientTests
 
     private static readonly JevOptions Settings = GradingTestServices.On();
 
-    private static Task<double?> Ask(StandIn openRouter, JevOptions? settings = null) =>
+    private static Task<double?> Ask(StandIn openRouter, JevOptions? settings = null, string instructions = JevInstructions.SameAnswer) =>
         new JevClient(openRouter, Options.Create(settings ?? Settings), NullLogger<JevClient>.Instance)
-            .ChanceSameAnswerAsync("Where are you now?", ["second", "2nd"], "behind the leader", CancellationToken.None);
+            .ChanceSameAnswerAsync("Where are you now?", ["second", "2nd"], "behind the leader", instructions, CancellationToken.None);
 
     [Fact]
     public async Task Asks_one_yes_no_question_and_reads_the_chance_of_yes()
@@ -56,7 +57,19 @@ public class JevClientTests
         Assert.Equal("behind the leader", state.GetProperty("submission").GetString());
         var question = root.GetProperty("questions").GetProperty("same_answer");
         Assert.Equal("noul", question.GetProperty("type").GetString());
-        Assert.Equal(JevClient.Instructions, question.GetProperty("instructions").GetString());
+        Assert.Equal(JevInstructions.SameAnswer, question.GetProperty("instructions").GetString());
+    }
+
+    [Fact]
+    public async Task Sends_the_instructions_it_is_given()
+    {
+        var openRouter = new StandIn(HttpStatusCode.OK, """{"answers":{"same_answer":{"type":"noul","noul":0.03}}}""");
+
+        Assert.Equal(0.03, await Ask(openRouter, instructions: JevInstructions.SameReason));
+
+        using var sent = JsonDocument.Parse(openRouter.Body!);
+        Assert.Equal(JevInstructions.SameReason,
+            sent.RootElement.GetProperty("questions").GetProperty("same_answer").GetProperty("instructions").GetString());
     }
 
     [Theory]
