@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 using OneADay.Components.Pages;
 using OneADay.Models;
 using OneADay.Services;
@@ -420,32 +421,74 @@ public class TwentyFourBlitzPageTests : BunitContext
     private int Celebrations => JSInterop.Invocations["oadCelebrate"].Count;
 
     [Fact]
-    public async Task Confetti_fires_once_at_the_end_for_a_score_above_zero_and_never_over_a_hand()
+    public async Task Confetti_fires_for_each_hand_solved_or_rightly_called_and_again_at_the_end()
     {
-        // Per hand, it would cover the next one, which is already out.
+        // Author's request, 2026-12-09: each hand solved gets its confetti, as in the normal game,
+        // where a right call gets it too. Until then Blitz had it only at the end.
         var page = Playing(6, 6, 6, 6);
-        Solve(page, "6 + 6 + 6 + 6");
-        Deal(page, 1, 1, 1, 1);
-        page.Find("button.tf-call").Click();
+        Solve(page, "6 + 6 + 6");   // wrong: nothing
         Assert.Equal(0, Celebrations);
+        Solve(page, "6 + 6 + 6 + 6");
+        Assert.Equal(1, Celebrations);
+        Deal(page, 1, 1, 1, 1);
+        page.Find("button.tf-call").Click();   // right
+        Assert.Equal(2, Celebrations);
+        Deal(page, 6, 6, 6, 6);
+        page.Find("button.tf-call").Click();   // wrong
+        page.Find("button.tf-pass").Click();
+        Assert.Equal(2, Celebrations);
 
         await Tick(page, TimeSpan.FromMinutes(5));
 
-        Assert.Equal(1, Celebrations);
+        Assert.Equal("Time's up. You scored 1.", Text(page, ".tf-result"));
+        Assert.Equal(3, Celebrations);
     }
 
     [Fact]
-    public async Task A_game_that_ends_on_zero_gets_no_confetti()
+    public void A_hands_confetti_that_fails_breaks_nothing()
+    {
+        // A page offline, or the script missing: the point stands and play goes on.
+        JSInterop.SetupVoid("oadCelebrate").SetException(new JSException("oadCelebrate is not defined"));
+        var page = Playing(6, 6, 6, 6);
+
+        Solve(page, "6 + 6 + 6 + 6");
+        Deal(page, 1, 1, 1, 1);
+        page.Find("button.tf-call").Click();
+
+        Assert.Equal("2", Score(page));
+        Assert.Equal("Right, these four can't make 24. +1 point.", Message(page));
+    }
+
+    [Fact]
+    public void A_hands_confetti_never_holds_up_the_next_hand()
+    {
+        // Asked for once the next hand is out, so the hand and its message are drawn whatever the
+        // browser does with the confetti.
+        JSInterop.SetupVoid("oadCelebrate");   // never answered
+        var page = Playing(6, 6, 6, 6);
+
+        Solve(page, "6 + 6 + 6 + 6");
+        Assert.Equal("Correct! 6 + 6 + 6 + 6 = 24. +1 point.", Message(page));
+        Deal(page, 6, 6, 6, 6);
+        Solve(page, "6 + 6 + 6 + 6");
+
+        Assert.Equal("2", Score(page));
+        Assert.Equal(2, Celebrations);
+    }
+
+    [Fact]
+    public async Task A_game_that_ends_on_zero_gets_no_confetti_for_its_end()
     {
         var page = Playing(1, 1, 1, 1);
-        page.Find("button.tf-call").Click();
+        page.Find("button.tf-call").Click();   // right: the hand's own confetti
         Deal(page, 3, 3, 8, 8);
         page.Find("button.tf-call").Click();
+        Assert.Equal(1, Celebrations);
 
         await Tick(page, TimeSpan.FromMinutes(5));
 
         Assert.Equal("Time's up. You scored 0.", Text(page, ".tf-result"));
-        Assert.Equal(0, Celebrations);
+        Assert.Equal(1, Celebrations);
     }
 
     [Fact]
@@ -459,7 +502,7 @@ public class TwentyFourBlitzPageTests : BunitContext
         await Tick(page, TimeSpan.FromMinutes(5));
 
         Assert.Equal("Time's up. You scored 1.", Text(page, ".tf-result"));
-        Assert.Equal(1, Celebrations);
+        Assert.Equal(2, Celebrations);   // the hand's, and the end's
     }
 
     [Fact]
@@ -843,7 +886,7 @@ public class TwentyFourBlitzPageTests : BunitContext
         Assert.Null(Services.GetRequiredService<CurrentTeaserContext>().Hand);
         Assert.Equal([(me, 1)], Rows(_board.Blitz.AllTime));
         Assert.Equal((1, 1, (int?)1), (Today.BlitzGames, Today.BlitzPoints, Today.BlitzBest));
-        Assert.Equal(1, Celebrations);
+        Assert.Equal(2, Celebrations);   // the hand's, and the end's
 
         // Over on the server too.
         Deal(page, 1, 1, 1, 1);
@@ -919,7 +962,7 @@ public class TwentyFourBlitzPageTests : BunitContext
         Assert.Single(_clock.Running);
         Assert.Empty(_board.Blitz.AllTime);
         Assert.Equal((0, 1, 1), (Today.BlitzGames, Today.HandsSolved, Today.HandsPassed));
-        Assert.Equal(0, Celebrations);
+        Assert.Equal(1, Celebrations);   // the solved hand's; a restarted game gets none for its end
 
         // The fresh game is counted on its own when it ends.
         await Tick(page, TimeSpan.FromMinutes(5));

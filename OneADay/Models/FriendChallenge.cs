@@ -60,6 +60,17 @@ public static class FriendChallenge
             ? score
             : null;
 
+    /// <summary>
+    /// The link preview's title for a Blitz link (PRD 09): what a chat app shows under the message,
+    /// and all iMessage shows besides the picture, so the score to beat is in it.
+    /// </summary>
+    public static string BlitzCardTitle(int? toBeat) => toBeat is { } score
+        ? $"Can you beat {score.ToString(CultureInfo.InvariantCulture)} in 24 Blitz?"
+        : "Can you beat the clock in 24 Blitz?";
+
+    /// <summary>The link preview's description for a Blitz link: short enough for WhatsApp's two lines.</summary>
+    public const string BlitzCardDescription = "Make 24 from as many hands as you can in five minutes.";
+
     /// <summary>How a friend's game went against the score they were sent.</summary>
     public static string Verdict(int score, int toBeat)
     {

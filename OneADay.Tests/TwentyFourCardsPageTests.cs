@@ -822,7 +822,7 @@ public class TwentyFourCardsPageTests : BunitContext
         Assert.Equal(HandOnTable(page).Select(n => n.ToString()), Cards(page));   // the next hand, as dealt
         Assert.Equal("", Answer(page));
         Assert.False(Disabled(Card(page, 0)));
-        Assert.Equal(0, Celebrations);
+        Assert.Equal(1, Celebrations);   // each Blitz hand gets its confetti (author's request, 2026-12-09)
         Assert.Equal(1, Today.HandsSolved);
     }
 

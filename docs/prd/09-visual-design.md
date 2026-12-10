@@ -266,6 +266,14 @@ and a line saying what the site is lets someone decide before they tap.
   bold so it can still be read where Slack and Discord show the card small. iMessage shows
   only the picture and the title, so there the card is the only thing that says what the
   site is.
+- **A 24 Blitz link has its own words** *(OAD-42, 2026-12-09: the author asked whether a shared
+  link's preview says "can you beat this score")*. "Challenge a friend" after a Blitz game sends
+  `/twentyfour/blitz?beat=7`, and a chat may show the card and not the message, so the card
+  carries the score: title *Can you beat 7 in 24 Blitz?*, description *Make 24 from as many hands
+  as you can in five minutes.* A Blitz link without a score the page would read (none, or
+  anything but a whole number from 1 to 999) gets *Can you beat the clock in 24 Blitz?* with the
+  same description. Same picture, same site name. The daily challenge's share link is the home
+  page, whose card already invites ("Can you solve today's puzzle?"), so it keeps it.
 
 *History: the first version (2026-10-15) had the title "Stumpty — one puzzle a day", led the
 description with the puzzles and ended with "Free, with no account needed", and set the tagline
@@ -279,8 +287,9 @@ Rules:
 
 - **It's in the page as first sent.** The apps' servers read the page without running scripts,
   so the tags are in App's `<head>` (`Components/LinkPreview.razor`), not added by a page.
-- **The same for every page, and never today's puzzle.** A preview shows up in a chat before
-  anyone has chosen to look. Putting the question in it would spoil the puzzle and hand the bank
+- **The same for every page but 24 Blitz, and never today's puzzle.** A preview shows up in a chat before
+  anyone has chosen to look. Blitz's card reads only its own address and the score in it, checked
+  as the page checks it, so nothing else from an address is ever echoed into the page. Putting the question in it would spoil the puzzle and hand the bank
   out one teaser a day.
 - **The picture's address is absolute** (`https://stumpty.com/img/…`), because the apps fetch it
   from their own servers. It's built from `Site__BaseUrl`, the same setting the emails use, so a
@@ -392,6 +401,12 @@ exists, showing it again is nagging.
       tags are in App's `<head>`
 - [x] The link preview, checked against the running site as a link bot sees it: every page sends
       all the tags with no script run, and the picture's address returns the PNG
+- [x] **A Blitz link's card** (OAD-42) — `LinkPreviewTests`, each mutation-verified: `?beat=7` gives
+      *Can you beat 7 in 24 Blitz?* and Blitz's description, with the same picture; none, letters, 0,
+      1000, markup or another key gives the plain Blitz card and echoes nothing; the score is read as
+      the page reads it (any case, a trailing slash, the first of two); every other page,
+      `?beat=` or not, keeps the site's card. The running site's HTML checked with `curl` for `/`,
+      `?beat=7`, no score and a script tag (2026-12-09)
 - [ ] The link preview on the live site, in a preview checker and in a real chat — after the
       next deploy
 
