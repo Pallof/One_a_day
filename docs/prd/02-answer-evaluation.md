@@ -236,16 +236,34 @@ so there's no text to parse and nothing it can be talked into saying.
 - **Word and number questions:** does the answer mean the same as the accepted ones, even with
   other wording, spelling mistakes, extra words or units? So `right behind the leader` passes
   for `second`.
-- **Explanation questions:** the reason is what's graded. Does the answer give the same answer
-  *for the same reason*? A conclusion with no reason, or a reason that's wrong, vague or not
-  about the puzzle (a joke, an insult, filler, "because I said so"), is a no. Asked only the
-  first way, Jev judged the conclusion: on a yes-or-no question that wants the reason, where
-  every accepted answer starts with the same one-word conclusion, `no lol`, `no blah blah blah`
-  and `No. Trust me` scored 0.82 to 0.93 and passed (author's report, 2026-12-10). Asked this way, the same day, 10 wrong
-  or empty reasons scored 0.07 or less and 7 right ones in a player's own words 0.77 to 0.98; on
-  the three method questions, 18 wrong methods scored 0.07 or less and 11 of 12 right ones 0.74
-  to 0.98, much as before (the twelfth stops a step short and failed both ways). *Ruled wrong*
-  still catches the bare forms first, which saves asking.
+- **Explanation questions:** the method or the line of reasoning is what's graded. Does the
+  answer describe the same method as an accepted one, or walk through the same reasoning, even
+  briefly? Only the conclusion, a key claim stated without the reasoning that shows why it's
+  true, or a reason that's wrong, vague or not about the puzzle (a joke, an insult, filler,
+  "because I said so") is a no.
+  - *Why:* asked only the first way, Jev judged the conclusion. On a yes-or-no question that
+    wants the reason, where every accepted answer starts with the same one-word conclusion,
+    `no lol`, `no blah blah blah` and `No. Trust me` scored 0.82 to 0.93 and passed (author's
+    report, 2026-12-10).
+  - *The author's standard* (same day): a reason has to show the logic. A bare claim of the key
+    fact the logic ends on doesn't count, even when the fact is right. A first fix asked for
+    "the same key point", and Jev passed such claims at up to 0.96. So the wording now names a
+    claim without its reasoning as a no.
+  - *The accepted answers set the bar.* Jev passes anything that makes the same point as any one
+    accepted answer, so on an explanation question every accepted answer must itself show the
+    logic. The author trimmed that question's accepted answers to the ones that do (2026-12-10).
+  - *The trial* (2026-12-10, each answer asked twice): on that question, with its trimmed
+    answers, 23 or 24 of 28 answers that skip the logic failed, depending on the run. 7 of 8
+    right ones passed, at 0.76 to 0.97, and filler and jokes scored 0.05 or less. On the three
+    method questions it did as well as before or better: 11 of 12 right methods scored 0.74 to
+    0.99, and the twelfth stops a step short and fails either way. Wrong methods scored 0.10
+    or less.
+  - *What still gets through:* naming which cases drop out without saying why (0.92), and a few
+    claims of the key fact just over the bar (0.71 to 0.83). Raising the bar would catch the
+    claims, but it would also fail right methods that score 0.74 to 0.82, so it stays at 70.
+    A first try that asked for "the steps" failed short right methods, which is why a method
+    and reasoning are named separately.
+  - *Ruled wrong* still catches the bare forms first, which saves asking.
 
 **What Jev is sent:** the question, the author's accepted answers, what was typed, and the
 instructions above. No address, no visitor id. (The address counts the visitor's share of the day, in memory only, and
@@ -503,8 +521,9 @@ cases:
       only that exact wording is left out of a fingerprint; one short answer among the reasons
       brings the usual instructions back), `JevClientTests.cs` (the instructions given are the
       ones sent) and `JudgedAnswersAdminTests.cs` (the Accept box warns of it). Checked against
-      live Jev through the site's own code: all 17 trial answers to the yes-or-no question
-      graded as expected
+      live Jev through the site's own code, with the method-or-reasoning wording and the trimmed
+      accepted answers: 39 trial answers to the yes-or-no question, each asked twice, as in the
+      trial above
 - [x] **The request shape**, confirmed with a real key on 2026-10-28: `instructions` alone is
       enough (no `criteria`), the chance comes back at `answers.same_answer.noul`, and replies
       took 130 to 340 ms, well inside the 5 second wait
