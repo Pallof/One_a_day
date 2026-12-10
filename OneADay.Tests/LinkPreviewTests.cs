@@ -1,5 +1,6 @@
 using AngleSharp.Dom;
 using Bunit;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using OneADay.Components;
@@ -36,6 +37,67 @@ public class LinkPreviewTests : BunitContext
         Assert.Equal("A new brain teaser every day. Free, no ads, no account.", Meta(preview, "og:description"));
         // Search results and shared links describe the site in the same words.
         Assert.Equal(Meta(preview, "og:description"), Meta(preview, "description"));
+    }
+
+    /// <summary>The preview as sent for this address, after the site's own.</summary>
+    private IRenderedComponent<LinkPreview> At(string address)
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo(address);
+        return Render<LinkPreview>();
+    }
+
+    [Fact]
+    public void A_Blitz_challenge_link_says_the_score_to_beat()
+    {
+        // OAD-42: a chat may show the card and not the message, and iMessage shows only the picture
+        // and the title, so the score goes in the title.
+        var preview = At("twentyfour/blitz?beat=7");
+
+        Assert.Equal("Can you beat 7 in 24 Blitz?", Meta(preview, "og:title"));
+        Assert.Equal("Make 24 from as many hands as you can in five minutes.", Meta(preview, "og:description"));
+        Assert.Equal(Meta(preview, "og:description"), Meta(preview, "description"));
+        // The same picture and site name.
+        Assert.Equal("https://stumpty.com/img/stumpty-card.png", Meta(preview, "og:image"));
+        Assert.Equal("Stumpty", Meta(preview, "og:site_name"));
+    }
+
+    [Theory]
+    [InlineData("twentyfour/blitz")]
+    [InlineData("twentyfour/blitz?beat=abc")]
+    [InlineData("twentyfour/blitz?beat=0")]
+    [InlineData("twentyfour/blitz?beat=1000")]
+    [InlineData("twentyfour/blitz?beat=%3Cb%3E7%3C%2Fb%3E")]
+    [InlineData("twentyfour/blitz?score=7")]
+    public void A_Blitz_link_without_a_score_it_can_read_gets_Blitzs_card_and_echoes_nothing(string address)
+    {
+        var preview = At(address);
+
+        Assert.Equal("Can you beat the clock in 24 Blitz?", Meta(preview, "og:title"));
+        Assert.Equal("Make 24 from as many hands as you can in five minutes.", Meta(preview, "og:description"));
+    }
+
+    [Theory]
+    [InlineData("TwentyFour/Blitz?beat=7")]   // the router doesn't mind the case, so neither does the card
+    [InlineData("twentyfour/blitz/?beat=7")]
+    [InlineData("twentyfour/blitz?beat=7&beat=9")]   // the first, as the page reads it
+    public void The_score_is_read_as_the_page_reads_it(string address)
+    {
+        Assert.Equal("Can you beat 7 in 24 Blitz?", Meta(At(address), "og:title"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("?beat=7")]
+    [InlineData("twentyfour")]
+    [InlineData("twentyfour?beat=7")]
+    [InlineData("yesterday?beat=7")]
+    [InlineData("twentyfour/blitzes?beat=7")]
+    public void Every_other_page_keeps_the_sites_card(string address)
+    {
+        var preview = At(address);
+
+        Assert.Equal("Can you solve today's puzzle?", Meta(preview, "og:title"));
+        Assert.Equal("A new brain teaser every day. Free, no ads, no account.", Meta(preview, "og:description"));
     }
 
     [Fact]

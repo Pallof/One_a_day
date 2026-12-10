@@ -362,7 +362,9 @@ question *"that you can share to a friend to see if they can solve it"*, and the
     the archive [PRD 04](04-archive-and-discovery.md) took away *(author's decision,
     2026-12-09)*. A friend who opens it tomorrow gets tomorrow's puzzle; yesterday's answer is a
     click away, as for anyone. The link is absolute, from the address the visitor is on, and
-    previews with the site's picture ([PRD 09](09-visual-design.md#the-link-preview)).
+    previews with the site's picture and *"Can you solve today's puzzle?"*, which already reads
+    as the challenge ([PRD 09](09-visual-design.md#the-link-preview)). Blitz's link has a card of
+    its own, with the score.
 16. **On a touch screen with a share menu, the menu**, which can pass the link to any app.
     **Anywhere else, a laptop included, the words and the link are copied**, ready to paste, and
     the button says *"Link copied"* for four seconds. A laptop's share menu, where there is one,

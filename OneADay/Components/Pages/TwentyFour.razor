@@ -1125,10 +1125,11 @@
             await Metrics.TwentyFourAnswerAsync(check.IsCorrect);
         }
 
-        // Not in Blitz, where the next hand is already out: confetti over it would only be in the way.
-        if (check.IsCorrect && !Blitz)
+        // Blitz too, each hand (author's request, 2026-12-09; until then only at the end, as it falls
+        // over the next hand, which is already out by now).
+        if (check.IsCorrect)
         {
-            await JS.InvokeVoidAsync("oadCelebrate");
+            await CelebrateAsync();
         }
     }
 
@@ -1211,9 +1212,37 @@
 
         await Metrics.TwentyFourImpossibleAsync(right);
 
-        if (right && !Blitz)
+        if (right)
+        {
+            await CelebrateAsync();
+        }
+    }
+
+    /// <summary>
+    /// Confetti for a hand right, solved or rightly called impossible. In Blitz it's asked for only
+    /// once the next hand is dealt, so the hand is drawn whatever the browser does with it, and a
+    /// page gone or offline just misses it, as at a game's end.
+    /// </summary>
+    private async Task CelebrateAsync()
+    {
+        if (Blitz)
+        {
+            await CelebrateNowAsync();
+            return;
+        }
+        await JS.InvokeVoidAsync("oadCelebrate");
+    }
+
+    /// <summary>The confetti call, with nothing to say if the page has gone or is offline.</summary>
+    private async Task CelebrateNowAsync()
+    {
+        try
         {
             await JS.InvokeVoidAsync("oadCelebrate");
+        }
+        catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException or JSException)
+        {
+            // Played out with the page closed or offline; the score is in all the same.
         }
     }
 
@@ -1622,14 +1651,7 @@
         StateHasChanged();
         if (_game!.Score > 0)
         {
-            try
-            {
-                await JS.InvokeVoidAsync("oadCelebrate");
-            }
-            catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException or JSException)
-            {
-                // Played out with the page closed or offline; the score is in all the same.
-            }
+            await CelebrateNowAsync();
         }
     }
 

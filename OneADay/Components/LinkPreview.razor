@@ -1,18 +1,22 @@
+@using Microsoft.AspNetCore.WebUtilities
 @using Microsoft.Extensions.Options
 @inject IOptions<SiteOptions> Site
+@inject NavigationManager Nav
 
 @* What a messaging app shows when someone shares a link to the site (PRD 09). The apps' own
    servers read it, and they don't run scripts, so it has to be in the page as first sent —
    which is why it lives in App's <head> and not in a page.
 
-   The same for every page, and it never names today's puzzle: a preview turns up in a chat
+   The same for every page but 24 Blitz, whose "Challenge a friend" link carries the score to beat
+   (OAD-42): its card says so, as a chat may show the card and not the message, and iMessage shows
+   only the picture and the title. It never names today's puzzle: a preview turns up in a chat
    before anyone chose to look. The picture's address is absolute because the apps fetch it
    from their servers, not from the page. *@
-<meta name="description" content="@Description" />
+<meta name="description" content="@_description" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Stumpty" />
-<meta property="og:title" content="@Title" />
-<meta property="og:description" content="@Description" />
+<meta property="og:title" content="@_title" />
+<meta property="og:description" content="@_description" />
 <meta property="og:image" content="@Site.Value.Link(Assets["img/stumpty-card.png"])" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
@@ -32,4 +36,28 @@
     private const string ImageAlt =
         "Stumpty, a puzzled yellow duck sitting on a tree stump, beside the words " +
         "\"One puzzle a day. No hints, no archive.\"";
+
+    private string _title = Title;
+    private string _description = Description;
+
+    /// <summary>
+    /// The card for the address being sent: Blitz's, with the score from ?beat= checked the way the
+    /// page checks it, so nothing else from the address is ever echoed; everywhere else the site's.
+    /// </summary>
+    protected override void OnInitialized()
+    {
+        var relative = Nav.ToBaseRelativePath(Nav.Uri);
+        var cut = relative.IndexOf('?');
+        var path = (cut < 0 ? relative : relative[..cut]).TrimEnd('/');
+        if (!path.Equals("twentyfour/blitz", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        var query = QueryHelpers.ParseQuery(new Uri(Nav.Uri).Query);
+        var toBeat = query.TryGetValue(FriendChallenge.ScoreToBeatKey, out var beat)
+            ? FriendChallenge.ScoreToBeat(beat.FirstOrDefault())
+            : null;
+        _title = FriendChallenge.BlitzCardTitle(toBeat);
+        _description = FriendChallenge.BlitzCardDescription;
+    }
 }

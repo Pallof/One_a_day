@@ -295,8 +295,12 @@ Impossible verdict, cards and keypad.
 35. **The next hand comes at once** after a solve, a call or a pass, with a line saying how the
     last one went (*"Correct! 6 + 6 + 6 + 6 = 24. +1 point."*, *"It could be done. −1 point."*,
     *"Passed. 2 passes left."*). There's no *Deal a new hand*, and Blitz doesn't take over the
-    space bar. Confetti fires once, at the end, for a score above zero, since per-hand confetti
-    would cover the next hand.
+    space bar. **Confetti fires for each hand solved or rightly called impossible**, as in the
+    normal game (rule 8), asked for once the next hand is dealt, so the hand is drawn whatever the
+    browser does with it, and a page offline just misses it; and again at the end for a score above
+    zero *(author's request, 2026-12-09; until then only at the end, as per-hand confetti falls over
+    the next hand for a moment. The canvas takes no taps, so play goes on through it, and nothing
+    fires for anyone who asks for reduced motion)*.
 36. **It reveals no more than the normal game.** A wrong call says only that the hand could be
     done, and Pass says nothing about the hand.
 37. **Its own board**, *Blitz high scores*, kept by the normal board's rules: Today and All time,
@@ -355,7 +359,8 @@ Impossible verdict, cards and keypad.
     game is on; and never in the normal game. Play again puts it away until the next game ends.
 55. **The link carries the score** *(author's decision, 2026-12-09)*, so the friend sees it before
     Go: *"Your friend scored 7. Can you beat it?"* over *"Press Go..."*, in Blitz's blue, the
-    number in a ring. It goes once the countdown starts.
+    number in a ring. It goes once the countdown starts. The link's preview in a chat says it too:
+    *"Can you beat 7 in 24 Blitz?"* ([PRD 09](09-visual-design.md#the-link-preview)).
 56. **After the friend's game, the result says how it went**: *"Time's up. You scored 9. You beat
     your friend's 7!"* (in blue), *"You tied your friend's 7."* or *"Your friend's 7 still
     stands."* For every game on that visit; their own button then sends their own score back. A
@@ -725,8 +730,11 @@ taps don't zoom the page.
       own when unreadable, and a lost counter goes on past the highest number on either board
 - [x] The rules say what a game scores and how long it lasts, never fold that away, and still say
       nothing about fractions
-- [x] Confetti fires once, at the end, for a score above zero, never over a hand; "Time's up" shows
-      without waiting for it; Blitz hands count in the site metrics
+- [x] Confetti fires for each hand solved or rightly called, not for a wrong answer, a wrong call
+      or a pass, and again at the end for a score above zero (none for a game's end on 0); asked
+      for after the next hand is dealt; a confetti call that fails breaks nothing; "Time's up"
+      shows without waiting for it; Blitz hands count in the site metrics *(per-hand confetti from
+      2026-12-09, each mutation-verified)*
 - [x] A new player's first point deals the next hand before their browser has saved them, so a
       second Submit scores nothing more; time running out during that save still puts the score on
 - [x] The ticker follows the clock's whole seconds: a late tick sets the next for when the clock
