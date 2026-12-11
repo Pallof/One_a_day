@@ -38,6 +38,32 @@ public sealed class AnswerGraderTests : IDisposable
     }
 
     [Fact]
+    public async Task A_sure_lead_in_or_a_guess_is_looked_past_before_Jev_is_asked()
+    {
+        // Jev read "I'm pretty sure it's" as a guess and put right answers either side of the
+        // bar (found 2026-12-10). The checker takes it off first, so Jev never sees them.
+        _jev.Chance = _ => 0.66;
+        var planet = TeaserFactory.On("2026-08-21", "Which planet is closest to the sun?", answer: "Mercury");
+
+        Assert.True(await Grader().IsCorrectAsync(planet, "I'm pretty sure it's Mercury"));
+        Assert.True(await Grader().IsCorrectAsync(planet, "I’m certain it’s Mercury"));
+        Assert.True(await Grader().IsCorrectAsync(planet, "maybe Mercury"));
+        Assert.Empty(_jev.Asked);
+    }
+
+    [Fact]
+    public async Task The_authors_ruling_looks_past_a_lead_in_too()
+    {
+        _jev.Chance = _ => 0.95;
+        var planet = TeaserFactory.On("2026-08-21", "Which planet is closest to the sun?", answer: "Mercury");
+        planet.NotAccepted = "Venus";
+
+        Assert.False(await Grader().IsCorrectAsync(planet, "I'm pretty sure it's Venus"));
+        Assert.False(await Grader().IsCorrectAsync(planet, "probably Venus"));
+        Assert.Empty(_jev.Asked);
+    }
+
+    [Fact]
     public async Task Jev_can_pass_what_the_checker_turned_down_and_the_verdict_is_kept()
     {
         _jev.Chance = _ => 0.95;
