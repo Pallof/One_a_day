@@ -340,6 +340,62 @@ public class AnswerValidationTests
         Assert.False(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
 
     [Theory]
+    // A sure lead-in is looked past too. Left on, "I'm pretty sure it's" went to Jev, who read it
+    // as a guess and put right answers either side of the bar (found 2026-12-10)
+    [InlineData("a teapot", "I'm sure it's a teapot")]
+    [InlineData("a teapot", "I'm pretty sure it's a teapot")]
+    [InlineData("9; nine", "I’m pretty sure it’s nine")]           // a phone's curly apostrophes
+    [InlineData("a teapot", "Im pretty sure its a teapot")]     // or none at all
+    [InlineData("a teapot", "I'm fairly sure that it's a teapot")]
+    [InlineData("9", "pretty sure it's 9")]
+    [InlineData("9", "Pretty sure that it is 9")]
+    [InlineData("a teapot", "I'm certain it's a teapot")]
+    [InlineData("a teapot", "I’m certain that it’s a teapot")]
+    [InlineData("9", "I'm sure, 9")]
+    [InlineData("9", "I'm pretty sure the answer is 9")]
+    public void Accepts_answers_after_a_sure_lead_in(string storedAnswer, string submission) =>
+        Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // So is a guess: a bare "a teapot" is as much a guess as "maybe a teapot", so how sure
+    // it sounds doesn't change the answer (the author, 2026-12-11)
+    [InlineData("a teapot", "maybe a teapot")]
+    [InlineData("a teapot", "Maybe it's a teapot?")]
+    [InlineData("9", "probably 9")]
+    [InlineData("9", "it's probably 9")]
+    [InlineData("a teapot", "I guess a teapot")]
+    [InlineData("9; nine", "I guess that it's nine")]
+    [InlineData("a teapot", "could be a teapot")]
+    [InlineData("a teapot", "I'm not sure, a teapot")]
+    [InlineData("a teapot", "Im not sure that its a teapot")]
+    [InlineData("a teapot", "I’m not sure, maybe it’s a teapot")]   // three lead-ins, one at a time
+    public void Accepts_answers_after_a_guess(string storedAnswer, string submission) =>
+        Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // The rest still has to be an accepted answer on its own...
+    [InlineData("9", "I'm pretty sure it's 8")]
+    [InlineData("9", "I'm sure it's 9 or 10")]
+    [InlineData("a teapot", "I'm certain it's not a teapot")]
+    [InlineData("a teapot", "pretty sure it's a violin")]
+    [InlineData("a teapot", "maybe not a teapot")]
+    [InlineData("9", "probably 9 or 10")]
+    [InlineData("9", "I guess 8")]
+    [InlineData("a teapot", "could be a violin")]
+    [InlineData("a teapot", "I'm not sure, a teapot or a violin")]
+    // ...and only whole words come off: "surefire" keeps its "sure"
+    [InlineData("fire", "pretty surefire")]
+    public void A_lead_in_never_makes_a_wrong_answer_right(string storedAnswer, string submission) =>
+        Assert.False(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // Only at the start: after the answer the words stay on, as with every lead-in
+    [InlineData("a teapot", "A teapot, I'm pretty sure")]
+    [InlineData("a teapot", "a teapot maybe")]
+    public void Lead_in_words_after_the_answer_are_left_for_Jev(string storedAnswer, string submission) =>
+        Assert.False(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
     // Two typings of one answer share a key, so Jev is asked about it once...
     [InlineData("Right behind the leader!", "right behind the leader")]
     [InlineData("2 - 1", "2-1")]

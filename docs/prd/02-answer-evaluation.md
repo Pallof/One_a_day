@@ -106,10 +106,19 @@ One line of text. **Alternative accepted answers are separated by `;`** — e.g.
    accept `2:1`, `2-1` or `2+1`, nor `2.5` a `2/5` *(PR 74 review)*.
 10. **A lead-in before the answer is looked past.** If what was typed doesn't match, it's tried
     again without a lead-in at its start, one at a time: "the answer is", "my answer is",
-    "answer:", "I think (that)", "I believe (that)", "I'd say", "it's", "it is". So
-    `I think it's 9` passes for `9`. The rest still has to be an accepted answer on its own, so a
-    lead-in never makes a wrong answer right. Only whole words come off, so `itself` keeps its
-    `its`.
+    "answer:", "I think (that)", "I believe (that)", "I'd say", "it's", "it is", the sure ones,
+    "I'm sure (that)", "I'm pretty sure (that)", "I'm fairly sure (that)", "pretty sure (that)",
+    "I'm certain (that)", and the guesses, "maybe", "probably", "I guess (that)", "could be",
+    "I'm not sure (that)". So `I think it's 9`, `I'm pretty sure it's 9` and `maybe 9` all pass
+    for `9`, with a straight, curly or no apostrophe. How sure an answer sounds doesn't change it:
+    a bare `9` is as much a guess as `maybe 9`. The rest still has to be an accepted answer on its
+    own, so a lead-in never makes a wrong answer right (`maybe not a teapot`, `probably 9 or 10`
+    stay wrong), and the author's *Ruled wrong* list looks past it the same way. Only whole words
+    come off, so `itself` keeps its `its` and `surefire` its `sure`, and only at the start, so
+    `a teapot, I'm sure` is left as typed. The sure ones and the guesses were added when right
+    answers starting "I'm pretty sure it's" went to Jev, who read them as guesses and scored them
+    0.66 to 0.73, either side of the 0.70 bar *(found 2026-12-10; guesses added at the author's
+    word, 2026-12-11)*.
 
 > **Authoring guidance.** Store a **formula** only when the formula *is* the puzzle ("make 24 from
 > these numbers"). When the answer is a value, store the **number** — `0.333`, not `1/3` — or
@@ -488,6 +497,11 @@ cases:
 - [x] `TeaserBankTests.cs` — every question in the live bank, accepted phrasings and plausible
       wrong answers
 - [x] Rules 9 and 10, in `AnswerValidationTests.cs`, each mutation-verified on 2026-10-27
+- [x] **The sure lead-ins and the guesses** (rule 10), each case mutation-verified on 2026-12-11
+      (23 breaks, all caught): `AnswerValidationTests.cs` (each one before a right answer, with
+      and without "that", straight, curly or no apostrophe, three in a row; a wrong answer or two
+      answers after one; `surefire`; the words after the answer) and `AnswerGraderTests.cs` (Jev
+      isn't asked, and the author's ruling looks past one too)
 - [x] **A unit stuck to its number** (rule 4), `AnswerValidationTests.cs`, each case
       mutation-verified on 2026-12-08 (15 breaks, 14 caught; the other dropped a check that's
       redundant): wrong numbers with the unit stuck on, typed or stored, with a hyphen, a currency

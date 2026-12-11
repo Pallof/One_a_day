@@ -485,11 +485,17 @@ public class BrainTeaser
     }
 
     /// <summary>
-    /// Words people type before the answer itself: "the answer is", "I think", "it's". Only at
-    /// the start, and as whole words, so "itself" keeps its "its".
+    /// Words people type before the answer itself: "the answer is", "I think", "I'm pretty sure",
+    /// "maybe", "it's". Only at the start, and as whole words, so "itself" keeps its "its". How
+    /// sure they sound doesn't change the answer: a bare "a teapot" is as much a guess as
+    /// "maybe a teapot". Left on, "I'm pretty sure it's" sent right answers to Jev, who read it
+    /// as a guess and put them either side of the bar (found 2026-12-10).
     /// </summary>
     private static readonly Regex LeadIn = new(
-        @"^\s*(?:(?:the|my)\s+answer\s+is|answer\s+is|answer|i\s+think(?:\s+that)?|i\s+believe(?:\s+that)?|i[’']?d\s+say|it[’']?s|it\s+is)\b\s*[:=,]?\s*",
+        @"^\s*(?:(?:the|my)\s+answer\s+is|answer\s+is|answer|i\s+think(?:\s+that)?|i\s+believe(?:\s+that)?|i[’']?d\s+say|" +
+        @"(?:i[’']?m\s+(?:(?:pretty|fairly|not)\s+)?|pretty\s+)sure(?:\s+that)?|i[’']?m\s+certain(?:\s+that)?|" +
+        @"maybe|probably|i\s+guess(?:\s+that)?|could\s+be|" +
+        @"it[’']?s|it\s+is)\b\s*[:=,]?\s*",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>
