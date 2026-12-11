@@ -16,14 +16,18 @@ public sealed class FakeJudge : IAnswerJudge
     /// <summary>The accepted answers it was shown on the last question.</summary>
     public IReadOnlyList<string>? LastAccepted { get; private set; }
 
+    /// <summary>The instructions it was given on the last question.</summary>
+    public string? LastInstructions { get; private set; }
+
     /// <summary>When set, every verdict waits for it, as a visitor waits while Jev thinks.</summary>
     public TaskCompletionSource? Hold { get; set; }
 
     public async Task<double?> ChanceSameAnswerAsync(
-        string question, IReadOnlyList<string> accepted, string submission, CancellationToken cancellationToken)
+        string question, IReadOnlyList<string> accepted, string submission, string instructions, CancellationToken cancellationToken)
     {
         Asked.Add(submission);
         LastAccepted = accepted;
+        LastInstructions = instructions;
         if (Hold is { } hold)
         {
             await hold.Task;

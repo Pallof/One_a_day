@@ -55,7 +55,8 @@ public sealed class AnswerGrader(
             return false;
         }
 
-        var chance = await judge.ChanceSameAnswerAsync(teaser.Question, teaser.AcceptedAnswers(), submission, cancellationToken);
+        var chance = await judge.ChanceSameAnswerAsync(
+            teaser.Question, teaser.AcceptedAnswers(), submission, JevInstructions.For(teaser), cancellationToken);
         if (chance is not { } verdict)
         {
             // Not remembered: the same answer is asked about again next time.

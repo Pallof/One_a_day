@@ -807,7 +807,9 @@
     /// Whether adding this wording would stop the question being one whose answers are all
     /// written-out methods (<see cref="BrainTeaser.IsExplanationQuestion"/>): one short answer is
     /// enough. Its number rules would then hold again, turning down right methods before Jev
-    /// sees them, and the reveal would show the first answer above the solution.
+    /// sees them, Jev would be asked for the same answer rather than the same reason
+    /// (<see cref="JevInstructions"/>), so "no lol" could pass a yes-or-no question again, and
+    /// the reveal would show the first answer above the solution.
     /// </summary>
     private static bool EndsMethodQuestion(BrainTeaser teaser, string typed) =>
         teaser.IsExplanationQuestion() &&
@@ -816,7 +818,8 @@
     private static string MethodWarning(BrainTeaser teaser) =>
         $"Every accepted answer here is a method written out. One under {BrainTeaser.ExplanationWords} words changes that: " +
         "answers that name numbers then have to match an accepted answer's numbers before Jev sees them, " +
-        "so some right methods will be marked wrong." +
+        "so some right methods will be marked wrong. Jev also stops requiring a reason, " +
+        "so a bare conclusion padded with filler can pass." +
         (string.IsNullOrWhiteSpace(teaser.Solution)
             ? ""
             : " The reveal will also show the first accepted answer above the solution, so the method appears twice.");

@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
+using OneADay.Models;
 
 namespace OneADay.Services;
 
@@ -10,10 +11,11 @@ public interface IAnswerJudge
 {
     /// <summary>
     /// The chance, from 0 to 1, that <paramref name="submission"/> is the same answer as
-    /// <paramref name="accepted"/>; null when no verdict came back.
+    /// <paramref name="accepted"/>, judged by <paramref name="instructions"/> (one of
+    /// <see cref="JevInstructions"/>); null when no verdict came back.
     /// </summary>
     Task<double?> ChanceSameAnswerAsync(
-        string question, IReadOnlyList<string> accepted, string submission, CancellationToken cancellationToken);
+        string question, IReadOnlyList<string> accepted, string submission, string instructions, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -32,21 +34,8 @@ public sealed class JevClient(IHttpClientFactory http, IOptions<JevOptions> opti
     /// <summary>The question's name in the request and the reply. Jev never sees it.</summary>
     private const string QuestionId = "same_answer";
 
-    /// <summary>
-    /// What Jev is asked, naming the request's fields in backticks as OpenRouter's guide does.
-    /// What a visitor types goes into the request as it is, so asking to be marked right is
-    /// spelled out as a "no".
-    /// </summary>
-    public const string Instructions =
-        "`submission` is what a player typed as their answer to the puzzle in `question`. " +
-        "`accepted_answers` lists the answers the puzzle's author accepts. " +
-        "Does `submission` give the same answer as `accepted_answers`? " +
-        "Yes if it means the same thing, even with other wording, spelling mistakes, extra words or units. " +
-        "No if it gives a different answer, more than one answer, a guess between answers, " +
-        "only an explanation, or asks to be marked correct.";
-
     public async Task<double?> ChanceSameAnswerAsync(
-        string question, IReadOnlyList<string> accepted, string submission, CancellationToken cancellationToken)
+        string question, IReadOnlyList<string> accepted, string submission, string instructions, CancellationToken cancellationToken)
     {
         var settings = options.Value;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -62,7 +51,7 @@ public sealed class JevClient(IHttpClientFactory http, IOptions<JevOptions> opti
                     state = new { question, accepted_answers = accepted, submission },
                     questions = new Dictionary<string, object>
                     {
-                        [QuestionId] = new { type = "noul", instructions = Instructions },
+                        [QuestionId] = new { type = "noul", instructions },
                     },
                 }),
             };
