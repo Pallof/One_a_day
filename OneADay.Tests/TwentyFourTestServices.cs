@@ -17,6 +17,9 @@ public sealed class InMemoryPlayerStorage : ITwentyFourPlayerStorage
     /// <summary>When set, reads work but saving throws this: storage that's full or read-only.</summary>
     public Exception? FailWritesWith { get; set; }
 
+    /// <summary>When set, a save is kept and then throws this: the browser kept it, but its reply was lost.</summary>
+    public Exception? LoseWriteRepliesWith { get; set; }
+
     /// <summary>When set, a read waits for it: a browser slow to answer.</summary>
     public TaskCompletionSource? Hold { get; set; }
 
@@ -43,6 +46,10 @@ public sealed class InMemoryPlayerStorage : ITwentyFourPlayerStorage
             throw failure;
         }
         Player = player;
+        if (LoseWriteRepliesWith is { } lost)
+        {
+            throw lost;
+        }
     }
 }
 

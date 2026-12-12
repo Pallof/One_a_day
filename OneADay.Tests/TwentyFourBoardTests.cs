@@ -321,6 +321,225 @@ public class TwentyFourBoardTests : IDisposable
         Assert.Contains(log.Entries, e => e.Level == LogLevel.Error && e.Message.Contains(Path.GetFileName(aside)));
     }
 
+    // ---- choosing an animal (author's decision, 2026-12-11) ----------------------------
+
+    [Fact]
+    public void Choosing_an_animal_renames_the_players_rows_on_both_boards_and_no_one_elses()
+    {
+        var board = NewBoard();
+        board.Record(Ann, 5);
+        board.Record(Bo, 3);
+        board.Blitz.Record(Ann, 7);
+
+        var fox = board.Choose(Ann, "Fox")!;
+        board.Rename(fox);
+
+        Assert.Equal("Fox 1", fox.Name);
+        Assert.Equal([(fox, 5), (Bo, 3)], Rows(board.AllTime));
+        Assert.Equal([(fox, 5), (Bo, 3)], Rows(board.Today));
+        Assert.Equal([(fox, 7)], Rows(board.Blitz.AllTime));
+        Assert.Equal([(fox, 7)], Rows(board.Blitz.Today));
+        Assert.Contains("\"Name\": \"Fox 1\"", _env.ReadDataFile(TwentyFourBoard.FileName));
+        Assert.Contains("\"Name\": \"Fox 1\"", _env.ReadDataFile(TwentyFourBoard.BlitzFileName));
+    }
+
+    [Fact]
+    public void A_chosen_animal_survives_a_restart()
+    {
+        var board = NewBoard();
+        board.Record(Ann, 5);
+        board.Rename(board.Choose(Ann, "Fox")!);
+
+        var reloaded = NewBoard();
+
+        Assert.Equal("Fox 1", reloaded.AllTime.Single().Player.Name);
+        Assert.Equal("Fox", reloaded.Known(Ann).Animal);
+    }
+
+    [Fact]
+    public void Only_an_animal_on_the_list_can_be_chosen()
+    {
+        var board = NewBoard();
+
+        Assert.Null(board.Choose(Ann, "Dragon"));
+        Assert.Null(board.Choose(Ann, "fox"));     // spelled as on the list, or not at all
+        Assert.Null(board.Choose(Ann, " Fox"));
+        Assert.Null(board.Choose(Ann, ""));
+        Assert.Null(board.Choose(Ann, null));
+        Assert.Equal("Fox", board.Choose(Ann, "Fox")!.Animal);
+    }
+
+    [Fact]
+    public void A_player_chooses_once_even_with_a_copy_kept_from_before()
+    {
+        var board = NewBoard();
+        board.Record(Ann, 5);
+        var fox = board.Choose(Ann, "Fox")!;
+        board.Rename(fox);
+
+        Assert.Null(board.Choose(fox, "Owl"));   // chosen, and they know it
+        Assert.Null(board.Choose(Ann, "Owl"));   // their player from before they chose, kept and put back
+        Assert.Equal(fox, board.Known(Ann));     // ... comes back under the animal they chose
+        Assert.Equal(Bo, board.Known(Bo));       // someone who hasn't chosen is as they were
+        Assert.Equal("Owl", board.Choose(Bo, "Owl")!.Animal);
+    }
+
+    [Fact]
+    public void A_player_known_only_on_the_Blitz_board_has_chosen_too()
+    {
+        var board = NewBoard();
+        board.Blitz.Record(Ann, 4);
+        board.Rename(board.Choose(Ann, "Fox")!);
+
+        var reloaded = NewBoard();   // after a restart only the rows remember
+
+        Assert.Null(reloaded.Choose(Ann, "Owl"));
+        Assert.Equal("Fox", reloaded.Known(Ann).Animal);
+    }
+
+    [Fact]
+    public void After_a_restart_the_rows_alone_keep_a_player_to_one_choice()
+    {
+        var board = NewBoard();
+        board.Record(Ann, 5);
+        board.Rename(board.Choose(Ann, "Fox")!);
+
+        var reloaded = NewBoard();
+
+        Assert.Null(reloaded.Choose(Ann, "Owl"));              // a copy from before choosing, put back
+        Assert.Equal("Fox", reloaded.Known(Ann).Animal);
+        Assert.Equal("Hare", reloaded.Choose(Bo, "Hare")!.Animal);
+    }
+
+    [Fact]
+    public void A_page_open_since_the_choice_doesnt_bring_the_old_name_back()
+    {
+        // A second tab still holds the player as they were before they chose, and scores.
+        var board = NewBoard();
+        board.Record(Ann, 2);
+        board.Blitz.Record(Ann, 2);
+        var fox = board.Choose(Ann, "Fox")!;
+        board.Rename(fox);
+
+        board.Record(Ann, 6);
+        board.RecordBlitz(Ann, 9);
+
+        Assert.Equal([(fox, 6)], Rows(board.AllTime));
+        Assert.Equal([(fox, 9)], Rows(board.Blitz.AllTime));
+    }
+
+    [Fact]
+    public void A_page_open_since_the_choice_keeps_the_chosen_name_on_a_board_they_werent_on()
+    {
+        // The site remembers the choice, not only the rows: a Blitz tab opened before Ann chose
+        // ends a game, and she had no Blitz row to carry her animal (cold review, 2026-12-11).
+        var board = NewBoard();
+        board.Record(Ann, 2);
+        var fox = board.Choose(Ann, "Fox")!;
+        board.Rename(fox);
+        var owl = board.Choose(Bo, "Owl")!;   // Bo is on no board at all when he chooses
+        board.Rename(owl);
+
+        board.RecordBlitz(Ann, 4);
+        board.Record(Bo, 3);
+
+        Assert.Equal([(fox, 4)], Rows(board.Blitz.AllTime));
+        Assert.Equal([(Bo with { Animal = "Owl" }, 3), (fox, 2)], Rows(board.AllTime));
+    }
+
+    [Fact]
+    public void One_choice_at_a_time_and_one_the_browser_didnt_keep_can_be_made_again()
+    {
+        // Two quick clicks, or two tabs, while the browser is still saving the first.
+        var board = NewBoard();
+
+        var fox = board.Choose(Ann, "Fox")!;
+        Assert.Null(board.Choose(Ann, "Owl"));
+
+        board.Abandon(fox);   // the browser didn't keep it
+        var owl = board.Choose(Ann, "Owl")!;
+        board.Rename(owl);
+
+        Assert.Null(board.Choose(Ann, "Fox"));
+        Assert.Equal(owl, board.Known(Ann));
+        Assert.Equal("Hare", board.Choose(Bo, "Hare")!.Animal);   // someone else's choice is their own
+    }
+
+    [Fact]
+    public void The_boards_choice_wins_over_another_kept_by_the_browser()
+    {
+        var board = NewBoard();
+        board.Record(Ann, 5);
+        board.Rename(board.Choose(Ann, "Fox")!);
+
+        Assert.Equal("Fox", NewBoard().Known(Ann with { Animal = "Owl" }).Animal);   // the rows, after a restart
+        Assert.Equal("Fox", board.Known(Ann with { Animal = "Owl" }).Animal);        // and the site, before one
+    }
+
+    [Fact]
+    public void Renaming_a_player_who_hasnt_chosen_changes_nothing()
+    {
+        var board = NewBoard();
+        board.Record(Ann, 5);
+
+        board.Rename(Ann);
+
+        Assert.Equal(Ann, board.Known(Ann));
+        Assert.Equal("Bison", board.Choose(Ann, "Bison")!.Animal);
+    }
+
+    [Fact]
+    public void A_board_file_from_before_choosing_reads_with_every_name_as_it_was()
+    {
+        // As the live boards were written before this change: no Animal anywhere.
+        var id = Guid.Parse("3f2b8c1e-9d4a-4e6f-8a2b-5c7d9e1f3a4b");
+        var row = $$"""{ "Player": { "Id": "{{id}}", "Number": 17, "Name": "Penguin 17" }, "Run": 6, "ReachedAtUtc": "2026-10-29T18:00:00Z" }""";
+        _env.WriteDataFile(TwentyFourBoard.FileName, $$"""{ "Day": "2026-10-29", "Today": [{{row}}], "AllTime": [{{row}}] }""");
+
+        var board = NewBoard();
+
+        var player = board.AllTime.Single().Player;
+        Assert.Equal((id, 17, (string?)null, "Penguin 17"), (player.Id, player.Number, player.Animal, player.Name));
+        Assert.Equal("Penguin 17", board.Today.Single().Player.Name);
+    }
+
+    [Theory]
+    [InlineData("""{ "Id": "3f2b8c1e-9d4a-4e6f-8a2b-5c7d9e1f3a4b", "Number": 17 }""", false)]
+    [InlineData("""{ "id": "3f2b8c1e-9d4a-4e6f-8a2b-5c7d9e1f3a4b", "number": 17 }""", true)]
+    public void A_player_kept_by_a_browser_before_choosing_reads_with_no_animal(string json, bool web)
+    {
+        // The browser's own storage serialises the player; either casing of an old one must read.
+        var options = web ? new JsonSerializerOptions(JsonSerializerDefaults.Web) : new JsonSerializerOptions();
+
+        var player = JsonSerializer.Deserialize<TwentyFourPlayer>(json, options)!;
+
+        Assert.Equal((17, (string?)null, false, "Penguin 17"), (player.Number, player.Animal, player.HasChosen, player.Name));
+    }
+
+    [Fact]
+    public void A_choice_with_no_rows_to_rename_saves_nothing()
+    {
+        var board = NewBoard();
+        board.Rename(board.Choose(Ann, "Fox")!);
+
+        Assert.False(File.Exists(Path.Combine(_env.ContentRootPath, "App_Data", TwentyFourBoard.FileName)));
+        Assert.False(File.Exists(Path.Combine(_env.ContentRootPath, "App_Data", TwentyFourBoard.BlitzFileName)));
+    }
+
+    [Fact]
+    public void A_chosen_animal_is_saved_on_its_row_and_a_row_without_one_has_no_such_field()
+    {
+        var board = NewBoard();
+        board.Record(Ann, 5);
+        board.Record(Bo, 3);
+        board.Rename(board.Choose(Ann, "Fox")!);
+
+        var json = _env.ReadDataFile(TwentyFourBoard.FileName);
+
+        Assert.Equal(2, Regex.Matches(json, "\"Animal\": \"Fox\"").Count);   // today's row and all time's
+        Assert.Equal(2, Regex.Matches(json, "\"Animal\"").Count);             // and Bo's rows have none
+    }
+
     public void Dispose() => _env.Dispose();
 }
 
@@ -339,12 +558,60 @@ public class PlayerNameTests
     }
 
     [Fact]
-    public void Every_animal_turns_up_and_only_those()
+    public void Every_starting_animal_turns_up_and_only_those()
     {
         var animals = Enumerable.Range(0, 5000)
             .Select(_ => PlayerName.For(Guid.NewGuid(), 1).Split(' ')[0])
             .ToHashSet();
 
-        Assert.Equal(PlayerName.Animals.Order(), animals.Order());
+        Assert.Equal(PlayerName.Given.Order(), animals.Order());
+    }
+
+    [Fact]
+    public void The_starting_animals_never_change()
+    {
+        // A player who hasn't chosen gets their animal from this list by their id: a word added,
+        // taken off or moved would rename them. Choices go on the other list.
+        Assert.Equal(
+            [
+                "Duck", "Otter", "Badger", "Heron", "Fox", "Owl", "Hare", "Wren",
+                "Robin", "Finch", "Puffin", "Lynx", "Panda", "Koala", "Gecko", "Newt",
+                "Llama", "Bison", "Crane", "Goose", "Swan", "Falcon", "Hedgehog", "Walrus",
+                "Marmot", "Lemur", "Tapir", "Ibex", "Seal", "Moose", "Penguin", "Sparrow",
+            ],
+            PlayerName.Given);
+    }
+
+    [Fact]
+    public void The_animals_to_choose_from_are_plain_words_in_order_and_include_every_starting_one()
+    {
+        var animals = PlayerName.Animals;
+
+        Assert.Equal(animals.Order(StringComparer.Ordinal), animals);   // in order, for finding one
+        Assert.Equal(animals.Length, animals.Distinct().Count());
+        Assert.Empty(PlayerName.Given.Except(animals));
+        Assert.True(animals.Length >= 4 * PlayerName.Given.Length, $"only {animals.Length} animals");
+        Assert.All(animals, a => Assert.Matches("^[A-Z][a-z]{1,10}$", a));   // one word, short enough for a board row
+    }
+
+    [Fact]
+    public void A_chosen_animal_names_the_player_and_their_number_stays()
+    {
+        var id = Guid.Parse("3f2b8c1e-9d4a-4e6f-8a2b-5c7d9e1f3a4b");
+
+        Assert.Equal("Fox 17", new TwentyFourPlayer(id, 17, "Fox").Name);
+        Assert.True(new TwentyFourPlayer(id, 17, "Fox").HasChosen);
+        Assert.False(new TwentyFourPlayer(id, 17).HasChosen);
+    }
+
+    [Fact]
+    public void An_animal_taken_off_the_list_goes_back_to_the_starting_one()
+    {
+        // So a word found to be a poor choice can be taken off the board. The choice stays used.
+        var id = Guid.Parse("3f2b8c1e-9d4a-4e6f-8a2b-5c7d9e1f3a4b");
+        var player = new TwentyFourPlayer(id, 17, "Dragon");
+
+        Assert.Equal("Penguin 17", player.Name);
+        Assert.True(player.HasChosen);
     }
 }

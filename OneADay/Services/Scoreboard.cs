@@ -102,7 +102,8 @@ public sealed class Scoreboard
 
     /// <summary>
     /// The player's run (or Blitz score) has reached this. Goes on either list it earns a place
-    /// on, and saves only when one changed.
+    /// on, and saves only when one changed. The game goes through <see cref="TwentyFourBoard"/>,
+    /// which puts the player under the animal they chose.
     /// </summary>
     public void Record(TwentyFourPlayer player, int run)
     {
@@ -122,17 +123,57 @@ public sealed class Scoreboard
 
             // A new object, never the old one changed, so a list handed out stays as it was.
             _data = new BoardData { Day = day, Today = newToday ?? today, AllTime = newAllTime ?? _data.AllTime };
-            try
+            SaveLocked();
+        }
+    }
+
+    /// <summary>
+    /// The animal this player's rows show they chose, or null when there's none: they haven't
+    /// chosen, or have no row here. Any row counts, even one from a day that's over.
+    /// </summary>
+    internal string? ChosenAnimal(Guid player)
+    {
+        lock (_lock)
+        {
+            return _data.Today.Concat(_data.AllTime)
+                .FirstOrDefault(e => e.Player.Id == player && e.Player.HasChosen)?.Player.Animal;
+        }
+    }
+
+    /// <summary>
+    /// The player has chosen their animal: their rows go under their new name, in place, and the
+    /// board saves only when one changed.
+    /// </summary>
+    internal void Rename(TwentyFourPlayer player)
+    {
+        lock (_lock)
+        {
+            if (!_data.Today.Concat(_data.AllTime).Any(e => e.Player.Id == player.Id && e.Player != player))
             {
-                AtomicFile.WriteAllText(_filePath, JsonSerializer.Serialize(_data, JsonOptions));
+                return;
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                // A full disk, say. The board is a game's: the player's page carries on, and the
-                // runs held in memory are saved with the next one that changes the board.
-                _log.LogWarning("Couldn't save the Twenty Four board {File} ({Error}). It's kept until the next restart.",
-                    Path.GetFileName(_filePath), e.GetType().Name);
-            }
+            List<BoardEntry> Renamed(List<BoardEntry> rows) =>
+                rows.Select(e => e.Player.Id == player.Id ? e with { Player = player } : e).ToList();
+
+            // A new object, never the old one changed, so a list handed out stays as it was.
+            _data = new BoardData { Day = _data.Day, Today = Renamed(_data.Today), AllTime = Renamed(_data.AllTime) };
+            SaveLocked();
+        }
+    }
+
+    /// <summary>Writes the board to its file. Called holding the lock.</summary>
+    private void SaveLocked()
+    {
+        try
+        {
+            AtomicFile.WriteAllText(_filePath, JsonSerializer.Serialize(_data, JsonOptions));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // A full disk, say. The board is a game's: the player's page carries on, and the
+            // runs held in memory are saved with the next one that changes the board.
+            _log.LogWarning("Couldn't save the Twenty Four board {File} ({Error}). It's kept until the next restart.",
+                Path.GetFileName(_filePath), e.GetType().Name);
         }
     }
 

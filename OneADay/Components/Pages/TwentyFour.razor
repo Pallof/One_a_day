@@ -381,7 +381,42 @@
         <div id="tf-board-body" hidden="@(!_boardOpen)">
             @if (_player is { } me)
             {
-                <p class="tf-board-note">You play as <strong>@me.Name</strong>.</p>
+                @* The keyboard comes here once the picker closes, so a screen reader reads out the
+                   name as it now is. *@
+                <div class="tf-me">
+                    <p class="tf-board-note" tabindex="-1" @ref="_meNote">You play as <strong>@me.Name</strong>.</p>
+                    @if (!me.HasChosen && !_choosing)
+                    {
+                        <button type="button" class="tf-choose-open" @onclick="OpenChoice">Choose your animal</button>
+                    }
+                </div>
+                @* One choice each, new players and old alike (author's decision, 2026-12-11). From a list,
+                   never typed, so nothing a visitor types reaches anyone else's screen. The number stays,
+                   so no two players share a name. *@
+                @if (_choosing && !me.HasChosen)
+                {
+                    <div class="tf-choose">
+                        <label for="tf-animal">Your animal</label>
+                        <div class="tf-choose-row">
+                            <select id="tf-animal" aria-describedby="tf-choose-once" @bind="_choice" @ref="_animalPicker">
+                                <option value="">Pick one</option>
+                                @foreach (var animal in PlayerName.Animals)
+                                {
+                                    <option value="@animal">@animal</option>
+                                }
+                            </select>
+                            <button type="button" class="tf-choose-keep" disabled="@(!PlayerName.IsAnimal(_choice) || _saving)"
+                                    @onclick="ChooseAsync">
+                                @(PlayerName.IsAnimal(_choice) ? $"Play as {_choice} {me.Number}" : "Choose")
+                            </button>
+                            <button type="button" class="tf-choose-cancel" @onclick="CloseChoice">Cancel</button>
+                        </div>
+                        <p id="tf-choose-once" class="tf-choose-once">You can only choose once. Your number stays @me.Number.</p>
+                    </div>
+                }
+                @* On the page while there's a player, empty until there's something to say, so a screen
+                   reader is listening when there is. *@
+                <p class="tf-choose-note" role="status">@_choiceNote</p>
             }
             else if (_browserAnswered && !_triedJoining)
             {
@@ -499,6 +534,30 @@
 
     /// <summary>A new player was asked for this visit. Once, whether or not the browser kept it.</summary>
     private bool _triedJoining;
+
+    /// <summary>The animal picker is open, under "You play as".</summary>
+    private bool _choosing;
+
+    /// <summary>The animal picked in the picker, not yet kept. Empty until one is.</summary>
+    private string _choice = string.Empty;
+
+    /// <summary>Why the last choice wasn't kept, for the player. Null when there's nothing to say.</summary>
+    private string? _choiceNote;
+
+    /// <summary>A choice is being saved: a second click mustn't make a second choice meanwhile.</summary>
+    private bool _saving;
+
+    /// <summary>
+    /// Where the keyboard goes once the picker opens or closes, as what was pressed has gone: the
+    /// picker, or the name line. Never back to "Choose your animal": focus put there after a click
+    /// would count as the keyboard's, and the space bar would open the picker again instead of
+    /// dealing (cold review, 2026-12-11).
+    /// </summary>
+    private enum ChoiceFocus { None, Picker, Name }
+
+    private ChoiceFocus _focusChoice;
+    private ElementReference _meNote;
+    private ElementReference _animalPicker;
 
     /// <summary>The Blitz game on, or last played this visit. Null until Go.</summary>
     private BlitzGame? _game;
@@ -866,6 +925,21 @@
             }
         }
 
+        if (_focusChoice is not ChoiceFocus.None)
+        {
+            var focus = _focusChoice;
+            _focusChoice = ChoiceFocus.None;
+            try
+            {
+                await (focus == ChoiceFocus.Picker ? _animalPicker : _meNote).FocusAsync(preventScroll: true);
+            }
+            catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException or JSException
+                                          or InvalidOperationException)
+            {
+                // The page went: nothing to focus.
+            }
+        }
+
         if (_focusGo)
         {
             _focusGo = false;
@@ -945,7 +1019,8 @@
         {
             if (await PlayerIds.ReadAsync() is { Number: > 0 } stored && stored.Id != Guid.Empty)
             {
-                _player = stored;
+                _player = Board.Known(stored);
+                await SettleChoiceAsync(stored);
             }
             _browserAnswered = true;
         }
@@ -964,6 +1039,33 @@
         if (_player is { } player && _run > 0)
         {
             Board.Record(player, _run);
+        }
+    }
+
+    /// <summary>
+    /// Puts what the browser and the boards know of the player's choice in step, once the page has
+    /// the player as the boards know them. Their rows go under the animal they chose, as a choice
+    /// whose reply was lost, or a page open since, may have left them under the old name. And a
+    /// browser holding a copy from before, or another choice, gets the boards' one back.
+    /// </summary>
+    private async Task SettleChoiceAsync(TwentyFourPlayer stored)
+    {
+        if (_player is not { HasChosen: true } player)
+        {
+            return;
+        }
+        Board.Rename(player);
+        if (player != stored)
+        {
+            try
+            {
+                await PlayerIds.WriteAsync(player);
+            }
+            catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException or InvalidOperationException
+                                          or JSException)
+            {
+                // It's put right on the next visit; the boards hold the choice meanwhile.
+            }
         }
     }
 
@@ -1041,6 +1143,102 @@
         {
             // The browser won't keep it. Its number goes unused.
         }
+    }
+
+    /// <summary>Opens the animal picker, for a player who hasn't chosen yet.</summary>
+    private void OpenChoice()
+    {
+        if (_player is not { HasChosen: false })
+        {
+            return;
+        }
+        _choosing = true;
+        _choice = string.Empty;
+        _choiceNote = null;
+        _focusChoice = ChoiceFocus.Picker;
+    }
+
+    /// <summary>Closes the picker, choosing nothing.</summary>
+    private void CloseChoice()
+    {
+        _choosing = false;
+        _focusChoice = ChoiceFocus.Name;
+    }
+
+    /// <summary>
+    /// Keeps the animal picked: in the browser first, then on the boards. One choice each (author's
+    /// decision, 2026-12-11), so a player who has chosen, here, in another tab, or as the boards
+    /// show, can't choose again, nor make two choices with two quick clicks. Only a choice the
+    /// browser keeps goes on the boards: otherwise the player's next visit would bring back their
+    /// old name, and another choice with it.
+    /// </summary>
+    private async Task ChooseAsync()
+    {
+        if (_saving || !_choosing || _player is not { } me)
+        {
+            return;
+        }
+        _saving = true;
+        _choiceNote = null;
+        try
+        {
+            // Read afresh: another tab may have chosen since this page read the player.
+            var stored = await PlayerIds.ReadAsync();
+            if (stored is not null && stored.Id != me.Id)
+            {
+                _choiceNote = "This browser plays as someone else now. Reload the page to see who.";
+                CloseChosen();
+                return;
+            }
+            var known = Board.Known(stored is { HasChosen: true } ? stored : me);
+            if (known.HasChosen)
+            {
+                // A choice whose reply was lost lands here on the next try, so its rows follow now.
+                _player = known;
+                await SettleChoiceAsync(stored ?? me);
+                _choiceNote = "You've already chosen your animal.";
+                CloseChosen();
+                return;
+            }
+            if (Board.Choose(known, _choice) is not { } chosen)
+            {
+                // Being chosen in another tab, or not an animal on the list: only a page that's
+                // been tampered with sends one of those.
+                _choiceNote = PlayerName.IsAnimal(_choice) ? "Your animal is being chosen in another tab." : null;
+                CloseChosen();
+                return;
+            }
+            try
+            {
+                await PlayerIds.WriteAsync(chosen);
+            }
+            catch
+            {
+                Board.Abandon(chosen);
+                throw;
+            }
+            _player = chosen;
+            Board.Rename(chosen);
+            CloseChosen();
+        }
+        catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException or InvalidOperationException
+                                      or JSException)
+        {
+            // The browser didn't say it kept it: the player stays as they were, with their choice
+            // still to make. If it was kept after all, the boards catch up at the next read.
+            _choiceNote = "Your browser didn't save that, so your animal hasn't changed. Try again later.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    /// <summary>Closes the picker after a choice, kept or not, with the keyboard on the name line.</summary>
+    private void CloseChosen()
+    {
+        _choosing = false;
+        _focusChoice = ChoiceFocus.Name;
     }
 
     /// <summary>One more hand in a row, onto the board if it earns a place.</summary>
@@ -1669,7 +1867,7 @@
         StopGame();
         if (_player is { } player)
         {
-            Board.Blitz.Record(player, _game!.Score);
+            Board.RecordBlitz(player, _game!.Score);
         }
     }
 
@@ -1705,7 +1903,7 @@
         await JoinAsync();
         if (_gameEnded && _player is { } player)
         {
-            Board.Blitz.Record(player, _game!.Score);
+            Board.RecordBlitz(player, _game!.Score);
         }
     }
 

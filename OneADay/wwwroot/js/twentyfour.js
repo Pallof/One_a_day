@@ -32,10 +32,10 @@ window.oadTwentyFour = {
                 return;
             }
             // Never steal the space bar from someone typing — the expression box
-            // needs it ("3 + 5"), as does any other field on the page.
+            // needs it ("3 + 5"), as does any other field on the page, the animal picker among them.
             const active = document.activeElement;
             const tag = active ? active.tagName.toLowerCase() : '';
-            if (tag === 'input' || tag === 'textarea' || (active && active.isContentEditable)) {
+            if (tag === 'input' || tag === 'textarea' || tag === 'select' || (active && active.isContentEditable)) {
                 return;
             }
             // Nor from a button reached with the keyboard, whose own press space is: "How to play"
