@@ -71,23 +71,33 @@ One line of text. **Alternative accepted answers are separated by `;`** — e.g.
 6. **Formulas are matched whole.** An answer with several or nested brackets — `5*(5-(1/5))` —
    is **not** split by rule 5, so a fragment such as `5` is rejected.
 7. **Formulas compare by what they work out to — but must use exactly the numbers given.** The
-   site does the arithmetic (`+ - * /`, brackets, decimals, minus signs, `×` `÷`, and implied
-   multiplication like `5(5-1/5)`) and accepts a formula only when it **both** reaches the
-   author's value **and** uses exactly the same numbers, each as many times.
+   site does the arithmetic (`+ - * /`, brackets, decimals, minus signs, `×` `÷`, the letter `x`
+   or `X` for times, and implied multiplication like `5(5-1/5)`) and accepts a formula only when it
+   **both** reaches the author's value **and** uses exactly the same numbers, each as many times.
+   The total may be written after it, `= 24`.
 
    For `5*(5-(1/5))`, the answer to "make 24 from 5, 5, 5, 1":
 
    | Submission | | Why |
    |---|---|---|
-   | `5*(5-1/5)`, `(5-1/5)*5`, `5(5-1/5)`, `5 × (5 − 1/5)` | ✅ | same value, same numbers |
-   | `24` | ❌ | not a formula |
-   | `12+12`, `8*3`, `25-1` | ❌ | right value, **wrong numbers** |
+   | `5*(5-1/5)`, `(5-1/5)*5`, `5(5-1/5)`, `5 × (5 − 1/5)`, `5 x (5 - 1/5)` | ✅ | same value, same numbers |
+   | `5*(5-1/5) = 24` | ✅ | the total is what the formula comes to |
+   | `5*(5-1/5) = 25` | ❌ | the formula is right, the total isn't |
+   | `24`, `24 = 24` | ❌ | not a formula |
+   | `12+12`, `8*3`, `25-1`, `8 x 3 = 24` | ❌ | right value, **wrong numbers** |
    | `5 * (5 - 0.2)`, `5*4.8` | ❌ | turns `1/5` into a number that wasn't given |
    | `5*5-(5/5)` | ❌ | uses `5` four times; only three were given |
    | `5+5+1+5`, `5515` | ❌ | the formula's digits in order, but they don't make 24 |
 
    - The same-numbers check is a **hard requirement**: reaching the total any other way doesn't
-     solve the puzzle.
+     solve the puzzle. The total after `=` isn't one of the numbers used: it's no extra number on a
+     right formula, and can't stand in for one left out.
+   - **The letter x and a written total** were marked wrong until 2026-12-12, with nothing to rescue
+     them, since a formula never goes to Jev. The total has to be one number, the formula's value to
+     three places (rule 2), in digits or words: `= 24.0` and `= twenty-four` pass, `= 12+12`, a
+     second `=` or a bare `=` don't. Both are read **only against a stored formula**: on any other
+     question `x` is still a letter, so a stored `4x4` stays a word, and `6 x 8` or `6*8 = 48` for
+     `48` is graded as before.
    - **A formula is judged by this rule alone.** Rules 1 and 4 compare text with its symbols
      stripped, so reaching them would pass any string of the formula's digits in order: until the
      test audit of 2026-09-28, `5+5+1+5` (16) and a bare `5515` were accepted for the puzzle above,
@@ -122,7 +132,9 @@ One line of text. **Alternative accepted answers are separated by `;`** — e.g.
 
 > **Authoring guidance.** Store a **formula** only when the formula *is* the puzzle ("make 24 from
 > these numbers"). When the answer is a value, store the **number** — `0.333`, not `1/3` — or
-> solvers must rebuild a formula from the same numbers instead of just giving the value. A value
+> solvers must rebuild a formula from the same numbers instead of just giving the value. Write a
+> stored formula with `*` or `×` and no total: one stored with the letter `x`, or ending `= 24`,
+> isn't read as a formula. A value
 > that isn't whole goes to **two decimal places**, as solvers are asked: `2.67` for 8/3 *(from
 > 2026-12-08)*. Three places still match a solver's two, but two is what the page tells them.
 
@@ -502,6 +514,12 @@ cases:
       and without "that", straight, curly or no apostrophe, three in a row; a wrong answer or two
       answers after one; `surefire`; the words after the answer) and `AnswerGraderTests.cs` (Jev
       isn't asked, and the author's ruling looks past one too)
+- [x] **The letter x and a written total on a formula** (rule 7), each case mutation-verified on
+      2026-12-12 (27 breaks, all caught): `AnswerValidationTests.cs` (x and X between numbers and
+      brackets, spaced or not; the right total in digits or words, with a lead-in before it; a wrong
+      total, two totals, a sum or words as one; the total alone; the total standing in for a missing
+      number; a stray x; other questions graded as before, and one with an x in an answer keeping
+      its meter and Jev)
 - [x] **A unit stuck to its number** (rule 4), `AnswerValidationTests.cs`, each case
       mutation-verified on 2026-12-08 (15 breaks, 14 caught; the other dropped a check that's
       redundant): wrong numbers with the unit stuck on, typed or stored, with a hyphen, a currency
