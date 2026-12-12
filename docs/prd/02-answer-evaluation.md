@@ -69,7 +69,10 @@ One line of text. **Alternative accepted answers are separated by `;`** — e.g.
    or `12 (a dozen)`. Not in a method written out (10 words or more, as on an explanation
    question): an aside in one is part of the method, not an answer on its own.
 6. **Formulas are matched whole.** An answer with several or nested brackets — `5*(5-(1/5))` —
-   is **not** split by rule 5, so a fragment such as `5` is rejected.
+   is **not** split by rule 5, so a fragment such as `5` is rejected. Nor is a formula with one
+   pair: `2*(3+9)` doesn't accept `3+9` or a bare `2` *(both passed until 2026-12-12, when no
+   formula in the bank had exactly one pair)*. A number with its working beside it is still two
+   answers: `24 (2*12)` accepts `24` and `2*12`, because the two come to the same number.
 7. **Formulas compare by what they work out to — but must use exactly the numbers given.** The
    site does the arithmetic (`+ - * /`, brackets, decimals, minus signs, `×` `÷`, the letter `x`
    or `X` for times, and implied multiplication like `5(5-1/5)`) and accepts a formula only when it
@@ -134,7 +137,7 @@ One line of text. **Alternative accepted answers are separated by `;`** — e.g.
 > these numbers"). When the answer is a value, store the **number** — `0.333`, not `1/3` — or
 > solvers must rebuild a formula from the same numbers instead of just giving the value. Write a
 > stored formula with `*` or `×` and no total: one stored with the letter `x`, or ending `= 24`,
-> isn't read as a formula. A value
+> isn't read as a formula, so a right one in other words is wrong and a piece of it can pass. A value
 > that isn't whole goes to **two decimal places**, as solvers are asked: `2.67` for 8/3 *(from
 > 2026-12-08)*. Three places still match a solver's two, but two is what the page tells them.
 
@@ -520,6 +523,10 @@ cases:
       total, two totals, a sum or words as one; the total alone; the total standing in for a missing
       number; a stray x; other questions graded as before, and one with an x in an answer keeping
       its meter and Jev)
+- [x] **A formula with one pair of brackets is matched whole** (rule 6), each case
+      mutation-verified on 2026-12-12 (10 breaks, all caught): `AnswerValidationTests.cs` (a
+      piece of one typed, with its own total or not, the brackets first or last, times left out;
+      a number with its working beside it still two answers; no rounding note on one)
 - [x] **A unit stuck to its number** (rule 4), `AnswerValidationTests.cs`, each case
       mutation-verified on 2026-12-08 (15 breaks, 14 caught; the other dropped a check that's
       redundant): wrong numbers with the unit stuck on, typed or stored, with a hyphen, a currency

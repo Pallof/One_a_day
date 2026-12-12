@@ -545,7 +545,10 @@ public class BrainTeaser
     /// this way — formula answers such as "5*(5-(1/5))" have multiple/nested
     /// parentheses and are left intact so they aren't matched by a fragment. Nor is a method
     /// written out (<see cref="ExplanationWords"/> words or more): an aside in one, "(325 pills
-    /// in all)", is part of the method, not an answer on its own (review of 2026-11-03).
+    /// in all)", is part of the method, not an answer on its own (review of 2026-11-03). Nor is a
+    /// formula with one pair: split, "2*(3+9)" was solved by "3+9", or a bare "2" (found
+    /// 2026-12-12). A number with its working beside it, "24 (2*12)", still is, though it would
+    /// work out as 24 times 24: the two parts come to the same number.
     /// </summary>
     private static IEnumerable<string> Variants(string accepted)
     {
@@ -561,10 +564,21 @@ public class BrainTeaser
         var close = accepted.IndexOf(')');
         if (close > open)
         {
-            yield return (accepted[..open] + accepted[(close + 1)..]).Trim();
-            yield return accepted[(open + 1)..close].Trim();
+            var outside = (accepted[..open] + accepted[(close + 1)..]).Trim();
+            var inside = accepted[(open + 1)..close].Trim();
+            if (outside.Length > 0 && IsFormula(accepted) && !IsNumberWithWorking(outside, inside))
+            {
+                yield break;
+            }
+            yield return outside;
+            yield return inside;
         }
     }
+
+    /// <summary>Whether a bracket holds the working for the number beside it: "24 (2*12)", "2.67 (8/3)".</summary>
+    private static bool IsNumberWithWorking(string number, string working) =>
+        TryParseNumber(number, out var value) && Arithmetic.TryEvaluate(working, out var result) &&
+        Arithmetic.GivesStoredNumber(value, result);
 
     private static bool Matches(string accepted, string submission)
     {

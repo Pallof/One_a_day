@@ -271,6 +271,34 @@ public class AnswerValidationTests
         Assert.False(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
 
     [Theory]
+    // A formula with one pair of brackets is matched whole, as one with more is. Split like
+    // "12 (a dozen)", it was solved by a piece of it until 2026-12-12.
+    [InlineData("2*(3+9)", "3+9")]
+    [InlineData("2*(3+9)", "3 + 9 = 12")]
+    [InlineData("2*(3+9)", "2")]
+    [InlineData("(3+9)*2", "2")]
+    [InlineData("2(3+9)", "2")]                  // times left out
+    [InlineData("2 (3+9)", "3+9")]
+    public void Rejects_a_piece_of_a_formula_with_one_pair_of_brackets(string storedAnswer, string submission) =>
+        Assert.False(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // ...while a number with its working beside it is still two answers, not 24 times 24
+    [InlineData("24 (2*12)", "24")]
+    [InlineData("24 (2*12)", "12*2")]
+    [InlineData("2.67 (8/3)", "2.67")]           // the working rounds to it
+    [InlineData("(24)", "24")]                   // nothing outside the brackets to be a piece of
+    public void Accepts_a_number_with_its_working_in_brackets(string storedAnswer, string submission) =>
+        Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Fact]
+    public void A_formula_with_one_pair_of_brackets_isnt_a_number_question()
+    {
+        // Its 2 read as an answer on its own, so the page asked for it rounded to two places.
+        Assert.False(TeaserWithAnswer("2(3+9)").ShowsRoundingNote());
+    }
+
+    [Theory]
     // Only on a formula question. Other questions are graded as they were: a number's working
     // still needs a real times sign and no total, and a stored "4x4" is a word, not a sum.
     [InlineData("48", "6 x 8")]
