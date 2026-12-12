@@ -1,6 +1,6 @@
 # PRD 07 — The Twenty Four game
 
-**Status:** Spec of record (Impossible and the board added 2026-10-29; 24 Blitz 2026-11-16; combining cards, and Blitz's countdown, End game and Restart 2026-12-05; Blitz's first-place ribbon 2026-12-08; how to combine cards in the rules' first line 2026-12-08; challenge a friend 2026-12-09, OAD-42) · **Routes:** `/twentyfour` (also answers `/questions`), and `/twentyfour/blitz` for [24 Blitz](#24-blitz)
+**Status:** Spec of record (Impossible and the board added 2026-10-29; 24 Blitz 2026-11-16; combining cards, and Blitz's countdown, End game and Restart 2026-12-05; Blitz's first-place ribbon 2026-12-08; how to combine cards in the rules' first line 2026-12-08; challenge a friend 2026-12-09, OAD-42; choosing your animal 2026-12-11, OAD-40) · **Routes:** `/twentyfour` (also answers `/questions`), and `/twentyfour/blitz` for [24 Blitz](#24-blitz)
 
 ## In plain terms
 
@@ -226,23 +226,56 @@ two cards" mechanic, in Stumpty's own look.
     rather not see it while they play, and opens the same way. Open until folded; the browser
     remembers which way it was left, in `localStorage` (a preference, nothing the server needs).
     It's beside or under the game, so folding it once the page is live moves nothing in play.
-16. **Players can't choose a name, and no two share one** *(author's decisions, 2026-10-29)*. The
-    first time a browser gets a hand right, the server makes it a player: a random id, and **the
-    next number in line**, so the first player is number 1, the next number 2, and so on. Its name
-    is an animal picked from the id and its number, such as *Otter 17*. No two players ever share
-    a number, so no two share a name. Opening the page, passing or a wrong call gives no number,
-    so the numbers count people who've scored. The browser keeps its player, id and number
-    together, encrypted by the server, so nobody can pick an id or a number, and with it someone
-    else's name or row. Nothing a visitor types ever reaches another visitor's screen, so the
-    board never needs moderating. Before their first hand right the page says *"Get a hand right
-    and you'll get a name on the board"*; after, *"You play as Otter 17"*, and it marks the
-    player's own rows *(you)*.
+16. **No two players share a name** *(author's decisions, 2026-10-29)*. The first time a browser
+    gets a hand right, the server makes it a player: a random id, and **the next number in line**,
+    so the first player is number 1, the next number 2, and so on. Its name is an animal picked
+    from the id and its number, such as *Otter 17*. No two players ever share a number, so no two
+    share a name. Opening the page, passing or a wrong call gives no number, so the numbers count
+    people who've scored. The browser keeps its player, id and number together, encrypted by the
+    server, so nobody can pick an id or a number, and with it someone else's name or row. Before
+    their first hand right the page says *"Get a hand right and you'll get a name on the board"*;
+    after, *"You play as Otter 17"*, and it marks the player's own rows *(you)*.
     - The costs: a name shows roughly how many have played before, and early players get small
       numbers. Until this, names were an animal and a four-digit number both made from the id,
       and could repeat.
+
+    **Every player chooses their animal once** *(author's decision, 2026-12-11, OAD-40)*. Beside
+    *"You play as Otter 17"*, until they've chosen, is **Choose your animal**. It opens a list of
+    163 animals, in alphabetical order, and **Play as Fox 17** keeps the one picked; the
+    number never changes, so names stay unique. New players can choose as soon as they have a
+    name, and players from before this, who were given theirs, get the same one choice. Above the
+    list, in bold, *"Once you pick an animal, you can't change it. Your number stays 17."* says so
+    before they pick *(author's request, 2026-12-11)*, and once they have, the way to choose is gone.
+    - **Picked, never typed.** Nothing a visitor types ever reaches another visitor's screen, so
+      the board still never needs moderating. Every animal on the list is a plain word with no
+      second meaning on a public page: no insults, slang or slurs, so no rat, pig or weasel, nor
+      any ape, nor starfish or gerbil. A word taken off the list stops showing: whoever chose it goes back to the animal
+      they started with, keeping their number, and doesn't get another choice.
+    - **The starting animals never change.** A player who hasn't chosen gets theirs from the
+      original list of 32 by their id, so that list is kept apart and never edited; growing the
+      list to choose from renames no one.
+    - **The choice is kept in the browser first**, in the encrypted player, and only then put on
+      the boards: their rows on both boards, today's and all time, go under the new name. When
+      the browser doesn't say it kept it, nothing changes and the page says *"Your browser didn't
+      save that, so your animal hasn't changed"*, with the list left open to try again. If it was
+      kept after all, and only the reply was lost, the boards catch up the next time the page
+      reads the player: on trying again, or at the next visit.
+    - **Once means once.** One choice at a time each, so two quick clicks, or two tabs, make one
+      choice; the other tab says *"Your animal is being chosen in another tab."* The browser's
+      player is read afresh before a choice, so a choice made in another tab since wins, with
+      *"You've already chosen your animal."*
+    - **The site and the boards win over the browser.** The site remembers each choice until it
+      restarts, and the boards' rows remember it after. So a page open since the choice, in any
+      tab, puts the chosen name on either board when it scores, even a board the player wasn't
+      on, and a copy of the player from before, put back, comes back under the chosen animal, and
+      the browser is given that one back.
+    - **The cost:** after a restart, a player on neither board who puts back a copy of their
+      player from before choosing can choose again, and if they later make a board it's under
+      that second choice. Until then their name shows nowhere but their own screen.
 17. **What's stored:** `App_Data/twentyfour-board.json` on the live site holds the twenty rows:
-    each player's id, number and name, their run, and when they reached it; no address, nothing
-    about who they are. The name is saved so the file can be read by eye.
+    each player's id, number and name, the animal they chose if they have, their run, and when
+    they reached it; no address, nothing about who they are. The name is saved so the file can be
+    read by eye. Blitz's board, `App_Data/twentyfour-blitz-board.json`, holds its rows the same way.
     `App_Data/twentyfour-players.txt` holds the last number given out. It's saved before a number
     is given, and **a number that can't be saved isn't given**: that browser plays on off the
     board, as a restart could otherwise give the number again. A counter that's missing,
@@ -485,7 +518,8 @@ Checked in this order, each failure naming what went wrong:
 ## Non-goals
 
 - A run that carries over between visits: the board keeps a player's best, never a run in progress
-- Choosing your own name on the board
+- Typing your own name on the board. Players choose their animal from a list, once (16), and
+  never type one, so the board needs no moderating
 - A timer, or any other pressure, in the normal game. **24 Blitz is the timed exception**, a mode
   of its own at its own address, so the normal game stays unhurried
 - Choosing a difficulty, or curating which hands appear
@@ -590,7 +624,22 @@ Checked in this order, each failure naming what went wrong:
 - [x] Numbers go in order and carry on after a restart; a missing, older or unreadable counter
       carries on past the highest number on the board, and an unreadable one is logged; a number
       that can't be saved isn't given out, nor used up
-- [x] A name is the animal from the id and the number, and every animal turns up
+- [x] A name is the animal from the id and the number, and every starting animal turns up; the
+      starting list never changes
+- [x] A player chooses their animal once, from the list, new or returning; the number stays; their
+      rows on both boards follow, and survive a restart; an animal not on the list, in any
+      spelling but its own, isn't kept, even if the page is sent one; one taken off the list goes
+      back to the starting animal
+- [x] Once means once: no way to choose shows after choosing; one choice at a time, so a second
+      click while saving, or a second tab, makes none; another tab's earlier choice wins; a copy
+      of the player from before comes back under the chosen animal when the site or either board
+      knows it, and the browser gets it back; a page open since the choice puts the chosen name
+      on either board, the normal game's or Blitz's, even one the player wasn't on
+- [x] A choice the browser won't keep changes nothing, says so, and can be made again; one whose
+      reply was lost reaches the boards on trying again or at the next visit; a browser that has
+      another player by then isn't written over; Cancel chooses nothing; Blitz's page offers the
+      same choice
+- [x] Boards and players saved before choosing existed read with every name as it was
 - [x] Impossible calls count the player in the site metrics, right and wrong kept apart; the
       report adds them up and the weekly email lists them
 

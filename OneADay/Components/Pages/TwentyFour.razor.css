@@ -591,6 +591,93 @@ button.tf-card:disabled:hover {
     font-size: 0.97rem;
 }
 
+/* "You play as Otter 17" with, until they've chosen, the way to choose their animal beside it. */
+.tf-me {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    margin: 0 0 1rem;
+}
+
+.tf-me .tf-board-note {
+    margin: 0;
+}
+
+.tf-choose-open,
+.tf-choose-cancel {
+    padding: 0;
+    background: none;
+    border: none;
+    color: var(--blue-deep);
+    font-weight: 700;
+    font-size: 0.97rem;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.tf-choose {
+    display: grid;
+    gap: 0.45rem;
+    margin: 0 0 1rem;
+    padding: 0.85rem 1rem;
+    background: var(--blue-tint);
+    border-radius: var(--radius);
+}
+
+.tf-choose label {
+    font-weight: 700;
+}
+
+.tf-choose-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+}
+
+.tf-choose select {
+    min-height: 40px;
+    padding: 0 0.5rem;
+    background: var(--card);
+    border: 1px solid var(--field);
+    border-radius: var(--radius);
+}
+
+.tf-choose-keep {
+    min-height: 40px;
+    padding: 0 1rem;
+    background: var(--blue-deep);
+    color: var(--card);
+    border: none;
+    border-radius: var(--radius);
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.tf-choose-keep:disabled {
+    background: var(--line);
+    color: var(--ink-soft);
+    cursor: default;
+}
+
+.tf-choose-once {
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 0.95rem;
+}
+
+.tf-choose-note {
+    margin: 0 0 1rem;
+    color: var(--ink-soft);
+    font-size: 0.97rem;
+}
+
+.tf-choose-note:empty {
+    margin: 0;
+}
+
 /* Today beside All time, stacked where two won't fit. */
 .tf-board-lists {
     display: grid;

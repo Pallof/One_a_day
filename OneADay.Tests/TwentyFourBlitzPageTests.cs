@@ -592,6 +592,21 @@ public class TwentyFourBlitzPageTests : BunitContext
     }
 
     [Fact]
+    public async Task A_game_that_ends_after_its_player_chose_in_another_tab_goes_on_under_the_new_name()
+    {
+        // This page still holds the player as they were (cold review, 2026-12-11).
+        var me = new TwentyFourPlayer(Guid.NewGuid(), 7);
+        _player.Player = me;
+        var page = Playing(6, 6, 6, 6);
+        Solve(page, "6 + 6 + 6 + 6");
+        _board.Rename(_board.Choose(me, "Fox")!);
+
+        await Tick(page, TimeSpan.FromMinutes(5));
+
+        Assert.Equal([(me with { Animal = "Fox" }, 1)], Rows(_board.Blitz.AllTime));
+    }
+
+    [Fact]
     public void A_normal_run_never_goes_on_the_Blitz_board()
     {
         _player.Player = new TwentyFourPlayer(Guid.NewGuid(), 7);

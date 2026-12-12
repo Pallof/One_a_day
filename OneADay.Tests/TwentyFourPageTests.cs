@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Bunit;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 using OneADay.Components.Pages;
@@ -471,6 +472,284 @@ public class TwentyFourPageTests : BunitContext
         Assert.Equal("1", Run(page));
         Assert.Empty(_board.AllTime);
         Assert.Empty(page.FindAll(".tf-board-note"));
+    }
+
+    // ---- choosing an animal (author's decision, 2026-12-11) ----------------------------
+
+    /// <summary>Opens the picker, picks this animal and keeps it.</summary>
+    private static void ChooseAnimal(IRenderedComponent<TwentyFour> page, string animal)
+    {
+        page.Find("button.tf-choose-open").Click();
+        page.Find("#tf-animal").Change(animal);
+        page.Find("button.tf-choose-keep").Click();
+    }
+
+    private static string ChoiceNote(IRenderedComponent<TwentyFour> page) => page.Find(".tf-choose-note").TextContent.Trim();
+
+    [Fact]
+    public void A_returning_player_can_choose_their_animal_once_and_their_rows_follow()
+    {
+        var me = new TwentyFourPlayer(Guid.NewGuid(), 9);
+        _player.Player = me;
+        _board.Record(me, 4);
+        _board.Blitz.Record(me, 6);
+        var page = Render<TwentyFour>();
+
+        ChooseAnimal(page, "Fox");
+
+        var fox = me with { Animal = "Fox" };
+        Assert.Equal(fox, _player.Player);
+        Assert.Equal("You play as Fox 9.", Note(page));
+        Assert.Equal(fox, _board.AllTime.Single().Player);
+        Assert.Equal(fox, _board.Blitz.AllTime.Single().Player);
+        Assert.Empty(page.FindAll("button.tf-choose-open"));   // once only
+        Assert.Empty(page.FindAll(".tf-choose"));
+        Assert.Equal("", ChoiceNote(page));
+    }
+
+    [Fact]
+    public void A_new_player_can_choose_their_animal_as_soon_as_they_have_a_name()
+    {
+        var page = Dealt(1, 1, 1, 1);
+        Assert.Empty(page.FindAll("button.tf-choose-open"));   // no name yet, so nothing to choose
+
+        page.Find("button.tf-call").Click();
+        ChooseAnimal(page, "Quokka");
+
+        Assert.Equal("Quokka", _player.Player!.Animal);
+        Assert.Equal("You play as Quokka 1.", Note(page));
+        Assert.Equal("Quokka 1", _board.AllTime.Single().Player.Name);
+    }
+
+    [Fact]
+    public void A_player_who_has_chosen_has_no_way_to_choose_again()
+    {
+        _player.Player = new TwentyFourPlayer(Guid.NewGuid(), 9, "Owl");
+
+        var page = Render<TwentyFour>();
+
+        Assert.Equal("You play as Owl 9.", Note(page));
+        Assert.Empty(page.FindAll("button.tf-choose-open"));
+    }
+
+    [Fact]
+    public void A_copy_kept_from_before_choosing_comes_back_under_the_chosen_animal()
+    {
+        // The player put back their browser's player from before they chose, to choose again.
+        var me = new TwentyFourPlayer(Guid.NewGuid(), 9);
+        _board.Record(me with { Animal = "Owl" }, 4);
+        _player.Player = me;
+
+        var page = Render<TwentyFour>();
+
+        Assert.Equal("You play as Owl 9.", Note(page));
+        Assert.Empty(page.FindAll("button.tf-choose-open"));
+        Assert.Equal(me with { Animal = "Owl" }, _player.Player);   // and the browser gets the boards' choice back
+    }
+
+    [Fact]
+    public void Keep_waits_for_an_animal_and_says_the_name_it_gives()
+    {
+        _player.Player = new TwentyFourPlayer(Guid.NewGuid(), 9);
+        var page = Render<TwentyFour>();
+        page.Find("button.tf-choose-open").Click();
+
+        Assert.True(page.Find("button.tf-choose-keep").HasAttribute("disabled"));
+        Assert.Equal("Once you pick an animal, you can't change it. Your number stays 9.", page.Find(".tf-choose-once").TextContent.Trim());
+        var parts = page.Find(".tf-choose").Children.Select(c => c.ClassName ?? c.TagName.ToLowerInvariant()).ToList();
+        Assert.True(parts.IndexOf("tf-choose-once") < parts.IndexOf("tf-choose-row"), "said before the list, not after it");
+        Assert.Equal("tf-choose-once", page.Find("#tf-animal").GetAttribute("aria-describedby"));
+        Assert.Equal(PlayerName.Animals.Length + 1, page.FindAll("#tf-animal option").Count);
+
+        page.Find("#tf-animal").Change("Narwhal");
+
+        Assert.False(page.Find("button.tf-choose-keep").HasAttribute("disabled"));
+        Assert.Equal("Play as Narwhal 9", page.Find("button.tf-choose-keep").TextContent.Trim());
+    }
+
+    [Fact]
+    public void Cancel_chooses_nothing()
+    {
+        var me = new TwentyFourPlayer(Guid.NewGuid(), 9);
+        _player.Player = me;
+        var page = Render<TwentyFour>();
+        page.Find("button.tf-choose-open").Click();
+        page.Find("#tf-animal").Change("Fox");
+
+        page.Find("button.tf-choose-cancel").Click();
+
+        Assert.Equal(me, _player.Player);
+        Assert.Empty(page.FindAll(".tf-choose"));
+        Assert.Single(page.FindAll("button.tf-choose-open"));
+    }
+
+    [Fact]
+    public void An_animal_not_on_the_list_isnt_kept_even_if_the_page_is_sent_one()
+    {
+        // The picker only offers the list, but a browser can send any value.
+        var me = new TwentyFourPlayer(Guid.NewGuid(), 9);
+        _player.Player = me;
+        _board.Record(me, 4);
+        var page = Render<TwentyFour>();
+        page.Find("button.tf-choose-open").Click();
+        page.Find("#tf-animal").Change("Dragon");
+
+        Assert.True(page.Find("button.tf-choose-keep").HasAttribute("disabled"));
+        page.Find("button.tf-choose-keep").Click(new MouseEventArgs());   // as a browser could, regardless
+
+        Assert.Equal(me, _player.Player);
+        Assert.Equal(me, _board.AllTime.Single().Player);
+    }
+
+    [Fact]
+    public void Another_tab_that_chose_first_keeps_its_choice()
+    {
+        var me = new TwentyFourPlayer(Guid.NewGuid(), 9);
+        _player.Player = me;
+        var page = Render<TwentyFour>();
+        page.Find("button.tf-choose-open").Click();
+        page.Find("#tf-animal").Change("Fox");
+        _player.Player = me with { Animal = "Owl" };   // chosen in another tab meanwhile
+
+        page.Find("button.tf-choose-keep").Click();
+
+        Assert.Equal("Owl", _player.Player!.Animal);
+        Assert.Equal("You play as Owl 9.", Note(page));
+        Assert.Equal("You've already chosen your animal.", ChoiceNote(page));
+        Assert.Empty(page.FindAll(".tf-choose"));
+    }
+
+    [Fact]
+    public void A_choice_the_browser_wont_keep_changes_nothing_and_says_so()
+    {
+        var me = new TwentyFourPlayer(Guid.NewGuid(), 9);
+        _player.Player = me;
+        _board.Record(me, 4);
+        var page = Render<TwentyFour>();
+        _player.FailWritesWith = new Microsoft.JSInterop.JSException("storage is full");
+
+        ChooseAnimal(page, "Fox");
+
+        Assert.Equal(me, _player.Player);
+        Assert.Equal(me, _board.AllTime.Single().Player);   // or their next visit would bring the old name back
+        Assert.Equal($"You play as {me.Name}.", Note(page));
+        Assert.Equal("Your browser didn't save that, so your animal hasn't changed. Try again later.", ChoiceNote(page));
+        Assert.Single(page.FindAll(".tf-choose"));            // still open, to try again
+
+        _player.FailWritesWith = null;                        // and trying again works
+        page.Find("button.tf-choose-keep").Click();
+
+        Assert.Equal("Fox", _player.Player!.Animal);
+        Assert.Equal("Fox 9", _board.AllTime.Single().Player.Name);
+    }
+
+    [Fact]
+    public void A_browser_that_has_another_player_now_isnt_written_over()
+    {
+        var me = new TwentyFourPlayer(Guid.NewGuid(), 9);
+        _player.Player = me;
+        var page = Render<TwentyFour>();
+        page.Find("button.tf-choose-open").Click();
+        page.Find("#tf-animal").Change("Fox");
+        var other = new TwentyFourPlayer(Guid.NewGuid(), 12);
+        _player.Player = other;   // storage cleared in another tab, which then got a new player
+
+        page.Find("button.tf-choose-keep").Click();
+
+        Assert.Equal(other, _player.Player);
+        Assert.Equal("This browser plays as someone else now. Reload the page to see who.", ChoiceNote(page));
+    }
+
+    [Fact]
+    public void A_second_click_while_the_choice_is_saving_makes_no_second_choice()
+    {
+        var me = new TwentyFourPlayer(Guid.NewGuid(), 9);
+        _player.Player = me;
+        var page = Render<TwentyFour>();
+        var saving = new TaskCompletionSource();
+        _player.HoldWrites = saving;
+
+        ChooseAnimal(page, "Fox");                   // the browser is still saving it
+        Assert.True(page.Find("button.tf-choose-keep").HasAttribute("disabled"));
+        page.Find("#tf-animal").Change("Owl");
+        page.Find("button.tf-choose-keep").Click(new MouseEventArgs());   // as a quick second click could
+        page.InvokeAsync(saving.SetResult);
+
+        page.WaitForAssertion(() => Assert.Equal("You play as Fox 9.", Note(page)));
+        Assert.Equal("Fox", _player.Player!.Animal);
+        Assert.Equal("", ChoiceNote(page));   // the second click was let be, not turned away as another tab's
+    }
+
+    [Fact]
+    public void A_choice_being_made_in_another_tab_holds_it()
+    {
+        var me = new TwentyFourPlayer(Guid.NewGuid(), 9);
+        _player.Player = me;
+        var page = Render<TwentyFour>();
+        Assert.NotNull(_board.Choose(me, "Owl"));   // the other tab's, its browser still saving
+
+        ChooseAnimal(page, "Fox");
+
+        Assert.Equal(me, _player.Player);
+        Assert.Equal("Your animal is being chosen in another tab.", ChoiceNote(page));
+    }
+
+    [Fact]
+    public void A_choice_whose_reply_was_lost_reaches_the_board_when_tried_again()
+    {
+        // The browser kept it, but the page never heard (cold review, 2026-12-11).
+        var me = new TwentyFourPlayer(Guid.NewGuid(), 9);
+        _player.Player = me;
+        _board.Record(me, 4);
+        var page = Render<TwentyFour>();
+        _player.LoseWriteRepliesWith = new Microsoft.JSInterop.JSException("the reply was lost");
+
+        ChooseAnimal(page, "Fox");
+        Assert.Equal("Your browser didn't save that, so your animal hasn't changed. Try again later.", ChoiceNote(page));
+        Assert.Equal(me, _board.AllTime.Single().Player);
+
+        _player.LoseWriteRepliesWith = null;
+        page.Find("#tf-animal").Change("Owl");
+        page.Find("button.tf-choose-keep").Click();
+
+        var fox = me with { Animal = "Fox" };
+        Assert.Equal(fox, _player.Player);                     // the one the browser kept
+        Assert.Equal(fox, _board.AllTime.Single().Player);
+        Assert.Equal("You play as Fox 9.", Note(page));
+        Assert.Equal("You've already chosen your animal.", ChoiceNote(page));
+    }
+
+    [Fact]
+    public void A_choice_whose_reply_was_lost_reaches_the_board_on_the_next_visit()
+    {
+        var me = new TwentyFourPlayer(Guid.NewGuid(), 9);
+        _player.Player = me;
+        _board.Record(me, 4);
+        _board.Blitz.Record(me, 6);
+        _player.LoseWriteRepliesWith = new Microsoft.JSInterop.JSException("the reply was lost");
+        ChooseAnimal(Render<TwentyFour>(), "Fox");
+        _player.LoseWriteRepliesWith = null;
+
+        var page = Render<TwentyFour>();
+
+        var fox = me with { Animal = "Fox" };
+        Assert.Equal("You play as Fox 9.", Note(page));
+        Assert.Equal(fox, _board.AllTime.Single().Player);
+        Assert.Equal(fox, _board.Blitz.AllTime.Single().Player);
+    }
+
+    [Fact]
+    public void A_player_can_choose_on_the_Blitz_page_too()
+    {
+        var me = new TwentyFourPlayer(Guid.NewGuid(), 9);
+        _player.Player = me;
+        _board.Blitz.Record(me, 6);
+        var page = Render<TwentyFour>(p => p.Add(c => c.Blitz, true));
+
+        ChooseAnimal(page, "Fox");
+
+        Assert.Equal("Fox 9", _board.Blitz.AllTime.Single().Player.Name);
+        Assert.Equal("You play as Fox 9.", Note(page));
     }
 
     /// <summary>Solves 6 6 6 6 and deals the next hand.</summary>
