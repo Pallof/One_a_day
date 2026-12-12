@@ -555,7 +555,10 @@ public class TwentyFourPageTests : BunitContext
         page.Find("button.tf-choose-open").Click();
 
         Assert.True(page.Find("button.tf-choose-keep").HasAttribute("disabled"));
-        Assert.Equal("You can only choose once. Your number stays 9.", page.Find(".tf-choose-once").TextContent.Trim());
+        Assert.Equal("Once you pick an animal, you can't change it. Your number stays 9.", page.Find(".tf-choose-once").TextContent.Trim());
+        var parts = page.Find(".tf-choose").Children.Select(c => c.ClassName ?? c.TagName.ToLowerInvariant()).ToList();
+        Assert.True(parts.IndexOf("tf-choose-once") < parts.IndexOf("tf-choose-row"), "said before the list, not after it");
+        Assert.Equal("tf-choose-once", page.Find("#tf-animal").GetAttribute("aria-describedby"));
         Assert.Equal(PlayerName.Animals.Length + 1, page.FindAll("#tf-animal option").Count);
 
         page.Find("#tf-animal").Change("Narwhal");

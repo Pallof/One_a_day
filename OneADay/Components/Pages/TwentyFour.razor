@@ -397,6 +397,8 @@
                 {
                     <div class="tf-choose">
                         <label for="tf-animal">Your animal</label>
+                        @* Above the list, so it's read before picking: the choice can't be undone (author's request, 2026-12-11). *@
+                        <p id="tf-choose-once" class="tf-choose-once">Once you pick an animal, you can't change it. Your number stays @me.Number.</p>
                         <div class="tf-choose-row">
                             <select id="tf-animal" aria-describedby="tf-choose-once" @bind="_choice" @ref="_animalPicker">
                                 <option value="">Pick one</option>
@@ -411,7 +413,6 @@
                             </button>
                             <button type="button" class="tf-choose-cancel" @onclick="CloseChoice">Cancel</button>
                         </div>
-                        <p id="tf-choose-once" class="tf-choose-once">You can only choose once. Your number stays @me.Number.</p>
                     </div>
                 }
                 @* On the page while there's a player, empty until there's something to say, so a screen

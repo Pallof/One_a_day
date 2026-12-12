@@ -243,8 +243,9 @@ two cards" mechanic, in Stumpty's own look.
     *"You play as Otter 17"*, until they've chosen, is **Choose your animal**. It opens a list of
     163 animals, in alphabetical order, and **Play as Fox 17** keeps the one picked; the
     number never changes, so names stay unique. New players can choose as soon as they have a
-    name, and players from before this, who were given theirs, get the same one choice. *"You can
-    only choose once"* says so before they do, and once they have, the way to choose is gone.
+    name, and players from before this, who were given theirs, get the same one choice. Above the
+    list, in bold, *"Once you pick an animal, you can't change it. Your number stays 17."* says so
+    before they pick *(author's request, 2026-12-11)*, and once they have, the way to choose is gone.
     - **Picked, never typed.** Nothing a visitor types ever reaches another visitor's screen, so
       the board still never needs moderating. Every animal on the list is a plain word with no
       second meaning on a public page: no insults, slang or slurs, so no rat, pig or weasel, nor

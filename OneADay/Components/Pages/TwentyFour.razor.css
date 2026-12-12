@@ -663,8 +663,9 @@ button.tf-card:disabled:hover {
 }
 
 .tf-choose-once {
-    color: var(--ink-soft);
-    font-size: 0.93rem;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 0.95rem;
 }
 
 .tf-choose-note {
