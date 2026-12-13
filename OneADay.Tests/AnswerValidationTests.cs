@@ -222,6 +222,101 @@ public class AnswerValidationTests
         Assert.False(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
 
     [Theory]
+    // A player types the letter x for times. Marked wrong until 2026-12-12, with nothing to rescue
+    // it: a formula answer never goes to Jev.
+    [InlineData("2 * (3 + 9)", "2 x (3 + 9)")]
+    [InlineData("2 * (3 + 9)", "2x(3+9)")]
+    [InlineData("2 * (3 + 9)", "(9 + 3) X 2")]   // a phone's capital
+    [InlineData("(1+5)*(9-5)", "(9-5)x(5+1)")]   // between two brackets
+    [InlineData("2*3*4", "4x2 x 3")]             // between two numbers
+    [InlineData("2 * (3 + 9)", "the answer is 2 x (3 + 9)")]
+    public void Accepts_the_letter_x_for_times_in_a_formula(string storedAnswer, string submission) =>
+        Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // ...or finishes with the total, which isn't one of the question's numbers
+    [InlineData("2 * (3 + 9)", "2*(3+9) = 24")]
+    [InlineData("2 * (3 + 9)", "2*(3+9)=24.0")]
+    [InlineData("2 * (3 + 9)", "2 x (3 + 9) = 24")]
+    [InlineData("2 * (3 + 9)", "I think it's (3+9)*2 = 24")]
+    [InlineData("1/3*8*9", "8*9*(1/3) = 24")]    // comes to 23.999..., so it's rounded first
+    [InlineData("2 * (4 + 9)", "2 x (4 + 9) = twenty-six")]   // the x in "six" isn't times
+    public void Accepts_the_total_after_a_formula(string storedAnswer, string submission) =>
+        Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // The total has to be what the formula comes to, and one number
+    [InlineData("2 * (3 + 9)", "2*(3+9) = 25")]
+    [InlineData("2 * (3 + 9)", "2 x (3 + 9) = 24.5")]
+    [InlineData("2 * (3 + 9)", "2*(3+9) = 24 = 25")]
+    [InlineData("2 * (3 + 9)", "2*(3+9) = 12+12")]
+    [InlineData("2 * (3 + 9)", "2*(3+9) = lots")]
+    // ...and the formula has to be right without it
+    [InlineData("2 * (3 + 9)", "2*3+9 = 24")]
+    [InlineData("2 * (3 + 9)", "2 x 3 + 9 = 15")]
+    // The total on its own isn't a formula, however often it's written
+    [InlineData("2 * (3 + 9)", "24 = 24")]
+    [InlineData("2 * (3 + 9)", "= 24")]
+    // Still exactly the question's numbers
+    [InlineData("2 * (3 + 9)", "2 x 12")]
+    [InlineData("2 * (3 + 9)", "12+12 = 24")]
+    [InlineData("2 * (3 + 9)", "2 x 12 = 24")]
+    // ...and the total doesn't stand in for one the formula left out, the 12 here
+    [InlineData("12*(4-3)", "3*4 = 12")]
+    // An x that isn't between two numbers or brackets is still a mistake
+    [InlineData("2 * (3 + 9)", "2 x x (3 + 9)")]
+    [InlineData("2 * (3 + 9)", "x 2 x (3 + 9)")]
+    [InlineData("2 * (3 + 9)", "2 x (3 + 9) x")]
+    public void Rejects_a_wrong_total_or_wrong_numbers_in_a_formula(string storedAnswer, string submission) =>
+        Assert.False(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // A formula with one pair of brackets is matched whole, as one with more is. Split like
+    // "12 (a dozen)", it was solved by a piece of it until 2026-12-12.
+    [InlineData("2*(3+9)", "3+9")]
+    [InlineData("2*(3+9)", "3 + 9 = 12")]
+    [InlineData("2*(3+9)", "2")]
+    [InlineData("(3+9)*2", "2")]
+    [InlineData("2(3+9)", "2")]                  // times left out
+    [InlineData("2 (3+9)", "3+9")]
+    public void Rejects_a_piece_of_a_formula_with_one_pair_of_brackets(string storedAnswer, string submission) =>
+        Assert.False(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // ...while a number with its working beside it is still two answers, not 24 times 24
+    [InlineData("24 (2*12)", "24")]
+    [InlineData("24 (2*12)", "12*2")]
+    [InlineData("2.67 (8/3)", "2.67")]           // the working rounds to it
+    [InlineData("(24)", "24")]                   // nothing outside the brackets to be a piece of
+    public void Accepts_a_number_with_its_working_in_brackets(string storedAnswer, string submission) =>
+        Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Fact]
+    public void A_formula_with_one_pair_of_brackets_isnt_a_number_question()
+    {
+        // Its 2 read as an answer on its own, so the page asked for it rounded to two places.
+        Assert.False(TeaserWithAnswer("2(3+9)").ShowsRoundingNote());
+    }
+
+    [Theory]
+    // Only on a formula question. Other questions are graded as they were: a number's working
+    // still needs a real times sign and no total, and a stored "4x4" is a word, not a sum.
+    [InlineData("48", "6 x 8")]
+    [InlineData("48", "6*8 = 48")]
+    [InlineData("4x4", "4*4")]
+    [InlineData("4x4", "4x4 = 16")]
+    public void The_letter_x_and_the_total_are_read_only_on_a_formula_question(string storedAnswer, string submission) =>
+        Assert.False(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Fact]
+    public void An_accepted_answer_with_an_x_in_it_doesnt_make_a_formula_question()
+    {
+        // Read as a sum, "6x10" would take the question's closeness meter away, and "4x4" Jev.
+        Assert.Equal(60, TeaserWithAnswer("60; 6x10").ClosenessAnswer());
+        Assert.True(TeaserWithAnswer("4x4").AllowsSecondOpinion("a 4x4 truck"));
+    }
+
+    [Theory]
     // Wrong spelled-out numbers are still wrong
     [InlineData("80", "ninety")]
     [InlineData("80", "eight")]

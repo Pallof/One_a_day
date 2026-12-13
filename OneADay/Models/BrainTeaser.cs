@@ -545,7 +545,10 @@ public class BrainTeaser
     /// this way — formula answers such as "5*(5-(1/5))" have multiple/nested
     /// parentheses and are left intact so they aren't matched by a fragment. Nor is a method
     /// written out (<see cref="ExplanationWords"/> words or more): an aside in one, "(325 pills
-    /// in all)", is part of the method, not an answer on its own (review of 2026-11-03).
+    /// in all)", is part of the method, not an answer on its own (review of 2026-11-03). Nor is a
+    /// formula with one pair: split, "2*(3+9)" was solved by "3+9", or a bare "2" (found
+    /// 2026-12-12). A number with its working beside it, "24 (2*12)", still is, though it would
+    /// work out as 24 times 24: the two parts come to the same number.
     /// </summary>
     private static IEnumerable<string> Variants(string accepted)
     {
@@ -561,10 +564,21 @@ public class BrainTeaser
         var close = accepted.IndexOf(')');
         if (close > open)
         {
-            yield return (accepted[..open] + accepted[(close + 1)..]).Trim();
-            yield return accepted[(open + 1)..close].Trim();
+            var outside = (accepted[..open] + accepted[(close + 1)..]).Trim();
+            var inside = accepted[(open + 1)..close].Trim();
+            if (outside.Length > 0 && IsFormula(accepted) && !IsNumberWithWorking(outside, inside))
+            {
+                yield break;
+            }
+            yield return outside;
+            yield return inside;
         }
     }
+
+    /// <summary>Whether a bracket holds the working for the number beside it: "24 (2*12)", "2.67 (8/3)".</summary>
+    private static bool IsNumberWithWorking(string number, string working) =>
+        TryParseNumber(number, out var value) && Arithmetic.TryEvaluate(working, out var result) &&
+        Arithmetic.GivesStoredNumber(value, result);
 
     private static bool Matches(string accepted, string submission)
     {
@@ -582,33 +596,21 @@ public class BrainTeaser
             return Arithmetic.GivesStoredNumber(acceptedNumber, submittedNumber);
         }
 
-        // Formula answers are evaluated, so any arithmetically equivalent way of
-        // writing the same expression counts: "5*(5-1/5)" and "(5-1/5)*5" are
-        // the same answer.
+        // A formula answer is judged by its arithmetic and nothing else. The checks below compare
+        // text with its symbols stripped, so they would pass "5+5+1+5" (16) or a bare "5515" for
+        // a stored "5*(5-(1/5))" on its digits alone. Found by the test audit of 2026-09-28.
         var acceptedEvaluates = Arithmetic.TryEvaluate(accepted, out var acceptedResult);
-        if (acceptedEvaluates && Arithmetic.TryEvaluate(submission, out var submittedResult))
+        if (acceptedEvaluates && !acceptedIsNumber)
         {
-            if (acceptedIsNumber)
-            {
-                // Plain-number answer: any arithmetic reaching it counts as showing work, held
-                // to the number as written, so "8/3" gives "2.67".
-                if (Arithmetic.GivesStoredNumber(acceptedNumber, submittedResult))
-                {
-                    return true;
-                }
-            }
-            else if (Arithmetic.ValuesClose(acceptedResult, submittedResult))
-            {
-                // Formula puzzles ("make 24 from 5,5,5,1") are only solved by an
-                // expression built from exactly the numbers the question supplies —
-                // so a bare "24", or an unrelated "12+12", is not a solution.
-                var submissionIsFormula = !TryParseNumber(submission, out _);
-                if (submissionIsFormula &&
-                    Arithmetic.Operands(accepted).SequenceEqual(Arithmetic.Operands(submission)))
-                {
-                    return true;
-                }
-            }
+            return SolvesFormula(accepted, acceptedResult, submission);
+        }
+
+        // Plain-number answer: any arithmetic reaching it counts as showing work, held to the
+        // number as written, so "8/3" gives "2.67".
+        if (acceptedEvaluates && Arithmetic.TryEvaluate(submission, out var submittedResult) &&
+            Arithmetic.GivesStoredNumber(acceptedNumber, submittedResult))
+        {
+            return true;
         }
 
         // Nor is a plain-number answer matched by a sum or ratio that comes to something else,
@@ -616,15 +618,6 @@ public class BrainTeaser
         // for "21", "2/5" for "2.5" (PR 74 review). The other way round is rule 9.
         if (TryParseNumber(accepted, out _) &&
             (ColonPair.IsMatch(submission) || Arithmetic.TryEvaluate(submission, out _)))
-        {
-            return false;
-        }
-
-        // A formula answer is judged by the arithmetic above and nothing else. The checks
-        // below compare text with its symbols stripped, so they would pass "5+5+1+5" (16)
-        // or a bare "5515" for a stored "5*(5-(1/5))" on its digits alone. Found by the
-        // test audit of 2026-09-28.
-        if (acceptedEvaluates && !TryParseNumber(accepted, out _))
         {
             return false;
         }
@@ -650,6 +643,32 @@ public class BrainTeaser
 
         var normalizedAccepted = Normalize(accepted);
         return normalizedAccepted.Length > 0 && normalizedAccepted == Normalize(submission);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="submission"/> solves a formula puzzle ("make 24 from 5, 5, 5, 1"):
+    /// it comes to the stored formula's value, from exactly its numbers, so any equivalent way of
+    /// writing it counts ("(5-1/5)*5") but a bare "24" or an unrelated "12+12" doesn't. The letter
+    /// x is times, and the total may be written after the formula ("2 x (3 + 9) = 24") where it is
+    /// what the formula comes to. The total isn't one of the numbers used (found 2026-12-12).
+    /// </summary>
+    /// <remarks>
+    /// Read here and not in <see cref="Arithmetic.TryEvaluate"/>, which also decides what an
+    /// accepted answer is: there, a stored "4x4" would stop being a word and become a sum.
+    /// </remarks>
+    private static bool SolvesFormula(string accepted, decimal acceptedResult, string submission)
+    {
+        var equals = submission.IndexOf('=');
+        var formula = (equals < 0 ? submission : submission[..equals]).Replace('x', '*').Replace('X', '*');
+        if (TryParseNumber(formula, out _) ||
+            !Arithmetic.TryEvaluate(formula, out var result) ||
+            !Arithmetic.ValuesClose(acceptedResult, result) ||
+            !Arithmetic.Operands(accepted).SequenceEqual(Arithmetic.Operands(formula)))
+        {
+            return false;
+        }
+        return equals < 0 ||
+               (TryParseNumber(submission[(equals + 1)..], out var total) && Arithmetic.ValuesClose(result, total));
     }
 
     /// <summary>
