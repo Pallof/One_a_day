@@ -385,6 +385,32 @@ public class AnswerValidationTests
         Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
 
     [Theory]
+    // A unit on only one side, or a space in the typed number. The number checks above need a
+    // unit on both sides or on neither, so these went to the text check, which strips the point
+    // or space, and all passed until 2026-12-13: working out 0.35 and typing "3.5%" was right.
+    [InlineData("35", "3.5%")]
+    [InlineData("35", "3.5 %")]
+    [InlineData("3.5", "35%")]
+    [InlineData("35%", "3.5")]
+    [InlineData("35%", "the answer is 3.5")]
+    [InlineData("65°", "6.5")]
+    [InlineData("$70", "7.0")]
+    [InlineData("70", "7 0")]
+    public void Rejects_a_wrong_number_with_a_unit_on_one_side(string storedAnswer, string submission) =>
+        Assert.False(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // ...while the same number still passes with its unit left off, added or spaced
+    [InlineData("35%", "35")]
+    [InlineData("35%", "35 %")]
+    [InlineData("35", "35%")]
+    [InlineData("35", "35 %")]
+    [InlineData("65°", "65")]
+    [InlineData("$70", "70")]
+    public void Accepts_the_same_number_with_a_unit_on_one_side(string storedAnswer, string submission) =>
+        Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
     [InlineData("a keyboard", "a piano")]
     [InlineData("9", "8")]
     [InlineData("9", "90")]

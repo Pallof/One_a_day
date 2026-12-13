@@ -641,6 +641,17 @@ public class BrainTeaser
             }
         }
 
+        // The step above needs a unit on both sides. With a unit on one side only, or a space in
+        // the typed number, a different number reached the text check and lost its point or space
+        // there: "3.5%" passed for "35", "3.5" for "35%", "6.5" for "65°" and "7 0" for "70"
+        // (2026-12-13). The same number goes on to the text check, so "35" and "35 %" still pass
+        // for "35%".
+        if (LeadingNumber(accepted) is { } acceptedLead && LeadingNumber(submission) is { } submittedLead &&
+            !Arithmetic.GivesStoredNumber(acceptedLead, submittedLead))
+        {
+            return false;
+        }
+
         var normalizedAccepted = Normalize(accepted);
         return normalizedAccepted.Length > 0 && normalizedAccepted == Normalize(submission);
     }
@@ -696,6 +707,12 @@ public class BrainTeaser
                decimal.TryParse(stuck.Groups["n"].Value.Replace(",", ""), NumberStyles.Number | NumberStyles.AllowLeadingSign,
                    CultureInfo.InvariantCulture, out value);
     }
+
+    /// <summary>
+    /// The number an answer is or starts with: "35", "35%", "65°", "48 mph". Null when it has none.
+    /// </summary>
+    private static decimal? LeadingNumber(string text) =>
+        TryParseNumber(text, out var value) || TrySplitAmount(text, out value, out _) ? value : null;
 
     /// <summary>
     /// Splits "80 degrees" / "eighty degrees" / "48 mph" into value + unit,
