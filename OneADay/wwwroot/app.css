@@ -33,6 +33,7 @@
     --green-tint: #E7F3EC;
     --red: #B03A2E;
     --red-tint: #F9E9E7;
+    --plum: #5B2A86;   /* the Diabolical difficulty, a step past red (PRD 09) */
 
     /* Form control borders — distinct from --line, which is for hairline dividers. Dark
        enough for the 3:1 contrast WCAG asks of a field's outline against white: the old

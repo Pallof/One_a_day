@@ -9,6 +9,10 @@ namespace OneADay.Services;
 /// first, from the day after the site first had it. Only when none is waiting does the
 /// recycling box get opened, and the first draw after a run of new teasers reshuffles it.
 /// A day once settled never changes, so an upload can't swap the question mid-day.
+///
+/// Diabolical questions keep to their own days (<see cref="DiabolicalDays"/>): on one, the next
+/// new Diabolical question runs, or else the one that ran longest ago runs again. They never
+/// run on any other day and never go in the box.
 /// </summary>
 public class DailySchedule(TeaserStore teasers, RotationStore rotation, Func<DateOnly>? today = null)
 {
@@ -40,18 +44,20 @@ public class DailySchedule(TeaserStore teasers, RotationStore rotation, Func<Dat
             // The teaser was deleted since; fall through and draw a replacement.
         }
 
-        // 2. A pinned teaser on its day, or else the next new one.
+        // 2. A pinned teaser on its day, a Diabolical one on a Diabolical day, or else the next new one.
         var shown = rotation.ShownIds();
-        var next = NextNew(date, all, shown, arrived);
+        var next = Scheduled(date, all, shown, arrived, rotation.LastRuns());
         if (next is not null)
         {
-            var run = rotation.RecordScheduled(date, next.Id);
+            var run = rotation.RecordScheduled(date, next.Value.Teaser.Id);
             return teasers.GetById(run.TeaserId);
         }
 
         // 3. Otherwise recycle, starting a fresh box if new teasers have run since the last draw.
+        //    A Diabolical one running for the first time doesn't count: it never goes in the box.
+        var diabolical = all.Where(DiabolicalDays.IsFor).Select(t => t.Id).ToHashSet();
         var drawn = rotation.DrawFor(date, Bank(date, all, shown), _random,
-                                     freshBox: rotation.NewRunsSinceLastDraw());
+                                     freshBox: rotation.NewRunsSinceLastDraw(diabolical));
         return drawn is null ? null : teasers.GetById(drawn.TeaserId);
     }
 
@@ -61,7 +67,8 @@ public class DailySchedule(TeaserStore teasers, RotationStore rotation, Func<Dat
     /// <summary>
     /// The pinned and new teasers still to come, each with the day it would run if nothing
     /// else arrives, from <paramref name="from"/> on. Days already settled are skipped, and
-    /// days in between are recycled. A pin more than <see cref="UpcomingDays"/> ahead is left off.
+    /// days in between are recycled, or on a Diabolical day may rerun a Diabolical teaser. A pin
+    /// more than <see cref="UpcomingDays"/> ahead is left off.
     /// </summary>
     public IReadOnlyList<(DateOnly Day, BrainTeaser Teaser)> Upcoming(DateOnly from)
     {
@@ -69,6 +76,7 @@ public class DailySchedule(TeaserStore teasers, RotationStore rotation, Func<Dat
         var arrived = rotation.NoteArrivals(all.Select(t => t.Id), _today());
         var shown = new HashSet<Guid>(rotation.ShownIds());
         var lastPin = all.Where(t => t.Pinned).Select(t => t.Date).DefaultIfEmpty(from).Max();
+        var lastRuns = new Dictionary<Guid, DateOnly>(rotation.LastRuns());
 
         var plan = new List<(DateOnly, BrainTeaser)>();
         for (var day = from; day < from.AddDays(UpcomingDays); day = day.AddDays(1))
@@ -82,25 +90,35 @@ public class DailySchedule(TeaserStore teasers, RotationStore rotation, Func<Dat
                 shown.Add(settled.TeaserId);
                 continue;
             }
-            if (NextNew(day, all, shown, arrived) is { } next)
+            if (Scheduled(day, all, shown, arrived, lastRuns) is { } next)
             {
-                plan.Add((day, next));
-                shown.Add(next.Id);
+                if (!next.Again)
+                {
+                    plan.Add((day, next.Teaser));
+                }
+                shown.Add(next.Teaser.Id);
+                lastRuns[next.Teaser.Id] = day;
             }
         }
         return plan;
     }
 
     /// <summary>
-    /// What runs on <paramref name="date"/> ahead of the box, if anything: a teaser pinned to
-    /// that day, or else the waiting new teaser with the earliest date. A gap in the dates, or
-    /// a date already gone, just closes up.
+    /// What runs on <paramref name="date"/> ahead of the box, if anything, in this order:
+    /// <list type="number">
+    /// <item>a teaser pinned to that day;</item>
+    /// <item>on a Diabolical day, the waiting Diabolical teaser with the earliest date, or else the
+    /// Diabolical teaser that ran longest ago, running <c>Again</c>;</item>
+    /// <item>the waiting teaser with the earliest date that isn't Diabolical.</item>
+    /// </list>
+    /// A gap in the dates, or a date already gone, just closes up.
     /// </summary>
-    private static BrainTeaser? NextNew(
+    private static (BrainTeaser Teaser, bool Again)? Scheduled(
         DateOnly date,
         IReadOnlyList<BrainTeaser> all,
         IReadOnlySet<Guid> shown,
-        IReadOnlyDictionary<Guid, DateOnly> arrived)
+        IReadOnlyDictionary<Guid, DateOnly> arrived,
+        IReadOnlyDictionary<Guid, DateOnly> lastRuns)
     {
         // Strictly from the day after the site first had it (author's decision, 2026-11-04).
         bool HereBefore(BrainTeaser t) => arrived.GetValueOrDefault(t.Id, date) < date;
@@ -108,22 +126,43 @@ public class DailySchedule(TeaserStore teasers, RotationStore rotation, Func<Dat
         var pinned = all.FirstOrDefault(t => t.Pinned && t.Date == date && HereBefore(t));
         if (pinned is not null)
         {
-            return pinned;
+            return (pinned, false);
         }
 
         // OrderBy is stable, so two teasers on one date keep their order in the bank.
-        return all
+        var waiting = all
             .Where(t => !shown.Contains(t.Id) && HereBefore(t) && !HeldForItsDay(t, date))
             .OrderBy(t => t.Date)
-            .FirstOrDefault();
+            .ToList();
+
+        if (DiabolicalDays.Includes(date))
+        {
+            if (waiting.FirstOrDefault(DiabolicalDays.IsFor) is { } fresh)
+            {
+                return (fresh, false);
+            }
+            var again = all
+                .Where(t => DiabolicalDays.IsFor(t) && shown.Contains(t.Id) && !HeldForItsDay(t, date))
+                .OrderBy(t => lastRuns.GetValueOrDefault(t.Id, DateOnly.MinValue))
+                .ThenBy(t => t.Date)
+                .FirstOrDefault();
+            if (again is not null)
+            {
+                return (again, true);
+            }
+        }
+
+        var next = waiting.FirstOrDefault(t => !DiabolicalDays.IsFor(t));
+        return next is null ? null : (next, false);
     }
 
     /// <summary>
     /// The box holds teasers that have run before. A new one waits its turn in the queue
-    /// instead, and a pinned one stays out until its day.
+    /// instead, a pinned one stays out until its day, and a Diabolical one keeps to its own days.
     /// </summary>
     private static List<Guid> Bank(DateOnly date, IReadOnlyList<BrainTeaser> all, IReadOnlySet<Guid> shown) =>
-        all.Where(t => shown.Contains(t.Id) && !HeldForItsDay(t, date)).Select(t => t.Id).ToList();
+        all.Where(t => shown.Contains(t.Id) && !HeldForItsDay(t, date) && !DiabolicalDays.IsFor(t))
+            .Select(t => t.Id).ToList();
 
     private static bool HeldForItsDay(BrainTeaser teaser, DateOnly date) => teaser.Pinned && teaser.Date > date;
 

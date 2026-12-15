@@ -45,9 +45,11 @@ For each date, in order:
 
 1. **A day already settled keeps its teaser.** No exception, not for a new teaser and not for a pin.
 2. **A teaser pinned to that date runs on it.** Recorded as `new`.
-3. **Otherwise the next new teaser runs**: one that has never run on the site, earliest date first.
-   Recorded as `new`. The rotation must never undercut fresh writing.
-4. **Otherwise, draw from the box**: teasers that have run before, less any pinned to a later date.
+3. **On a Diabolical day, a Diabolical teaser runs** (below). Recorded as `new`.
+4. **Otherwise the next new teaser runs**: one that has never run on the site, earliest date first,
+   and not a Diabolical one. Recorded as `new`. The rotation must never undercut fresh writing.
+5. **Otherwise, draw from the box**: teasers that have run before, less any pinned to a later date
+   and any Diabolical one.
 
 #### What counts as new, and when it can start
 
@@ -98,6 +100,27 @@ date** tick in admin, off by default.
   the last recycled day?* So it holds even for a run of new teasers that started before this change
   was deployed.
 
+#### Diabolical days
+
+*Added 2026-12-15. The author wanted "absolutely diabolically hard" questions to "occur every now
+and then for the people who think the regular questions are too easy", labelled Diabolical, every
+two weeks.*
+
+- **Diabolical** is a difficulty above Hard ([PRD 05](05-authoring-and-admin.md)), with its own
+  badge ([PRD 09](09-visual-design.md)).
+- **Every other Saturday is a Diabolical day**, from Saturday 19 December 2026 (`DiabolicalDays`).
+  A fixed day of the week, so players can learn when to come back for one; Saturday because the
+  week's hardest puzzle traditionally comes at the weekend.
+- On a Diabolical day the **next new Diabolical teaser** runs, earliest date first, ahead of the
+  ordinary queue, which picks up the day after. A pin still takes its day first, and the Diabolical
+  teaser waits two weeks.
+- With no new one waiting, **the Diabolical teaser that ran longest ago runs again**, so the days
+  keep coming once the new ones are used up. With no Diabolical teasers at all, the day is ordinary.
+- **A Diabolical teaser never runs on any other day.** It's left out of the ordinary queue and out of
+  the box, and its first run doesn't count towards the reshuffle, since it never goes in the box.
+- Admin's **Up next** shows a new Diabolical teaser on its Saturday, and leaves a Saturday given to a
+  rerun out of the ordinary queue.
+
 ### A settled day doesn't change
 
 Once a date is worked out, its teaser is written to the history and kept, because:
@@ -145,7 +168,8 @@ and the other gets that teaser back.
   "one a day" means, and what makes the challenge shareable. The rotation belongs to the calendar,
   not the visitor.
 - Tracking which teasers a person has seen; balancing difficulty across a cycle; themed days
-  (pinning one teaser to a date is supported, a rule like "wordplay on Mondays" isn't)
+  (pinning one teaser to a date is supported, and so are Diabolical days, but a rule like "wordplay
+  on Mondays" isn't)
 - Guaranteeing a teaser never repeats — recycling is the feature
 - Repeatable (seeded) draws on the live site
 
@@ -196,6 +220,13 @@ shown to fail with a deliberate break, then restored.
 - [x] Admin's **Up next** puts each teaser on the day the site then runs it, and settles nothing
 - [x] Yesterday's solution is what ran yesterday; a yesterday never settled has none, and the new
       teasers waiting stay waiting (added 2026-11-10)
+- [x] Diabolical days are every other Saturday from 19 December 2026; a Diabolical teaser waits for
+      one and takes it ahead of the queue, runs two weeks after the last, and never on another day
+      (added 2026-12-15)
+- [x] A Diabolical teaser that has run stays out of the box, and its first run doesn't reshuffle it;
+      with none new, a Diabolical day reruns the one that ran longest ago; with none at all, it's an
+      ordinary day; a pin on a Diabolical day keeps it
+- [x] **Up next** puts a Diabolical teaser on its Saturday and leaves a rerun's Saturday out
 
 ## Implementation notes
 
@@ -203,7 +234,8 @@ shown to fail with a deliberate break, then restored.
 |---|---|---|
 | `Models/TeaserRotation.cs` | The draw — refill point, cooldown, weighting | No files and no clock, so tests can run tens of thousands of draws |
 | `Services/RotationStore.cs` | `rotation.json` — the box, day history, show counts, the day each teaser arrived | Saving and locking only; no rules |
-| `Services/DailySchedule.cs` | The order: settled → pinned → new → draw, and admin's Up next | The one place that decides what runs on a day |
+| `Models/DiabolicalDays.cs` | Which days are Diabolical days | A calendar rule with no state |
+| `Services/DailySchedule.cs` | The order: settled → pinned → Diabolical → new → draw, and admin's Up next | The one place that decides what runs on a day |
 
 > **`rotation.json` is real state, not a cache.** Losing it resets the box *and* the history, so days
 > already published could come back with a different teaser — changing, after the fact, what

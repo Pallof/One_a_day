@@ -30,3 +30,4 @@
 .diff-easy { color: var(--green-deep); }
 .diff-medium { color: var(--amber); }
 .diff-hard { color: var(--red); }
+.diff-diabolical { color: var(--plum); }

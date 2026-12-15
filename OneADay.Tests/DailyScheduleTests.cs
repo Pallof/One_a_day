@@ -353,4 +353,173 @@ public sealed class DailyScheduleTests : IDisposable
             Assert.Equal(teaser.Id, Day(day).Id);
         }
     }
+
+    // ---- Diabolical days -------------------------------------------------------------
+
+    /// <summary>The first Diabolical day, a Saturday, and the one two weeks after.</summary>
+    private static readonly DateOnly FirstDiabolical = new(2026, 12, 19);
+    private static readonly DateOnly SecondDiabolical = new(2027, 1, 2);
+
+    private static BrainTeaser Devil(string question, DateOnly date)
+    {
+        var teaser = Q(question, date);
+        teaser.Difficulty = Difficulty.Diabolical;
+        return teaser;
+    }
+
+    /// <summary>
+    /// A bank that has run, and <paramref name="arriving"/> uploaded on the Wednesday before the
+    /// first Diabolical Saturday, which the site settles from its box.
+    /// </summary>
+    private void ArriveBeforeTheFirstDiabolicalDay(params BrainTeaser[] arriving)
+    {
+        BankThatHasRun(10);
+        foreach (var teaser in arriving)
+        {
+            _store.Save(teaser);
+        }
+        Day(FirstDiabolical.AddDays(-3));
+    }
+
+    [Fact]
+    public void Diabolical_days_are_every_other_Saturday()
+    {
+        var days = Enumerable.Range(-30, 400).Select(i => FirstDiabolical.AddDays(i)).Where(DiabolicalDays.Includes).ToList();
+
+        Assert.Equal(FirstDiabolical, days[0]);
+        Assert.Equal(SecondDiabolical, days[1]);
+        Assert.All(days, d => Assert.Equal(DayOfWeek.Saturday, d.DayOfWeek));
+        Assert.All(days.Zip(days.Skip(1)), pair => Assert.Equal(14, pair.Second.DayNumber - pair.First.DayNumber));
+    }
+
+    [Fact]
+    public void A_Diabolical_question_waits_for_a_Diabolical_day_and_takes_it_ahead_of_the_queue()
+    {
+        // Its date is the earliest, so in the ordinary queue it would run first, on the 17th.
+        ArriveBeforeTheFirstDiabolicalDay(
+            Devil("devil", new DateOnly(2026, 12, 1)),
+            Q("new 1", new DateOnly(2026, 12, 2)),
+            Q("new 2", new DateOnly(2026, 12, 3)),
+            Q("new 3", new DateOnly(2026, 12, 4)));
+
+        Assert.Equal("new 1", Day(FirstDiabolical.AddDays(-2)).Question);
+        Assert.Equal("new 2", Day(FirstDiabolical.AddDays(-1)).Question);
+        Assert.Equal("devil", Day(FirstDiabolical).Question);
+        Assert.Equal("new 3", Day(FirstDiabolical.AddDays(1)).Question);
+    }
+
+    [Fact]
+    public void Diabolical_questions_run_two_weeks_apart_and_never_on_another_day()
+    {
+        ArriveBeforeTheFirstDiabolicalDay(
+            Devil("devil 1", new DateOnly(2026, 12, 1)),
+            Devil("devil 2", new DateOnly(2026, 12, 2)));
+
+        for (var day = FirstDiabolical.AddDays(-2); day <= SecondDiabolical; day = day.AddDays(1))
+        {
+            var ran = Day(day);
+            var expected = day == FirstDiabolical ? "devil 1" : day == SecondDiabolical ? "devil 2" : null;
+            if (expected is null)
+            {
+                Assert.NotEqual(Difficulty.Diabolical, ran.Difficulty);
+            }
+            else
+            {
+                Assert.Equal(expected, ran.Question);
+            }
+        }
+    }
+
+    [Fact]
+    public void A_Diabolical_question_that_has_run_stays_out_of_the_box()
+    {
+        ArriveBeforeTheFirstDiabolicalDay(Devil("devil", new DateOnly(2026, 12, 1)));
+        Day(FirstDiabolical);
+
+        var devil = Named("devil");
+        Assert.DoesNotContain(devil.Id, _schedule.BankOn(FirstDiabolical.AddDays(1)));
+        Assert.Contains(Named("old 1").Id, _schedule.BankOn(FirstDiabolical.AddDays(1)));
+    }
+
+    [Fact]
+    public void With_no_new_Diabolical_question_a_Diabolical_day_reruns_the_one_that_ran_longest_ago()
+    {
+        ArriveBeforeTheFirstDiabolicalDay(
+            Devil("devil A", new DateOnly(2026, 12, 1)),
+            Devil("devil B", new DateOnly(2026, 12, 2)));
+
+        Assert.Equal("devil A", Day(FirstDiabolical).Question);
+        Assert.Equal("devil B", Day(SecondDiabolical).Question);
+        Assert.Equal("devil A", Day(SecondDiabolical.AddDays(14)).Question);
+        Assert.Equal("devil B", Day(SecondDiabolical.AddDays(28)).Question);
+    }
+
+    [Fact]
+    public void With_no_Diabolical_questions_a_Diabolical_day_is_an_ordinary_day()
+    {
+        ArriveBeforeTheFirstDiabolicalDay(Q("new 1", new DateOnly(2026, 12, 2)));
+
+        Assert.Equal("new 1", Day(FirstDiabolical).Question);
+    }
+
+    [Fact]
+    public void A_question_pinned_to_a_Diabolical_day_keeps_it_and_the_Diabolical_one_waits_two_weeks()
+    {
+        ArriveBeforeTheFirstDiabolicalDay(
+            Q("holiday", FirstDiabolical, pinned: true),
+            Devil("devil", new DateOnly(2026, 12, 1)));
+
+        Assert.Equal("holiday", Day(FirstDiabolical).Question);
+        Assert.NotEqual("devil", Day(FirstDiabolical.AddDays(7)).Question);
+        Assert.Equal("devil", Day(SecondDiabolical).Question);
+    }
+
+    [Fact]
+    public void A_Diabolical_question_running_for_the_first_time_doesnt_reshuffle_the_box()
+    {
+        // It never goes in the box, so the cycle carries on as if the day weren't there.
+        ArriveBeforeTheFirstDiabolicalDay(Devil("devil", new DateOnly(2026, 12, 1)));
+        Day(FirstDiabolical.AddDays(-2));
+        Day(FirstDiabolical.AddDays(-1));
+        Assert.Equal(7, _rotation.Snapshot().Remaining);   // 10, less three draws
+
+        Assert.Equal("devil", Day(FirstDiabolical).Question);
+        Day(FirstDiabolical.AddDays(1));
+
+        Assert.Equal(6, _rotation.Snapshot().Remaining);   // a reshuffle would leave 9
+    }
+
+    [Fact]
+    public void Upcoming_puts_a_Diabolical_question_on_its_Saturday_and_leaves_a_rerun_its_day()
+    {
+        ArriveBeforeTheFirstDiabolicalDay(Devil("devil", new DateOnly(2026, 12, 1)));
+        for (var i = 1; i <= 16; i++)
+        {
+            _store.Save(Q($"new {i}", new DateOnly(2026, 12, 1).AddDays(i)));
+        }
+        Day(FirstDiabolical.AddDays(-2));   // the site has them from the 17th, settled from the box
+
+        var upcoming = _schedule.Upcoming(FirstDiabolical.AddDays(-1));
+
+        // The first on the 18th, the devil on the 19th, then one a day, except that the 2nd of
+        // January goes to the devil again.
+        var expected = new List<(DateOnly, string)> { (FirstDiabolical.AddDays(-1), "new 1"), (FirstDiabolical, "devil") };
+        var day = FirstDiabolical.AddDays(1);
+        for (var i = 2; i <= 16; i++, day = day.AddDays(1))
+        {
+            if (day == SecondDiabolical)
+            {
+                day = day.AddDays(1);
+            }
+            expected.Add((day, $"new {i}"));
+        }
+        Assert.Equal(expected, upcoming.Select(u => (u.Day, u.Teaser.Question)));
+
+        // And it is what the site then does.
+        foreach (var (when, teaser) in upcoming)
+        {
+            Assert.Equal(teaser.Id, Day(when).Id);
+        }
+        Assert.Equal("devil", Day(SecondDiabolical).Question);
+    }
 }

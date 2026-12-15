@@ -187,8 +187,10 @@ is 850px:
   heading) and the difficulty; a phone shows the date and difficulty only, to keep it to one row
   *(issue 70, fix 1; until 2026-12 a centred title over a 64px gold rule, with a dateline above)*.
 - **Difficulty** — the rings on a stump's top, as in the mascot: the bark ring, then one more for
-  each step up (one for Easy, two for Medium, three for Hard), with the word in small capitals, all
-  in the level's colour *(issue 70, fix 2; a tinted pill with a coloured dot until 2026-12)*. The
+  each step up (one for Easy, two for Medium, three for Hard, four for Diabolical), with the word in
+  small capitals, all in the level's colour: green, amber, red, and plum (`--plum`, #5B2A86, added
+  2026-12-15 with Diabolical days, [PRD 08](08-recycling-rotation.md)) *(issue 70, fix 2; a tinted
+  pill with a coloured dot until 2026-12)*. The
   daily email shows the same rings as pictures, since mail apps don't all show the drawing
   ([PRD 15](15-email-subscriptions.md)).
 - **Playing cards** — Twenty Four's hand ([PRD 07](07-twenty-four.md)).
@@ -384,8 +386,8 @@ exists, showing it again is nagging.
       sideways scroll
 - [x] **The line over today's question and the rings**: `ChallengeLayoutTests`, each
       mutation-verified on 2026-12-05: today's date (never the teaser's), "Challenge of the day" as
-      the page's one heading and the difficulty, with no masthead over the challenge; one, two or
-      three rings by difficulty, hidden from screen readers, with the word beside them
+      the page's one heading and the difficulty, with no masthead over the challenge; one, two,
+      three or four rings by difficulty, hidden from screen readers, with the word beside them
 - [x] Bootstrap is no longer loaded or shipped, and nothing regressed. Its address returns 404, and
       every route loads all of its files
 - [x] **The mascot** — `MascotTests`, each mutation-verified: the whole duck beside the name (with

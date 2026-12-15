@@ -20,11 +20,12 @@ func colour(_ hex: Int) -> NSColor {
             blue: CGFloat(hex & 255) / 255, alpha: 1)
 }
 
-// DifficultyBadge.Rings and the app.css colours: --green-deep, --amber, --red.
+// DifficultyBadge.Rings and the app.css colours: --green-deep, --amber, --red, --plum.
 let levels: [(name: String, rings: [CGFloat], colour: NSColor)] = [
     ("easy", [9], colour(0x256B49)),
     ("medium", [9, 5.5], colour(0x9A6700)),
     ("hard", [9, 6, 3], colour(0xB03A2E)),
+    ("diabolical", [9, 6.8, 4.6, 2.4], colour(0x5B2A86)),
 ]
 let scale: CGFloat = 3, units: CGFloat = 20, stroke: CGFloat = 1.6, core: CGFloat = 1.3
 let side = Int(units * scale)

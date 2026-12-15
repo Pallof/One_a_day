@@ -146,9 +146,10 @@ public class RotationStore
 
     /// <summary>
     /// Whether a teaser has run for the first time since the last recycled draw: the run of new
-    /// teasers the box gets reshuffled after. A pinned teaser running again doesn't count.
+    /// teasers the box gets reshuffled after. A pinned teaser running again doesn't count, and
+    /// nor does any in <paramref name="leaveOut"/>: the Diabolical ones, which never go in the box.
     /// </summary>
-    public bool NewRunsSinceLastDraw()
+    public bool NewRunsSinceLastDraw(IReadOnlySet<Guid>? leaveOut = null)
     {
         lock (_lock)
         {
@@ -158,9 +159,21 @@ public class RotationStore
                 .DefaultIfEmpty(DateOnly.MinValue)
                 .Max();
             return _state.History
+                .Where(r => leaveOut is null || !leaveOut.Contains(r.TeaserId))
                 .GroupBy(r => r.TeaserId)
                 .Select(g => g.MinBy(r => r.Date)!)
                 .Any(first => !first.Recycled && first.Date > lastDraw);
+        }
+    }
+
+    /// <summary>The last day each teaser ran, for every teaser that has.</summary>
+    public IReadOnlyDictionary<Guid, DateOnly> LastRuns()
+    {
+        lock (_lock)
+        {
+            return _state.History
+                .GroupBy(r => r.TeaserId)
+                .ToDictionary(g => g.Key, g => g.Max(r => r.Date));
         }
     }
 

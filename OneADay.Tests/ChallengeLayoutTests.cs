@@ -180,6 +180,7 @@ public class ChallengeLayoutTests : BunitContext
     [InlineData(Difficulty.Easy, 1)]
     [InlineData(Difficulty.Medium, 2)]
     [InlineData(Difficulty.Hard, 3)]
+    [InlineData(Difficulty.Diabolical, 4)]
     public void Difficulty_shows_as_a_stumps_rings_one_more_for_each_step(Difficulty level, int rings)
     {
         var mark = Render<DifficultyBadge>(p => p.Add(b => b.Level, level)).Find(".diff-mark");
