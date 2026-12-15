@@ -401,6 +401,7 @@ public class SubscriptionTests
     [InlineData(Difficulty.Easy, "#256B49")]
     [InlineData(Difficulty.Medium, "#9A6700")]
     [InlineData(Difficulty.Hard, "#B03A2E")]
+    [InlineData(Difficulty.Diabolical, "#5B2A86")]
     public void The_difficulty_shows_the_sites_rings_and_word_in_its_colour(Difficulty level, string colour)
     {
         var mail = Digest(difficulty: level);

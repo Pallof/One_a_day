@@ -10,6 +10,12 @@ public enum Difficulty
     Easy,
     Medium,
     Hard,
+
+    /// <summary>
+    /// A step above Hard, for players who find the rest too easy. Runs only on
+    /// <see cref="DiabolicalDays"/>, every other Saturday (PRD 08).
+    /// </summary>
+    Diabolical,
 }
 
 public class BrainTeaser
