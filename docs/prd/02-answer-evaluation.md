@@ -63,8 +63,12 @@ One line of text. **Alternative accepted answers are separated by `;`** — e.g.
    same way, on either side: `48mph`, `48-mph`, `50%`, `10kg`, `-3°C`, `3rd floor`, or a currency
    sign before it, `$5`. So `48mph` and `48.0mph` match `48 mph`, `2.667%` matches `2.67%` (rule 2's
    hundredths), and `4.8mph`, `$4.8` for `$48` and `3°C` for `-3°C` are wrong *(the stuck form
-   reached the text check until 2026-12-08)*. Only for matching: on whether Jev may be asked,
-   `50%` is still a word answer, so `half` can be.
+   reached the text check until 2026-12-08)*. A different number is wrong too with a unit on one
+   side only, or a space in the typed number: `3.5%` or `3.5 %` for `35`, `3.5` for `35%`, `6.5`
+   for `65°`, `7 0` for `70`, while `35`, `35 %` and `35%` all match `35%` *(these reached the
+   text check until 2026-12-13)*. So thousands split by a space don't match either: `7 000` isn't
+   `7000`, as `7 000 feet` already wasn't `7000 feet`; `7,000` is. Only for matching: on whether
+   Jev may be asked, `50%` is still a word answer, so `half` can be.
 5. **One pair of brackets creates alternatives:** storing `12 (a dozen)` accepts `12`, `a dozen`,
    or `12 (a dozen)`. Not in a method written out (10 words or more, as on an explanation
    question): an aside in one is part of the method, not an answer on its own.
@@ -531,6 +535,10 @@ cases:
       mutation-verified on 2026-12-08 (15 breaks, 14 caught; the other dropped a check that's
       redundant): wrong numbers with the unit stuck on, typed or stored, with a hyphen, a currency
       sign, a minus, spaces round it or words after it; the same number written stuck or spaced
+- [x] **A unit on one side only** (rule 4), `AnswerValidationTests.cs`, each case
+      mutation-verified on 2026-12-13 (6 breaks, all caught): a wrong number with a unit typed or
+      stored on one side only, stuck or spaced, after a lead-in, and a space inside the typed
+      number; the same number with its unit left off, added or spaced
 - [x] **The hundredths** (rule 2), each test case mutation-verified on 2026-12-08 (19 breaks, 17
       caught; the other two changed nothing a solver could see): `AnswerValidationTests.cs` (more
       places and sums for an answer written to two, two places for one written to more, what
