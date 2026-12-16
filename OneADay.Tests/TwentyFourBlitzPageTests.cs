@@ -173,6 +173,22 @@ public class TwentyFourBlitzPageTests : BunitContext
         Assert.False(pageState.TryTake<int[]>(TwentyFour.DealtHandKey, out _));
     }
 
+    /// <summary>
+    /// On a phone that has never said, folded to the first line as the page loaded, Blitz keeps what a
+    /// game scores and how long it lasts with it: nothing else says so before Go.
+    /// </summary>
+    [Fact]
+    public void Folded_to_the_first_line_Blitz_still_says_what_a_game_scores()
+    {
+        JSInterop.Setup<string>("oadTwentyFour.rulesFold").SetResult("first");
+
+        var page = Blitz();
+
+        Assert.Contains("tf-rules-first", page.Find(".tf-rules-box").ClassList);
+        Assert.False(page.Find("#tf-rules-body").HasAttribute("hidden"));
+        Assert.Contains("5 minutes", Text(page, "#tf-rules-body .tf-blitz-rules"));
+    }
+
     [Fact]
     public async Task Before_Go_no_hand_is_dealt_so_none_reaches_the_page()
     {

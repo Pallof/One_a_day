@@ -10,19 +10,22 @@
        (PRD 07, rule 52). They're above the game, so a fold put on any later makes the game jump up
        under the player: from the script at the end of the page it did, as the page drew before it
        (first-time-visitor review, 2026-12-16). Here, ahead of the stylesheets, as a script after one
-       waits for it. The page's stylesheet folds by this class, and wwwroot/js/twentyfour.js changes
-       it with Rules. *@
+       waits for it. A phone that has never said starts folded to the first line, so the cards are
+       on its first screen; 600px is a phone, as elsewhere on the site. The page's stylesheet folds
+       by these classes, and wwwroot/js/twentyfour.js reads them and changes them with Rules. *@
     <script>
         (function () {
             var fold = null;
             try {
                 fold = localStorage.getItem('oad-24-rules-hidden-2');
             } catch (e) {
-                // Storage is off: nothing folded.
+                // Storage is off: as a browser that has never said.
             }
             var root = document.documentElement.classList;
             if (fold === 'yes') {
                 root.add('oad-24-rules-hidden');
+            } else if (fold !== 'no' && window.matchMedia('(max-width: 600px)').matches) {
+                root.add('oad-24-rules-first');
             }
         })();
     </script>

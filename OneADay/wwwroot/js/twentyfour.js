@@ -85,30 +85,28 @@ window.oadTwentyFour = {
         }
     },
 
-    // Whether this browser folded the rules last time, the same way as the board, in both games.
-    // Remembered as 'oad-24-rules-hidden-2', renamed from 'oad-24-rules-hidden' (2026-12-08), so
-    // rules folded before their first line said cards could be dragged open once more, and returning
-    // players see what's new; folding them again is remembered as before (author's decision). The
-    // old name is cleared as this script loads.
-    rulesHidden: function () {
-        try {
-            return localStorage.getItem('oad-24-rules-hidden-2') === 'yes';
-        } catch (e) {
-            return false;
-        }
+    // How the rules stood as the page loaded, in both games: 'hidden', folded by the player; 'first',
+    // folded to the first line on a phone that has never said; or 'shown'. Read from the class the
+    // script in the page's head put on its root from what this browser remembers (App.razor), so the
+    // live page draws what's already showing.
+    rulesFold: function () {
+        const root = document.documentElement.classList;
+        return root.contains('oad-24-rules-hidden') ? 'hidden'
+            : root.contains('oad-24-rules-first') ? 'first'
+            : 'shown';
     },
 
-    // The class on the page's root is what folds them before the page goes live (the script in the
-    // page's head puts it on, App.razor), so it follows the player's choice even where the choice
-    // can't be remembered.
+    // Rules pressed: remembered either way, as 'oad-24-rules-hidden-2', so rules opened on a phone stay
+    // open next time. Renamed from 'oad-24-rules-hidden' (2026-12-08), so rules folded before their
+    // first line said cards could be dragged were open once more, and returning players saw what's
+    // new (author's decision); the old name is cleared as this script loads. The classes on the page's
+    // root follow the player's choice too, so it holds for the visit even where it can't be kept.
     setRulesHidden: function (hidden) {
-        document.documentElement.classList.toggle('oad-24-rules-hidden', hidden);
+        const root = document.documentElement.classList;
+        root.toggle('oad-24-rules-hidden', hidden);
+        root.remove('oad-24-rules-first');
         try {
-            if (hidden) {
-                localStorage.setItem('oad-24-rules-hidden-2', 'yes');
-            } else {
-                localStorage.removeItem('oad-24-rules-hidden-2');
-            }
+            localStorage.setItem('oad-24-rules-hidden-2', hidden ? 'yes' : 'no');
         } catch (e) {
             // Not remembered; nothing else depends on it.
         }

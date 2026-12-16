@@ -53,7 +53,7 @@ reach is today's.
 - [x] `/questions` and `/twentyfour` both serve the Twenty Four **game** ([PRD 07](07-twenty-four.md))
       — *this read "maintenance page" long after the game replaced the placeholder*
 - [x] `/questions/{any-date}` returns **404** with no answer box (verified for past and future dates)
-- [x] The menu links the game (labelled "24") and offers no route to browse teasers
+- [x] The menu links the game (labelled "Play 24", "24" until 2026-12-16) and offers no route to browse teasers
 - [x] The About page no longer promises past questions with solutions
 - [x] `/` still serves the daily challenge normally
 - [x] All teasers remain in the data and in admin

@@ -895,12 +895,44 @@ public class TwentyFourPageTests : BunitContext
     [Fact]
     public void Rules_folded_last_time_start_folded()
     {
-        JSInterop.Setup<bool>("oadTwentyFour.rulesHidden").SetResult(true);
+        JSInterop.Setup<string>("oadTwentyFour.rulesFold").SetResult("hidden");
 
         var page = Render<TwentyFour>();
 
         Assert.False(RulesShown(page));
         Assert.Equal("false", page.Find("button.tf-rules-toggle").GetAttribute("aria-expanded"));
+    }
+
+    /// <summary>
+    /// A phone that has never said starts with the rules folded to the first line, by the script in
+    /// the page's head, so a newcomer has the cards on the first screen (first-time-visitor review,
+    /// 2026-12-16). The live page takes the fold from there, and Rules opens them all; the browser is
+    /// told, so they're open next time.
+    /// </summary>
+    [Fact]
+    public void Rules_folded_to_the_first_line_as_the_page_loaded_stay_so_and_Rules_opens_them()
+    {
+        JSInterop.Setup<string>("oadTwentyFour.rulesFold").SetResult("first");
+        var page = Render<TwentyFour>();
+        var toggle = () => page.Find("button.tf-rules-toggle");
+
+        Assert.Contains("tf-rules-first", page.Find(".tf-rules-box").ClassList);
+        Assert.DoesNotContain("tf-rules-hidden", page.Find(".tf-rules-box").ClassList);
+        Assert.True(RulesShown(page));   // the first line is in them
+        Assert.Contains("Make 24 from all four numbers", page.Find("#tf-rules-body .tf-lead").TextContent);
+        Assert.Equal("false", toggle().GetAttribute("aria-expanded"));
+
+        toggle().Click();
+
+        Assert.True(RulesShown(page));
+        Assert.DoesNotContain("tf-rules-first", page.Find(".tf-rules-box").ClassList);
+        Assert.Equal("true", toggle().GetAttribute("aria-expanded"));
+        Assert.Equal(false, JSInterop.Invocations["oadTwentyFour.setRulesHidden"].Last().Arguments[0]);
+
+        toggle().Click();
+
+        Assert.False(RulesShown(page));
+        Assert.Equal(true, JSInterop.Invocations["oadTwentyFour.setRulesHidden"].Last().Arguments[0]);
     }
 
     private static string TwentyFourCss() =>
@@ -930,15 +962,16 @@ public class TwentyFourPageTests : BunitContext
 
         Assert.Contains("localStorage.getItem('oad-24-rules-hidden-2')", script);
         Assert.Matches(@"fold === 'yes'\)\s*\{\s*root\.add\('oad-24-rules-hidden'\);", script);
+        Assert.Matches(@"fold !== 'no' && window\.matchMedia\('\(max-width: 600px\)'\)\.matches\)\s*\{\s*root\.add\('oad-24-rules-first'\);", script);
         Assert.True(head.IndexOf(script, StringComparison.Ordinal) < head.IndexOf("<link rel=\"stylesheet\"", StringComparison.Ordinal),
             "a script after a stylesheet waits for it");
         Assert.DoesNotContain("oad-24-rules-hidden-2", RepoFiles.AppRazor()[RepoFiles.AppRazor().IndexOf("</head>", StringComparison.Ordinal)..]);
     }
 
     /// <summary>
-    /// The head script, the stylesheet and twentyfour.js agree: the class the script puts on is what
-    /// the stylesheet folds by, from the name Rules keeps the fold under, and the script at the end of
-    /// the page no longer puts it on.
+    /// The head script, the stylesheet and twentyfour.js agree: the classes the script puts on are
+    /// what the stylesheet folds by and what the page reads back, and Rules keeps both answers under
+    /// the name the script reads, so rules opened on a phone stay open.
     /// </summary>
     [Fact]
     public void The_head_script_the_stylesheet_and_the_game_script_name_the_same_fold()
@@ -947,15 +980,33 @@ public class TwentyFourPageTests : BunitContext
         var game = TwentyFourScript();
 
         Assert.Contains(":root.oad-24-rules-hidden .tf-rules-body", css);
-        Assert.Contains("localStorage.setItem('oad-24-rules-hidden-2', 'yes')", game);
-        Assert.Contains("document.documentElement.classList.toggle('oad-24-rules-hidden', hidden)", game);
+        Assert.Contains("root.contains('oad-24-rules-hidden') ? 'hidden'", game);
+        Assert.Contains("root.contains('oad-24-rules-first') ? 'first'", game);
+        Assert.Contains("root.remove('oad-24-rules-first')", game);
+        Assert.Contains("localStorage.setItem('oad-24-rules-hidden-2', hidden ? 'yes' : 'no')", game);
         Assert.DoesNotContain("classList.toggle('oad-24-rules-hidden', window.oadTwentyFour", game);
+    }
+
+    /// <summary>
+    /// Folded to the first line, by the page's class once it's live and the root's before, only the
+    /// first line shows, and in Blitz what a game scores, which nothing else says before Go.
+    /// </summary>
+    [Theory]
+    [InlineData(".tf-rules-first .tf-rules-body")]
+    [InlineData(":root.oad-24-rules-first .tf-rules-body")]
+    public void Folded_to_the_first_line_only_it_and_Blitzs_scoring_show(string folded)
+    {
+        var css = TwentyFourCss();
+
+        Assert.Matches(Regex.Escape(folded) + @" > :not\(\.tf-lead\):not\(\.tf-blitz-rules\)[^{]*\{\s*display:\s*none;", css);
+        Assert.Contains(":root.oad-24-rules-first .tf-rules-toggle .tf-chevron", css);
+        Assert.Contains(".tf-rules-first .tf-chevron", css);
     }
 
     [Fact]
     public void A_browser_that_cant_say_starts_with_the_rules_showing_and_still_folds_them()
     {
-        JSInterop.Setup<bool>("oadTwentyFour.rulesHidden").SetException(new JSException("storage is off"));
+        JSInterop.Setup<string>("oadTwentyFour.rulesFold").SetException(new JSException("storage is off"));
         JSInterop.SetupVoid("oadTwentyFour.setRulesHidden", _ => true).SetException(new JSException("storage is off"));
 
         var page = Render<TwentyFour>();

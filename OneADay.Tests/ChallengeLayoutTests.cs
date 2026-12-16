@@ -294,11 +294,11 @@ public class ChallengeLayoutTests : BunitContext
 
     /// <summary>
     /// The bar lights up where the visitor is, in the inline bar and the menu alike. 24 Blitz is
-    /// in Twenty Four's section, so "24" lights up there too, but as its section, not its page.
+    /// in Twenty Four's section, so "Play 24" lights up there too, but as its section, not its page.
     /// </summary>
     [Theory]
-    [InlineData("twentyfour", "24", "page")]
-    [InlineData("twentyfour/blitz", "24", "true")]
+    [InlineData("twentyfour", "Play 24", "page")]
+    [InlineData("twentyfour/blitz", "Play 24", "true")]
     [InlineData("about", "About", "page")]
     public void The_bar_lights_up_the_section_the_visitor_is_in(string path, string label, string current)
     {
