@@ -411,6 +411,173 @@ public class AnswerValidationTests
         Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
 
     [Theory]
+    // "and" joins number words after a scale word...
+    [InlineData("101", "one hundred and one")]
+    [InlineData("2005", "two thousand and five")]
+    [InlineData("160", "a hundred and sixty")]
+    public void And_joins_number_words_after_a_scale_word(string storedAnswer, string submission) =>
+        Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // ...but between two smaller numbers it lists them. Read as one number, 31, "twelve and
+    // nineteen" was refused outright on a question whose answer is those two (found 2026-12-16).
+    [InlineData("31", "twelve and nineteen")]
+    [InlineData("31", "nineteen and twelve")]
+    [InlineData("31 apples", "twelve and nineteen apples")]
+    public void And_between_two_smaller_numbers_doesnt_add_them_up(string storedAnswer, string submission) =>
+        Assert.False(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Fact]
+    public void Two_numbers_in_words_with_and_between_can_be_asked_about()
+    {
+        var teaser = TeaserWithAnswer("12 and 19");
+
+        Assert.True(teaser.AllowsSecondOpinion("twelve and nineteen"));
+        Assert.False(teaser.AllowsSecondOpinion("twelve and twenty"));   // a wrong second number still can't be
+    }
+
+    [Theory]
+    // Digit groups split by spaces, as many countries write big numbers. Read as the first group
+    // with the rest as a unit, "2 750 000" was refused for 2750000 (found 2026-12-16).
+    [InlineData("4385112000", "4 385 112 000")]
+    [InlineData("2,750,000", "2 750 000")]
+    [InlineData("38500", "38 500")]
+    [InlineData("-12345", "-12 345")]
+    [InlineData("12345.5", "12 345.5")]
+    [InlineData("1,250,000 litres", "1 250 000 litres")]
+    [InlineData("2750000", "it's 2 750 000")]
+    [InlineData("2750000", "2\u00A0750\u00A0000")]   // non-breaking spaces, as pasted text has
+    [InlineData("2750000", "2\u202F750\u202F000")]   // narrow ones, as French typing has
+    // A list keeps its spaces: closed up into one number, it would be wrong
+    [InlineData("160, 320, 480", "160 320 480")]
+    public void Accepts_a_number_in_digit_groups_split_by_spaces(string storedAnswer, string submission) =>
+        Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // Only 1 to 3 digits, then groups of exactly three, make one number
+    [InlineData("734", "7 34")]
+    [InlineData("31", "3 1")]
+    [InlineData("73400", "7 3400")]
+    [InlineData("1234567", "1234 567")]
+    // Nor with another kind of space, which once went unread as a space (cold review, 2026-12-16)
+    [InlineData("734", "7\u00A034")]
+    [InlineData("31", "3\u202F1")]
+    // Where digits are grouped with spaces, a comma is the decimal point: this is 7340.5
+    [InlineData("73405", "7 340,5")]
+    public void Rejects_digits_split_by_spaces_that_arent_groups_of_three(string storedAnswer, string submission) =>
+        Assert.False(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // A percent is not degrees. Both signs were dropped as punctuation, so "34%" passed for
+    // "34°", and by way of a bare "34" beside it too (found 2026-12-16).
+    [InlineData("34°", "34%")]
+    [InlineData("34°", "34 %")]
+    [InlineData("34; 34°", "34%")]
+    [InlineData("34; 34°", "34 %")]
+    [InlineData("34; 34 degrees", "34%")]
+    [InlineData("26%", "26°")]
+    [InlineData("26; 26%", "26 °")]
+    [InlineData("26; 26 percent", "26°")]
+    public void Rejects_a_percent_for_degrees_and_degrees_for_a_percent(string storedAnswer, string submission) =>
+        Assert.False(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // A percent sign is the word "percent" and a degree sign "degrees", words after them or not
+    [InlineData("26 percent cyclists", "26% cyclists")]
+    [InlineData("26 percent cyclists", "26 % cyclists")]
+    [InlineData("26%", "26 percent")]
+    [InlineData("26%", "26 per cent")]
+    [InlineData("34 degrees", "34°")]
+    [InlineData("34 degrees tilt", "34° tilt")]
+    // ...stuck to a number in words too: it read as "three hundred and" and "forty°" (found 2026-12-16)
+    [InlineData("340°", "three hundred and forty°")]
+    [InlineData("26%", "twenty-six%")]
+    // A degree sign that is part of a scale's name can still be left off
+    [InlineData("-12°C", "-12 C")]
+    [InlineData("-12°C", "-12C")]
+    public void Accepts_a_percent_or_degree_sign_as_its_word(string storedAnswer, string submission) =>
+        Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // A percent sign added before words changes what they mean: 26 cyclists aren't 26% of them
+    [InlineData("26 cyclists", "26% cyclists")]
+    [InlineData("26 cyclists", "26 % cyclists")]
+    [InlineData("26% cyclists", "26 cyclists")]
+    public void Rejects_a_percent_sign_added_or_left_off_before_words(string storedAnswer, string submission) =>
+        Assert.False(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // A degree sign rarely does, so it may be left off or added, as before signs counted. These
+    // were refused for a while (cold review, 2026-12-16).
+    [InlineData("34° tilt", "34 tilt")]
+    [InlineData("a 34° bend", "a 34 bend")]
+    [InlineData("34°N", "34 N")]
+    [InlineData("34 stamps", "34° stamps")]
+    public void Accepts_a_degree_sign_left_off_or_added(string storedAnswer, string submission) =>
+        Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // Other characters typed for the signs are the signs (cold review, 2026-12-16)
+    [InlineData("34 degrees", "34˚")]   // a Mac's Option-K
+    [InlineData("34 degrees", "34 ˚")]
+    [InlineData("34°", "34º")]
+    [InlineData("26%", "26％")]
+    [InlineData("-12°C", "-12℃")]
+    [InlineData("-12℃", "-12°C")]       // and stored that way
+    public void Accepts_other_characters_for_the_signs(string storedAnswer, string submission) =>
+        Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // ...so they still tell a percent from degrees
+    [InlineData("34°", "34％")]
+    [InlineData("26%; 26", "26˚")]
+    // A temperature is in degrees too: "34%" passed by way of the bare "34" (cold review, 2026-12-16)
+    [InlineData("34°C; 34", "34%")]
+    [InlineData("34°F; 34", "34 %")]
+    [InlineData("34℃; 34", "34%")]
+    public void Rejects_a_percent_for_degrees_however_the_signs_are_typed(string storedAnswer, string submission) =>
+        Assert.False(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Fact]
+    public void A_sign_counts_in_the_authors_rulings_but_never_narrows_them()
+    {
+        var teaser = new BrainTeaser { Answer = "26%; 26 percent cyclists", NotAccepted = "26 cyclists; 26 walkers" };
+
+        // "26 cyclists" ruled out "26% cyclists" once the sign was dropped (found 2026-12-16)
+        Assert.False(teaser.RulesOut("26% cyclists"));
+        Assert.True(teaser.AcceptsAnswer("26% cyclists"));
+        // ...while a ruling still catches what it did before
+        Assert.True(teaser.RulesOut("26% walkers"));
+    }
+
+    [Fact]
+    public void A_ruled_out_percent_is_caught_with_its_sign()
+    {
+        var teaser = new BrainTeaser { Answer = "34; 34°", NotAccepted = "34 percent" };
+
+        Assert.True(teaser.RulesOut("34%"));
+        Assert.True(teaser.RulesOut("34 %"));
+    }
+
+    [Fact]
+    public void The_authors_ruling_beats_a_degree_sign_left_off()
+    {
+        Assert.True(new BrainTeaser { Answer = "34° tilt" }.AcceptsAnswer("34 tilt"));
+        Assert.False(new BrainTeaser { Answer = "34° tilt", NotAccepted = "34 tilt" }.AcceptsAnswer("34 tilt"));
+    }
+
+    [Fact]
+    public void The_authors_ruling_beats_a_sign_on_one_side_only()
+    {
+        // A bare "31" takes "31%" (PR 114), unless the author has ruled the percent out
+        Assert.True(new BrainTeaser { Answer = "31; 31 stamps" }.AcceptsAnswer("31%"));
+
+        var ruled = new BrainTeaser { Answer = "31; 31 stamps", NotAccepted = "31 percent" };
+        Assert.False(ruled.AcceptsAnswer("31%"));
+        Assert.True(ruled.RulesOut("31%"));
+    }
+
+    [Theory]
     [InlineData("a keyboard", "a piano")]
     [InlineData("9", "8")]
     [InlineData("9", "90")]
@@ -535,4 +702,21 @@ public class AnswerValidationTests
     [InlineData("-3", "3")]
     public void Different_numbers_never_share_a_key(string one, string other) =>
         Assert.NotEqual(BrainTeaser.AnswerKey(one), BrainTeaser.AnswerKey(other));
+
+    [Theory]
+    // Nor do different units: the checker tells them apart, so a verdict on "34 tilt" reused for
+    // "34% tilt" would have passed it (cold review, 2026-12-16)
+    [InlineData("34%", "34°")]
+    [InlineData("34%", "34")]
+    [InlineData("34% tilt", "34 tilt")]
+    [InlineData("34% tilt", "34° tilt")]
+    public void Different_units_never_share_a_key(string one, string other) =>
+        Assert.NotEqual(BrainTeaser.AnswerKey(one), BrainTeaser.AnswerKey(other));
+
+    [Theory]
+    // ...while one sign typed two ways still does
+    [InlineData("34˚", "34°")]
+    [InlineData("26％", "26%")]
+    public void One_sign_typed_two_ways_shares_a_key(string one, string other) =>
+        Assert.Equal(BrainTeaser.AnswerKey(one), BrainTeaser.AnswerKey(other));
 }

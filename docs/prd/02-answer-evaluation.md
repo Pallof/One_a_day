@@ -55,7 +55,11 @@ One line of text. **Alternative accepted answers are separated by `;`** — e.g.
      pile up.
 3. **Spelled-out numbers count as their value**, both ways round: `eighty` = `80`, `forty-eight` =
    `forty eight` = `48`, `five thousand` = `5000`, `nine hundred and one` = `901`. The common
-   misspelling `fourty` is accepted.
+   misspelling `fourty` is accepted. `and` joins number words only after a scale word (`hundred`,
+   `thousand`, `million`, `billion`): `two thousand and five` is `2005`, but `twelve and nineteen`
+   is two numbers, not `31`. So it can be a right answer for `12 and 19`, and it names that
+   answer's numbers, so Jev can be asked about it *(read as one number, the sum, until
+   2026-12-16)*.
 4. **Number + unit** compare separately: `eighty degrees` matches `80 degrees`; `eighty radians`
    doesn't. A different number with the same unit is wrong outright, never handed to the text
    check, which strips points and spaces: `4.8 mph` and `4 8 mph` would read as `48 mph` there.
@@ -66,9 +70,36 @@ One line of text. **Alternative accepted answers are separated by `;`** — e.g.
    reached the text check until 2026-12-08)*. A different number is wrong too with a unit on one
    side only, or a space in the typed number: `3.5%` or `3.5 %` for `35`, `3.5` for `35%`, `6.5`
    for `65°`, `7 0` for `70`, while `35`, `35 %` and `35%` all match `35%` *(these reached the
-   text check until 2026-12-13)*. So thousands split by a space don't match either: `7 000` isn't
-   `7000`, as `7 000 feet` already wasn't `7000 feet`; `7,000` is. Only for matching: on whether
-   Jev may be asked, `50%` is still a word answer, so `half` can be.
+   text check until 2026-12-13)*. Only for matching: on whether Jev may be asked, `50%` is still
+   a word answer, so `half` can be.
+   - **A percent sign is the word "percent" and a degree sign "degrees"**, so they tell units
+     apart instead of vanishing as punctuation: `26%` matches `26 percent` and `26 per cent`,
+     `26% cyclists` matches `26 percent cyclists`, and `34°` matches `34 degrees`. A sign stuck
+     to a number in words is its unit too: `three hundred and forty°` is `340°`. The other
+     characters people type for them are the same signs: `˚` (a Mac's Option-K), `º`, `％`, `℃` and
+     `℉`. So a percent isn't degrees, `34%` for `34°` or `26°` for `26%`, and a percent sign
+     before words changes them: `26% cyclists` isn't `26 cyclists`, either way round *(all of
+     these were read without their signs until 2026-12-16, so `34 %` passed for `34°` and
+     `26% cyclists` matched a ruled-out `26 cyclists`)*. A degree sign rarely changes the
+     meaning, so it may be left off or added anywhere: `34 tilt` matches `34° tilt`, `a 34 bend`
+     matches `a 34° bend` and `-12 C` matches `-12°C` (not on a question whose answers give a
+     percent).
+   - **A sign on one side only.** The same number bare on one side and with `%`, `°` or a
+     currency sign on the other still matches, as above. Not a `%` typed on a question whose
+     accepted answers give the number in degrees, a temperature included (`34°C`), nor a `°`
+     where they give a percent: on one answered `34; 34°`, `34%` is wrong though `34` is
+     accepted. And the author's ruling beats it, as it does a degree sign left off: on one
+     answered `31` with `31 percent` ruled wrong, `31%` is wrong.
+   - **Digit groups split by spaces** are one number, as many countries write big numbers:
+     `2 750 000` and `2 750 000 litres` match `2,750,000` and `2750000 litres`, and `38 500`
+     matches `38500` *(refused outright from 2026-12-13 to 2026-12-16)*. The non-breaking and
+     narrow spaces of French typing and pasted text count too, and
+     a wrong grouping with one is as wrong as with a plain space: `7 34` isn't `734`. That's 1 to 3 digits,
+     then groups of exactly three: `7 34` isn't `734`, `3 1` isn't `31`, `1234 567` isn't
+     `1234567`, and `7 340,5` isn't `73405` (with spaces between groups, the comma is the decimal
+     point). Only where it gives the accepted answer's number, so a list keeps its spaces:
+     `160 320 480` still matches `160, 320, 480`. Store such answers with commas or none: a stored
+     `2 750 000` reads as `2` and a unit, and isn't one amount for Jev's bar or the meter.
 5. **One pair of brackets creates alternatives:** storing `12 (a dozen)` accepts `12`, `a dozen`,
    or `12 (a dozen)`. Not in a method written out (10 words or more, as on an explanation
    question): an aside in one is part of the method, not an answer on its own.
@@ -155,7 +186,11 @@ so there's no text to parse and nothing it can be talked into saying.
 
 1. **The checker** (the rules above). If it says right, Jev is never asked.
 2. **The author's rulings.** Each teaser has a *Ruled wrong* list, `;`-separated like its
-   answers. An answer on it is wrong, whatever Jev said before.
+   answers. An answer on it is wrong, whatever Jev said before. A ruling is read under the rules
+   above with the number's signs counting (`34 percent` rules out `34%`), and also as before they
+   did, so it never catches less than it used to (`26 walkers` still rules out `26% walkers`),
+   except an answer the checker accepts (`26 cyclists` doesn't rule out `26% cyclists` where
+   `26 percent cyclists` is accepted).
 3. **Whether Jev may be asked at all.** If not, the answer is wrong, and an earlier verdict on it
    isn't used either:
    - **It's switched on and has a key** (`Jev:Enabled`, and the secret `Jev:ApiKey`). Removing the
@@ -192,7 +227,9 @@ so there's no text to parse and nothing it can be talked into saying.
    question, however it's typed, gets the same verdict without asking again. "However it's typed"
    means case, spacing and punctuation, but never the symbols or spaces inside a number: `2-1`,
    `2 1` and `21` are three answers, as are `2.5` and `25`. (Kept as one, Jev's yes to `2-1` once
-   made a typed `21` right. PR 74 review.) What's kept is Jev's chance, not a yes or no, and it's
+   made a typed `21` right. PR 74 review.) Nor a percent or degree sign, which the checker reads
+   (rule 4): `34%`, `34°` and `34` are three answers, and so are `34 tilt` and `34% tilt`, or a
+   yes to one would pass the other (cold review, 2026-12-16). What's kept is Jev's chance, not a yes or no, and it's
    held against its question's bar today (step 6): moving a bar regrades every kept answer on that
    kind of question at once, without asking Jev again. A verdict also records the question and accepted answers Jev saw, and the
    instructions it was given (below). **Change any of them and that question's verdicts no
@@ -539,6 +576,28 @@ cases:
       mutation-verified on 2026-12-13 (6 breaks, all caught): a wrong number with a unit typed or
       stored on one side only, stuck or spaced, after a lead-in, and a space inside the typed
       number; the same number with its unit left off, added or spaced
+- [x] **Percent and degree signs** (rule 4, and the rulings), `AnswerValidationTests.cs`, each case
+      mutation-verified on 2026-12-16 (12 breaks, all caught): a percent for degrees and degrees
+      for a percent, both signed and by way of a bare number; `%` as `percent` and `°` as `degrees`
+      with and without words after them, and stuck to a number in words; a percent sign added
+      before words; a ruling caught with the sign, never narrower than
+      before, and never against an accepted answer; the author's ruling beating a sign on one
+      side only
+- [x] **The cold review's fixes** (rule 4, step 4), `AnswerValidationTests.cs`, each case
+      mutation-verified on 2026-12-16 (17 breaks, all caught): `˚`, `º`, `％` and `℃` read as the
+      signs, still telling a percent from degrees; a temperature making a question's unit
+      degrees; a degree sign left off or added, before words or a C, not on a percent question,
+      and the author's ruling beating it; a percent sign before words, added or left off; percent
+      and degree signs kept in the answer key; digit groups split by non-breaking and narrow
+      spaces, and a wrong grouping with one still wrong
+- [x] **"and" between number words, and digit groups split by spaces** (rules 3 and 4), each
+      case mutation-verified on 2026-12-16 (15 breaks, all caught): `AnswerValidationTests.cs`
+      (`and` after a scale word joins, between two smaller numbers it doesn't, in either order or
+      with a unit; two numbers in words with `and` can be asked about; spaced groups with commas
+      or none stored, a unit, a minus, a decimal or a lead-in; a list kept apart; groups that
+      aren't 1 to 3 digits then threes, and a decimal comma, still wrong), `AnswerGraderTests.cs`
+      (two numbers in words reach Jev), `ClosenessTests.cs` (`five and six` gets no reading,
+      `five hundred and six` does) and `JevBarTests.cs` (`fifteen and twenty` isn't one amount)
 - [x] **The hundredths** (rule 2), each test case mutation-verified on 2026-12-08 (19 breaks, 17
       caught; the other two changed nothing a solver could see): `AnswerValidationTests.cs` (more
       places and sums for an answer written to two, two places for one written to more, what

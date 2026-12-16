@@ -222,6 +222,17 @@ public sealed class AnswerGraderTests : IDisposable
         Assert.Equal(asked, _jev.Asked.Count == 1);
     }
 
+    [Fact]
+    public async Task Two_numbers_written_in_words_reach_Jev()
+    {
+        // "twelve and nineteen" read as one number, 31, so it was refused without asking (found 2026-12-16).
+        _jev.Chance = _ => 0.99;
+        var pair = TeaserFactory.On("2026-08-23", "Which two numbers are missing?", answer: "12 and 19");
+
+        Assert.True(await Grader().IsCorrectAsync(pair, "twelve and nineteen"));
+        Assert.Single(_jev.Asked);
+    }
+
     private const string Method = "Put 1 pill of type 1, 2 of type 2, and so on up to 25 of type 25, and weigh them all at once";
 
     [Theory]

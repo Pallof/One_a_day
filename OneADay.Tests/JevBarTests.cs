@@ -90,6 +90,7 @@ public sealed class JevBarTests : IDisposable
     [InlineData("15 million", null)]                 // would read as 15
     [InlineData("3 thousand marbles", null)]
     [InlineData("15 and twenty", null)]              // a second number, in words
+    [InlineData("fifteen and twenty", null)]         // both in words: two numbers, not 35
     [InlineData("25 to 1", null)]                    // a ratio
     [InlineData("12 : 30", null)]
     [InlineData("10am", null)]                       // a time
