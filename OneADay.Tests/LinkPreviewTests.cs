@@ -86,12 +86,35 @@ public class LinkPreviewTests : BunitContext
     }
 
     [Theory]
+    [InlineData("twentyfour")]
+    [InlineData("questions")]   // 24's old address, kept so old links land on the game
+    [InlineData("TwentyFour/")]   // the router doesn't mind the case or a trailing slash
+    [InlineData("Questions/")]
+    [InlineData("twentyfour?beat=7")]   // a score means nothing to the normal game, and isn't echoed
+    public void A_24_link_says_it_is_the_24_game(string address)
+    {
+        // First-visitor review, 2026-12-16: a shared 24 link showed the daily challenge's card,
+        // "Can you solve today's puzzle?". iMessage shows only the picture and the title, and the
+        // picture is the site's, so the title has to say it's 24.
+        var preview = At(address);
+
+        Assert.Equal("Can you make 24 from four numbers?", Meta(preview, "og:title"));
+        Assert.Equal("The 24 game: add, subtract, multiply and divide. No clock.", Meta(preview, "og:description"));
+        Assert.Equal(Meta(preview, "og:description"), Meta(preview, "description"));
+        // The same picture and site name.
+        Assert.Equal("https://stumpty.com/img/stumpty-card.png", Meta(preview, "og:image"));
+        Assert.Equal("Stumpty", Meta(preview, "og:site_name"));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("?beat=7")]
-    [InlineData("twentyfour")]
-    [InlineData("twentyfour?beat=7")]
     [InlineData("yesterday?beat=7")]
     [InlineData("twentyfour/blitzes?beat=7")]
+    [InlineData("twentyfours")]
+    [InlineData("twentyfour/rules")]
+    [InlineData("questions/twentyfour")]
+    [InlineData("about?page=twentyfour")]
     public void Every_other_page_keeps_the_sites_card(string address)
     {
         var preview = At(address);

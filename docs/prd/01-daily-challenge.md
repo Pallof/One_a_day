@@ -36,7 +36,8 @@ It never shows the puzzle's own date: puzzles get recycled, and the date would g
 ### Dates and the clock
 
 - The line over the question shows **today's** date (*"Tuesday, September 1"*), never the
-  teaser's — with recycling the two routinely differ.
+  teaser's — with recycling the two routinely differ. It's written the way every page writes a day
+  ([PRD 09](09-visual-design.md#writing-a-day)).
 - Days roll over at **midnight `America/Los_Angeles`**, correct through daylight saving, wherever
   the server runs.
 - Everything that asks "what day is it?" — home, admin's date defaults, the countdown — uses one

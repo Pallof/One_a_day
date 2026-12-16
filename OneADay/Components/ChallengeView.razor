@@ -1,4 +1,3 @@
-@using System.Globalization
 @using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
 @inject StatsStore Stats
 @inject ProtectedLocalStorage LocalStorage
@@ -43,7 +42,7 @@
             @if (IsDaily)
             {
                 <h1 class="cv-title">
-                    <span class="cv-day">@_day.ToString("dddd, MMMM d", CultureInfo.InvariantCulture)</span>
+                    <span class="cv-day">@Wording.Day(_day)</span>
                     <span class="cv-sep cv-name-sep" aria-hidden="true">·</span>
                     <span class="cv-name">Challenge of the day</span>
                 </h1>

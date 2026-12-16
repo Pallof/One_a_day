@@ -1,5 +1,4 @@
 @page "/yesterday"
-@using System.Globalization
 @inject DailySchedule Schedule
 
 <PageTitle>Stumpty · Yesterday's solution</PageTitle>
@@ -24,11 +23,10 @@
            teaser on this page may have been written months ago, so printing its own date
            both reads as wrong ("the challenge from 30 June") and gives away that the
            puzzle was a repeat. Same rule the daily page follows: today's date, never the
-           teaser's. See PRD 01. *@
+           teaser's. See PRD 01. Written as the daily page writes a day, with no year (PRD 09). *@
         <div class="ys-spoiler-warning">
             <strong>Spoilers ahead.</strong>
-            This is the challenge from @_ranOn.ToString("dddd d MMMM yyyy", CultureInfo.InvariantCulture)
-            and its full solution.
+            This is the challenge from @Wording.Day(_ranOn), and its full solution.
             If you haven't tried it yet, have a go first. The answer is hidden below too, so you can
             attempt it before comparing.
         </div>

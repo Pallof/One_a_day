@@ -117,7 +117,10 @@ right answer.
 
 - Linked from under the answer box on the daily challenge, and from the main menu.
 - **No answer box** — it's for reading, not replaying.
-- A **spoiler warning** names the date the puzzle ran, and says the answer is hidden below.
+- A **spoiler warning** names the date the puzzle ran, and says the answer is hidden below:
+  *"This is the challenge from Tuesday, December 15, and its full solution."* The day is written
+  as today's challenge writes it, with no year ([PRD 09](09-visual-design.md#writing-a-day)).
+  *Until 2026-12-16 it said "Tuesday 15 December 2026", a second style beside the daily page's.*
 - **The question is shown; the solution sits behind a tap-to-reveal blur** *(author's decision,
   2026-10-14)*. The question gives nothing away and is what someone who missed the day needs to
   have a go. Blurred text can't be selected, so it can't be read by highlighting it. No hint

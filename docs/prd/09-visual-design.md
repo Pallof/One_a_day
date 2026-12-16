@@ -52,6 +52,18 @@ wrong or hardest.
 > done, because Google Fonts ships it as fixed files. Lora has the same weight without the quirk,
 > falls back to Georgia more gracefully, and is **23 KB against 66 KB**.
 
+### Writing a day
+
+- **Every page writes a day one way:** *Wednesday, December 16*. Weekday, comma, month, day, no
+  leading nought, in English whatever language the server runs in (`Wording.Day`). Today's
+  challenge and yesterday's solution both use it *(first-visitor review, 2026-12-16: yesterday's
+  page said "Tuesday 15 December 2026" under a daily page that said "Wednesday, December 16")*.
+- **No year**, as no page needs one. A page that ever does adds it after a comma:
+  *Wednesday, December 16, 2026*.
+- The daily email writes the day the same way. The emails only the author gets (reports,
+  suggestions, the weekly summary, traffic alerts) and admin still write days their own way
+  (*Thursday 24 September*, *Fri 25 Dec 2026*); no visitor sees them.
+
 ### The question is the headline
 
 *(2026-12-01; issue 70, fix 3.)* On today's challenge the question sits on the
@@ -276,6 +288,12 @@ and a line saying what the site is lets someone decide before they tap.
   anything but a whole number from 1 to 999) gets *Can you beat the clock in 24 Blitz?* with the
   same description. Same picture, same site name. The daily challenge's share link is the home
   page, whose card already invites ("Can you solve today's puzzle?"), so it keeps it.
+- **So does a 24 link** *(first-visitor review, 2026-12-16: a shared 24 link previewed as the daily
+  challenge, "Can you solve today's puzzle?")*. `/twentyfour`, and `/questions`, its old address,
+  get title *Can you make 24 from four numbers?* and description *The 24 game: add, subtract,
+  multiply and divide. No clock.* The title says it's 24 because iMessage shows only the title and
+  the picture, and the picture is the site's. "No clock" tells it from Blitz. Same picture, same
+  site name.
 
 *History: the first version (2026-10-15) had the title "Stumpty — one puzzle a day", led the
 description with the puzzles and ended with "Free, with no account needed", and set the tagline
@@ -289,8 +307,8 @@ Rules:
 
 - **It's in the page as first sent.** The apps' servers read the page without running scripts,
   so the tags are in App's `<head>` (`Components/LinkPreview.razor`), not added by a page.
-- **The same for every page but 24 Blitz, and never today's puzzle.** A preview shows up in a chat before
-  anyone has chosen to look. Blitz's card reads only its own address and the score in it, checked
+- **The site's card on every page but the two games', and never today's puzzle.** A preview shows up in a chat before
+  anyone has chosen to look. 24's card is fixed words. Blitz's reads only its own address and the score in it, checked
   as the page checks it, so nothing else from an address is ever echoed into the page. Putting the question in it would spoil the puzzle and hand the bank
   out one teaser a day.
 - **The picture's address is absolute** (`https://stumpty.com/img/…`), because the apps fetch it
@@ -408,7 +426,18 @@ exists, showing it again is nagging.
       1000, markup or another key gives the plain Blitz card and echoes nothing; the score is read as
       the page reads it (any case, a trailing slash, the first of two); every other page,
       `?beat=` or not, keeps the site's card. The running site's HTML checked with `curl` for `/`,
-      `?beat=7`, no score and a script tag (2026-12-09)
+      `?beat=7`, no score and a script tag (2026-12-09). *Every other page meant every page but
+      Blitz until 24 got its own card, below.*
+- [x] **24's card** (first-visitor review, 2026-12-16): `LinkPreviewTests`, each case
+      mutation-verified: `/twentyfour` and `/questions`, in any case, with a trailing slash or a
+      `?beat=`, give 24's title and description, with the same picture and site name; addresses
+      that only look like them (`twentyfours`, `twentyfour/rules`, `questions/twentyfour`,
+      `about?page=twentyfour`) keep the site's card. The running site's HTML checked with `curl`
+      for `/twentyfour`, `/questions`, `/twentyfour/blitz` and `/` (2026-12-16)
+- [x] **One way to write a day** (first-visitor review, 2026-12-16): `DayWordingTests` and
+      `YesterdaySolutionTests`, each mutation-verified: *Wednesday, December 16*, no leading nought,
+      no year, in English when the server's language is French; yesterday's page writes its day
+      exactly as today's challenge does, with no year. Both pages checked in the browser
 - [ ] The link preview on the live site, in a preview checker and in a real chat — after the
       next deploy
 

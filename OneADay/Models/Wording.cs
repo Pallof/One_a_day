@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace OneADay.Models;
 
 /// <summary>
@@ -22,4 +24,13 @@ public static class Wording
         }
         return plural ?? singular + "s";
     }
+
+    /// <summary>
+    /// A day as the site's pages write it: "Wednesday, December 16" (PRD 09). Today's challenge and
+    /// yesterday's solution both use this, so a visitor never sees the same day written two ways
+    /// (first-visitor review, 2026-12-16: yesterday's page said "Tuesday 15 December 2026"). In
+    /// English whatever the server's language, like the rest of the site. No year, as no page needs
+    /// one; a page that does would add it as "Wednesday, December 16, 2026".
+    /// </summary>
+    public static string Day(DateOnly day) => day.ToString("dddd, MMMM d", CultureInfo.InvariantCulture);
 }
