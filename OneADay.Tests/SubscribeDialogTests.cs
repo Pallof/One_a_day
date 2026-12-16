@@ -1,5 +1,7 @@
 using System.Reflection;
 using Bunit;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -205,6 +207,86 @@ public class SubscribeDialogTests : BunitContext
         Assert.NotNull(token);
         Assert.Equal("reader@example.com", token!.Email);
         Assert.Contains($"https://site/subscribe/confirm?token=", mail.Body);
+    }
+
+    // ---- opened by the challenge after a solve (author's decision, 2026-12-16; PRD 15) --------
+
+    [Fact]
+    public void In_the_footer_it_starts_closed_behind_its_link()
+    {
+        // The control: the footer's sign-up is as it was.
+        var dialog = Render<SubscribeDialog>();
+
+        Assert.Equal("Get the daily challenge by email", dialog.Find("button.sd-open").TextContent.Trim());
+        Assert.Empty(dialog.FindAll(".sd-dialog"));
+    }
+
+    [Fact]
+    public void Drawn_by_a_page_it_opens_at_once_with_focus_and_no_link()
+    {
+        var dialog = Render<SubscribeDialog>(p => p.Add(c => c.OpenAtOnce, true));
+
+        Assert.Single(dialog.FindAll(".sd-dialog"));
+        Assert.Empty(dialog.FindAll("button.sd-open"));
+        var focused = (ElementReference)JSInterop.VerifyFocusAsyncInvoke().Arguments[0]!;
+        focused.ShouldBeElementReferenceTo(dialog.Find(".sd-dialog"));
+    }
+
+    [Fact]
+    public void Drawn_by_a_page_it_opens_once_not_again_with_new_parameters()
+    {
+        // Opening again would empty what's been typed and restart the bot clock.
+        var dialog = Render<SubscribeDialog>(p => p.Add(c => c.OpenAtOnce, true));
+        dialog.Find("#sd-email").Input("reader@example.com");
+
+        dialog.Render(p => p.Add(c => c.OpenAtOnce, true));
+
+        Assert.Equal("reader@example.com", dialog.Find("#sd-email").GetAttribute("value"));
+    }
+
+    [Theory]
+    [InlineData("close button")]
+    [InlineData("Escape")]
+    [InlineData("backdrop")]
+    [InlineData("Done")]
+    public void Every_way_of_closing_tells_the_page_once(string how)
+    {
+        // So the page can put focus back on its offer.
+        var closed = 0;
+        var dialog = Render<SubscribeDialog>(p => p.Add(c => c.OpenAtOnce, true).Add(c => c.OnClosed, () => closed++));
+
+        switch (how)
+        {
+            case "close button":
+                dialog.Find(".sd-close").Click();
+                break;
+            case "Escape":
+                dialog.Find(".sd-dialog").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+                break;
+            case "backdrop":
+                dialog.Find(".sd-backdrop").Click();
+                break;
+            case "Done":
+                SignUp(dialog, "reader@example.com");   // inside the floor: the same screen, nothing kept
+                Assert.Contains(Inbox, dialog.Markup);
+                dialog.Find("button.sd-full").Click();
+                break;
+        }
+
+        Assert.Equal(1, closed);
+        Assert.Empty(dialog.FindAll(".sd-dialog"));
+    }
+
+    [Fact]
+    public void Keys_other_than_Escape_leave_it_open()
+    {
+        var closed = 0;
+        var dialog = Render<SubscribeDialog>(p => p.Add(c => c.OpenAtOnce, true).Add(c => c.OnClosed, () => closed++));
+
+        dialog.Find(".sd-dialog").KeyDown(new KeyboardEventArgs { Key = "Tab" });
+
+        Assert.Equal(0, closed);
+        Assert.Single(dialog.FindAll(".sd-dialog"));
     }
 
     private static string ExtractToken(string body)

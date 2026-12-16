@@ -5,7 +5,8 @@
 @inject IOptions<SiteOptions> Site
 @using Microsoft.Extensions.Options
 
-@* Sign-up for the daily email. Opened from the footer link.
+@* Sign-up for the daily email. Opened from the footer link, or by the challenge right after a
+   solve, which draws it only once its offer is pressed (PRD 15).
 
    Two rules this component must keep:
    1. The visitor sees the SAME confirmation whatever happened — new, already pending,
@@ -14,7 +15,10 @@
       the list.
    2. Nothing is sent to an address until it clicks the confirmation link. *@
 
-<button class="sd-open" @onclick="Open">Get the daily challenge by email</button>
+@if (!OpenAtOnce)
+{
+    <button class="sd-open" @onclick="Open">Get the daily challenge by email</button>
+}
 
 @if (_open)
 {
@@ -70,6 +74,17 @@
 }
 
 @code {
+    /// <summary>
+    /// Opened by the page rather than by the footer's link: the challenge draws this only once its
+    /// own offer is pressed, after a solve, so it opens as soon as it's drawn and has no link
+    /// (PRD 15). Read once, when it's first drawn: opened again on a later redraw, it would empty
+    /// what's been typed and restart its bot clock.
+    /// </summary>
+    [Parameter] public bool OpenAtOnce { get; set; }
+
+    /// <summary>Told when the dialog closes, so the page that opened it can put focus back on its offer.</summary>
+    [Parameter] public EventCallback OnClosed { get; set; }
+
     private bool _open;
     private bool _done;
     private string _email = string.Empty;
@@ -78,6 +93,14 @@
     private DateTime _openedAt;
     private ElementReference _dialog;
     private bool _focusOnRender;
+
+    protected override void OnInitialized()
+    {
+        if (OpenAtOnce)
+        {
+            Open();
+        }
+    }
 
     private void Open()
     {
@@ -90,7 +113,11 @@
         _focusOnRender = true;
     }
 
-    private void Close() => _open = false;
+    private async Task Close()
+    {
+        _open = false;
+        await OnClosed.InvokeAsync();
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -102,11 +129,11 @@
         }
     }
 
-    private void OnKeyDown(KeyboardEventArgs e)
+    private async Task OnKeyDown(KeyboardEventArgs e)
     {
         if (e.Key == "Escape")
         {
-            Close();
+            await Close();
         }
     }
 

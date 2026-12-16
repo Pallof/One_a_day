@@ -195,6 +195,9 @@
             <div class="cv-next-timer">@FormatCountdown(AppTime.UntilNextChallenge)</div>
             <p class="cv-next-sub">New challenge at midnight (Pacific Time)</p>
             <ShareButton Class="cv-next-share" Label="Challenge a friend" Text="@SolvedShareText" Path="@FriendChallenge.DailyPath" />
+            @* The daily email, for anyone who closed the dialog before seeing it there (PRD 15). *@
+            <button type="button" class="cv-signup cv-next-signup" aria-haspopup="dialog"
+                    @ref="_blockSignUpOffer" @onclick="OpenSignUp">@SignUpOffer</button>
         </div>
     }
 
@@ -257,6 +260,12 @@
         <ShareButton Class="cv-solved-share" ButtonClass="oad-btn-green" Label="Challenge a friend"
                      Text="@SolvedShareText" Path="@FriendChallenge.DailyPath" />
 
+        @* The daily email, offered when interest is highest (author's decision, 2026-12-16; PRD 15):
+           the footer's small link was hard to find. Quieter than Challenge a friend, a link's look
+           on one line, and above the solution with it, so a long solution doesn't hide it. *@
+        <button type="button" class="cv-signup cv-solved-signup" aria-haspopup="dialog"
+                @ref="_dialogSignUpOffer" @onclick="OpenSignUp">@SignUpOffer</button>
+
         @if (!string.IsNullOrWhiteSpace(Teaser.Solution))
         {
             <div class="cv-solved-solution">@Teaser.Solution</div>
@@ -282,6 +291,15 @@
             <button class="oad-btn-plain" @onclick="DismissSolved">Close</button>
         </div>
     </div>
+}
+
+@* The sign-up the footer opens, not a second form, drawn once an offer above is pressed. Outside
+   the solve dialog, and after it: inside, its Escape would reach that dialog's and close both, and
+   the dialog's transform would hold its fixed backdrop to the dialog's own box. Its own stylesheet
+   puts it over the solve dialog, and closing it puts focus back on the offer. *@
+@if (_signUpOpen)
+{
+    <SubscribeDialog OpenAtOnce="true" OnClosed="SignUpClosed" />
 }
 
 @code {
@@ -400,6 +418,20 @@
     /// <summary>The dialog element last given focus: each dialog drawn is focused once, and only once it's drawn.</summary>
     private string? _focusedDialogId;
 
+    // ---- the daily email, offered after a solve (PRD 15) ---------------------
+
+    /// <summary>What the offer says, in the dialog and in the block that stays.</summary>
+    private const string SignUpOffer = "Get tomorrow's challenge by email";
+
+    /// <summary>Whether the sign-up is drawn: from an offer being pressed until it closes.</summary>
+    private bool _signUpOpen;
+
+    /// <summary>Set as the sign-up closes, so focus goes back to the offer on the next render.</summary>
+    private bool _focusSignUpOffer;
+
+    private ElementReference _dialogSignUpOffer;
+    private ElementReference _blockSignUpOffer;
+
     // ---- the Twenty Four nudge ------------------------------------------------
     private bool _showNudge;
 
@@ -423,6 +455,8 @@
         _attempts = 0;
         _missed = 0;
         _showSolved = false;
+        _signUpOpen = false;   // offered after a solve, so it goes with the solve
+        _focusSignUpOffer = false;
         HideFlair();
         _lastBand = null;
         _hadReading = false;
@@ -458,6 +492,23 @@
             }
         }
 
+        // The sign-up has closed: focus goes back to the offer that opened it, rather than being
+        // lost with the dialog, so Escape then closes the solve dialog too. The dialog's offer while
+        // that's up, or else the block's. Both were drawn before the sign-up could open, and stay
+        // while the page is solved; a new puzzle clears this, so it never aims at an offer gone.
+        if (_focusSignUpOffer)
+        {
+            _focusSignUpOffer = false;
+            try
+            {
+                await (_showSolved ? _dialogSignUpOffer : _blockSignUpOffer).FocusAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                // Circuit went away; nothing to focus.
+            }
+        }
+
         // Only ever runs in a live browser, never in the plain HTML render — which is what
         // keeps page-fetching bots out of the counts (PRD 16).
         if (IsDaily && _countedSeenId != Teaser.Id)
@@ -486,6 +537,16 @@
         // Only once the celebration is out of the way — two panels at once would be
         // shouting, and the dialog is the thing they actually earned.
         ShowNudge();
+    }
+
+    /// <summary>An offer of the daily email was pressed: the sign-up is drawn, and opens over everything.</summary>
+    private void OpenSignUp() => _signUpOpen = true;
+
+    /// <summary>The sign-up closed: it goes, and focus goes back to the offer.</summary>
+    private void SignUpClosed()
+    {
+        _signUpOpen = false;
+        _focusSignUpOffer = true;
     }
 
     // ---- the Twenty Four nudge ------------------------------------------------

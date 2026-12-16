@@ -82,6 +82,10 @@ It never shows the puzzle's own date: puzzles get recycled, and the date would g
   challenge. Can you?"* and the home page; after a wrong answer, a quieter **Phone a friend** under
   the box sends *"Today's Stumpty challenge has me stumped. Can you solve it?"*. Never the question,
   the answer or a guess ([PRD 12](12-streaks-and-sharing.md#sharing)).
+- **The daily email**: under each Challenge a friend, a quieter *"Get tomorrow's challenge by
+  email"* opens the footer's sign-up, over the dialog *(author's decision, 2026-12-16)*. In the
+  dialog it sits above the solution, so a long one doesn't hide it
+  ([PRD 15](15-email-subscriptions.md#signing-up)).
 - Statistics appear only after solving ([PRD 06](06-community-feedback.md#statistics)).
 
 ### Scratch pad

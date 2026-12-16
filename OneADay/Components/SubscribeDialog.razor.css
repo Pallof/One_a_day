@@ -14,17 +14,19 @@
 
 .sd-open:hover { color: var(--blue); }
 
+/* Over the solve dialog (950 and 960), which can open this right after a solve (PRD 15): its
+   backdrop covers that dialog too, so a click outside closes this one alone. */
 .sd-backdrop {
     position: fixed;
     inset: 0;
     background: rgba(34, 51, 77, 0.45);
-    z-index: 950;
+    z-index: 970;
     animation: sd-fade .18s ease;
 }
 
 .sd-dialog {
     position: fixed;
-    z-index: 960;
+    z-index: 980;
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
