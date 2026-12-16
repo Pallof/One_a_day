@@ -181,13 +181,43 @@ public class YesterdaySolutionTests : BunitContext
 
         var yesterday = AppTime.Today.AddDays(-1);
         Assert.Contains(
-            yesterday.ToString("dddd d MMMM yyyy", CultureInfo.InvariantCulture), warning);
+            $"from {yesterday.ToString("dddd, MMMM d", CultureInfo.InvariantCulture)}, and its full solution", warning);
 
         // And the teaser's own date must not appear. The bank is dated well in the
         // past, so if this ever prints _teaser.Date again the two won't match.
         Assert.NotEqual(yesterday, shown!.Date);
         Assert.DoesNotContain(
-            shown.Date.ToString("dddd d MMMM yyyy", CultureInfo.InvariantCulture), warning);
+            shown.Date.ToString("MMMM d", CultureInfo.InvariantCulture), warning);
+    }
+
+    [Fact]
+    public void Yesterdays_day_is_written_as_todays_challenge_writes_a_day()
+    {
+        // First-visitor review, 2026-12-16: the daily page said "Wednesday, December 16" and this
+        // one "Tuesday 15 December 2026". One way for a day across the site (PRD 09), with no year,
+        // which yesterday doesn't need. In English whatever language the server runs in.
+        var before = (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture);
+        CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = new CultureInfo("fr-FR");
+        try
+        {
+            RegisterAppServices(StoreWithBank());
+            var yesterday = AppTime.Today.AddDays(-1);
+            var daily = Render<ChallengeView>(p => p
+                .Add(c => c.Teaser, TeaserFactory.On("2026-08-12"))
+                .Add(c => c.IsDaily, true)
+                .Add(c => c.Day, yesterday));
+            var asTheDailyPageWritesIt = daily.Find(".cv-day").TextContent.Trim();
+
+            var warning = Render<Yesterday>().Find(".ys-spoiler-warning").TextContent;
+
+            Assert.Equal(yesterday.ToString("dddd, MMMM d", CultureInfo.InvariantCulture), asTheDailyPageWritesIt);
+            Assert.Contains($"This is the challenge from {asTheDailyPageWritesIt}, and its full solution.", warning);
+            Assert.DoesNotContain(yesterday.Year.ToString(CultureInfo.InvariantCulture), warning);
+        }
+        finally
+        {
+            (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture) = before;
+        }
     }
 
     [Fact]

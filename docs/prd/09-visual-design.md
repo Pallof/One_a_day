@@ -52,6 +52,18 @@ wrong or hardest.
 > done, because Google Fonts ships it as fixed files. Lora has the same weight without the quirk,
 > falls back to Georgia more gracefully, and is **23 KB against 66 KB**.
 
+### Writing a day
+
+- **Every page writes a day one way:** *Wednesday, December 16*. Weekday, comma, month, day, no
+  leading nought, in English whatever language the server runs in (`Wording.Day`). Today's
+  challenge and yesterday's solution both use it *(first-visitor review, 2026-12-16: yesterday's
+  page said "Tuesday 15 December 2026" under a daily page that said "Wednesday, December 16")*.
+- **No year**, as no page needs one. A page that ever does adds it after a comma:
+  *Wednesday, December 16, 2026*.
+- The daily email writes the day the same way. The emails only the author gets (reports,
+  suggestions, the weekly summary, traffic alerts) and admin still write days their own way
+  (*Thursday 24 September*, *Fri 25 Dec 2026*); no visitor sees them.
+
 ### The question is the headline
 
 *(2026-12-01; issue 70, fix 3.)* On today's challenge the question sits on the
@@ -409,6 +421,10 @@ exists, showing it again is nagging.
       the page reads it (any case, a trailing slash, the first of two); every other page,
       `?beat=` or not, keeps the site's card. The running site's HTML checked with `curl` for `/`,
       `?beat=7`, no score and a script tag (2026-12-09)
+- [x] **One way to write a day** (first-visitor review, 2026-12-16): `DayWordingTests` and
+      `YesterdaySolutionTests`, each mutation-verified: *Wednesday, December 16*, no leading nought,
+      no year, in English when the server's language is French; yesterday's page writes its day
+      exactly as today's challenge does, with no year. Both pages checked in the browser
 - [ ] The link preview on the live site, in a preview checker and in a real chat — after the
       next deploy
 
