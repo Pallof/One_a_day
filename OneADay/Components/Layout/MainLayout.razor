@@ -32,7 +32,8 @@
             </button>
             <nav class="oad-menu-panel" aria-label="Main menu">
                 <ul>
-                    @foreach (var item in NavItems)
+                    @* Not How to play: on a phone it's a drop-down on the page instead (OAD-44). *@
+                    @foreach (var item in NavItems.Where(i => !i.BarOnly))
                     {
                         <li><a href="@item.Href" aria-current="@CurrentFor(item.Href)">@item.Label</a></li>
                     }
@@ -87,7 +88,8 @@
 </div>
 
 @code {
-    private sealed record NavItem(string Href, string Label);
+    /// <param name="BarOnly">In the wide screens' bar but not the phones' menu.</param>
+    private sealed record NavItem(string Href, string Label, bool BarOnly = false);
 
     private ReportIssue? _report;
 
@@ -107,6 +109,7 @@
     private static readonly NavItem[] NavItems =
     [
         new("", "Today"),
+        new("how-to-play", "How to play", BarOnly: true),
         new("yesterday", "Yesterday's solution"),
         new("twentyfour", "24"),
         new("about", "About"),
@@ -117,8 +120,11 @@
     private bool IsWidePage =>
         Nav.ToBaseRelativePath(Nav.Uri).StartsWith("admin", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Today's challenge — the only page that offers the email sign-up.</summary>
-    private bool IsHomePage => IsCurrent("");
+    /// <summary>
+    /// Today's challenge, the only page that offers the email sign-up: at /, or at /how-to-play
+    /// with How to play shown (OAD-44).
+    /// </summary>
+    private bool IsHomePage => IsCurrent("") || IsCurrent("how-to-play");
 
     /// <summary>
     /// The pages that go to two columns on a laptop (PRD 09). Twenty Four under both its

@@ -1,7 +1,13 @@
 @page "/"
+@* The menu's How to play: today's challenge with How to play shown, whatever the browser
+   remembers, and focus on it (OAD-44, PRD 01). The same page, so the card sits where it always
+   does, under the answer box. *@
+@page "/how-to-play"
 @inject DailySchedule Schedule
+@inject NavigationManager Nav
+@implements IDisposable
 
-<PageTitle>Stumpty · Challenge of the day</PageTitle>
+<PageTitle>@(IsHowToPlay ? "Stumpty · How to play" : "Stumpty · Challenge of the day")</PageTitle>
 
 <div class="oad-home">
     @* No masthead over today's challenge: its date, name and difficulty are one small line over
@@ -20,7 +26,7 @@
            for today, and saying "from 3 July" would both read as an apology and give
            away that the puzzle is a repeat. The Challenge of the day never reveals
            its own answer either — that surfaces on /yesterday tomorrow. *@
-        <ChallengeView Teaser="_teaser" Day="_today" IsDaily="true" CanReveal="false" />
+        <ChallengeView Teaser="_teaser" Day="_today" IsDaily="true" CanReveal="false" ShowHowToPlay="IsHowToPlay" />
     }
 </div>
 
@@ -32,9 +38,24 @@
     private BrainTeaser? _teaser;
     private DateOnly _today;
 
+    /// <summary>At /how-to-play. Read from the address at each render.</summary>
+    private bool IsHowToPlay =>
+        Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/')
+            .Equals("how-to-play", StringComparison.OrdinalIgnoreCase);
+
     protected override void OnInitialized()
     {
         _today = AppTime.Today;
         _teaser = Schedule.ForDay(_today);
+        Nav.LocationChanged += OnLocationChanged;
     }
+
+    /// <summary>
+    /// Going between / and /how-to-play keeps this page, and as it has no parameters the router
+    /// doesn't draw it again: the menu's How to play did nothing from the home page (found in the
+    /// browser, 2026-12-16). So it draws itself again when the address changes.
+    /// </summary>
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Nav.LocationChanged -= OnLocationChanged;
 }

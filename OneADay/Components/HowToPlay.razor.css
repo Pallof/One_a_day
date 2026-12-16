@@ -1,0 +1,140 @@
+/* How to play (OAD-44). A tinted note rather than a second white card: the answer box stays the
+   one card on the page (issue 70, fix 3).
+
+   Laptops get the note, until Got it; phones get a drop-down that starts closed. The width is
+   the one at which the bar becomes the hamburger menu (MainLayout.razor.css), so wherever the bar
+   has no How to play, this is a drop-down. */
+.htp {
+    margin-top: 1rem;
+    padding: 1rem 1.2rem 1.1rem;
+    background: var(--blue-tint);
+    border-radius: var(--radius);
+    color: var(--ink);
+}
+
+/* Laptops: gone after Got it, and until the browser has said it wasn't pressed. */
+.htp-note-hidden {
+    display: none;
+}
+
+.htp-title {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin: 0 0 0.5rem;
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: var(--blue-deep);
+}
+
+/* Focused at /how-to-play, so a keyboard user lands here; the heading itself isn't a control, so
+   no ring round it. */
+.htp-title:focus {
+    outline: none;
+}
+
+/* Only on a phone. */
+.htp-toggle {
+    display: none;
+}
+
+.htp-list {
+    margin: 0;
+    padding-left: 1.1rem;
+    display: grid;
+    gap: 0.45rem;
+    font-size: 0.95rem;
+    line-height: 1.45;
+}
+
+.htp-list strong {
+    color: var(--ink);
+}
+
+.htp-close {
+    margin-top: 0.85rem;
+    padding: 0.5rem 1.1rem;
+    font-size: 0.95rem;
+}
+
+@media (max-width: 900px) {
+    /* Phones: always there, as the menu has no How to play. */
+    .htp-note-hidden {
+        display: block;
+    }
+
+    .htp {
+        padding: 0.85rem 1.1rem;
+    }
+
+    .htp-title {
+        margin: 0;
+    }
+
+    .htp-open .htp-title {
+        margin-bottom: 0.6rem;
+    }
+
+    .htp-toggle {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 2rem;
+        height: 2rem;
+        padding: 0;
+        background: none;
+        border: none;
+        color: var(--blue-deep);
+        cursor: pointer;
+    }
+
+    /* The button reaches over the whole heading and the box's padding round it, so a tap on the
+       words opens it too. */
+    .htp-toggle::after {
+        content: "";
+        position: absolute;
+        inset: -0.85rem -1.1rem;
+        border-radius: var(--radius);
+    }
+
+    .htp-toggle:focus-visible {
+        outline: none;
+    }
+
+    .htp-toggle:focus-visible::after {
+        outline: 2px solid var(--blue);
+        outline-offset: -2px;
+    }
+
+    .htp-chevron {
+        width: 0.55rem;
+        height: 0.55rem;
+        margin-top: -0.3rem;
+        border-right: 2px solid currentColor;
+        border-bottom: 2px solid currentColor;
+        transform: rotate(45deg);
+        transition: transform 0.15s ease;
+    }
+
+    .htp-open .htp-chevron {
+        margin-top: 0.25rem;
+        transform: rotate(-135deg);
+    }
+
+    .htp:not(.htp-open) .htp-body {
+        display: none;
+    }
+
+    /* Nothing to dismiss: it's closed until opened. */
+    .htp-close {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .htp-chevron {
+        transition: none;
+    }
+}
