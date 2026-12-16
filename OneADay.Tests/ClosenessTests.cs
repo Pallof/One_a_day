@@ -130,6 +130,7 @@ public class ClosenessTests
     [InlineData("533", "I think it's 500", 500)]
     [InlineData("533", "500 marbles", 500)]
     [InlineData("533", "five hundred", 500)]
+    [InlineData("640", "five hundred and six", 506)]               // "and" after a scale word joins
     [InlineData("533", "500, final answer 500", 500)]            // the same number twice is one
     [InlineData("533", "500, no one would say more", 500)]       // a lone "one" isn't a second number
     // Minus signs count (cold review of 2026-11-27)
@@ -153,6 +154,7 @@ public class ClosenessTests
     [InlineData("500*1")]
     [InlineData("2-1")]                                          // a minus between two numbers isn't a sign
     [InlineData("five, six")]                                    // two numbers, not 11
+    [InlineData("five and six")]
     [InlineData("500,520")]                                      // likelier two numbers than 500,520, for 533
     [InlineData("1,000")]
     [InlineData("a lot")]

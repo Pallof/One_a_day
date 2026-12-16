@@ -203,10 +203,30 @@ public class BrainTeaser
         return Regex.IsMatch(text[..at], @"(?:^|\W)(?:minus|negative)\s+$", RegexOptions.IgnoreCase);
     }
 
-    public bool AcceptsAnswer(string submission) => Accepts(Answer, submission);
+    public bool AcceptsAnswer(string submission)
+    {
+        var units = UnitKinds(Answer);
+        if (Accepts(Answer, submission, units, symbolOnOneSide: false))
+        {
+            return true;
+        }
+        // A symbol on one side only (SymbolOnOneSideOnly) is a guess at what was meant, so the
+        // author's ruling beats it: on a question answered "31" with "31 percent" ruled out, "31%"
+        // passed by way of the bare "31" (found 2026-12-16).
+        return Accepts(Answer, submission, units) && !Accepts(NotAccepted, submission, [], symbolOnOneSide: false);
+    }
 
-    /// <summary>Whether the author has ruled <paramref name="submission"/> wrong.</summary>
-    public bool RulesOut(string submission) => Accepts(NotAccepted, submission);
+    /// <summary>
+    /// Whether the author has ruled <paramref name="submission"/> wrong. A ruling catches every
+    /// typing of the answer it rules out, so here a symbol may stand on one side only ("31" rules
+    /// out "31%", <see cref="SymbolOnOneSideOnly"/>), "%" is "percent" ("34 percent" rules out
+    /// "34%"), and a ruling still catches what it did when symbols didn't count ("26 walkers" rules
+    /// out "26% walkers"), unless the checker accepts it: "26 cyclists" doesn't rule out "26%
+    /// cyclists" where "26 percent cyclists" is accepted. The Jev replay reads a ruling before an accepted answer.
+    /// </summary>
+    public bool RulesOut(string submission) =>
+        Accepts(NotAccepted, submission, [], symbolsCount: true) ||
+        (Accepts(NotAccepted, submission, [], symbolsCount: false) && !AcceptsAnswer(submission));
 
     /// <summary>Each accepted answer on its own, as written.</summary>
     public IReadOnlyList<string> AcceptedAnswers() =>
@@ -455,11 +475,14 @@ public class BrainTeaser
             }
         }
 
+        // "and" stays in a run only after a scale word, "one hundred and one": "twelve and nineteen"
+        // is two numbers (TryParseNumberWords).
         var run = new List<Match>();
         foreach (var word in Regex.Matches(text.ToLowerInvariant(), "[a-z]+").Append(null))
         {
             if (word is not null &&
-                (SmallNumberWords.ContainsKey(word.Value) || MultiplierWords.ContainsKey(word.Value) || (run.Count > 0 && word.Value == "and")))
+                (SmallNumberWords.ContainsKey(word.Value) || MultiplierWords.ContainsKey(word.Value) ||
+                 (word.Value == "and" && run.Count > 0 && MultiplierWords.ContainsKey(run[^1].Value))))
             {
                 run.Add(word);
                 continue;
@@ -476,19 +499,55 @@ public class BrainTeaser
         return found.OrderBy(f => f.At).ToList();
     }
 
-    /// <summary>Whether <paramref name="submission"/> matches one of the ';'-separated <paramref name="answers"/>.</summary>
-    private static bool Accepts(string? answers, string submission)
+    /// <summary>
+    /// Whether <paramref name="submission"/> matches one of the ';'-separated <paramref name="answers"/>.
+    /// <paramref name="questionUnits"/> are the kinds of unit the question's accepted answers give
+    /// their number (<see cref="UnitKinds"/>), <paramref name="symbolsCount"/> says whether "%"
+    /// and "°" count in the text (<see cref="Normalize"/>), and <paramref name="symbolOnOneSide"/>
+    /// whether the same number may have a symbol on one side only (<see cref="SymbolOnOneSideOnly"/>).
+    /// </summary>
+    private static bool Accepts(string? answers, string submission, IReadOnlyCollection<string> questionUnits,
+                                bool symbolsCount = true, bool symbolOnOneSide = true)
     {
         if (string.IsNullOrWhiteSpace(submission) || string.IsNullOrWhiteSpace(answers))
         {
             return false;
         }
-        var accepted = answers
+        var accepted = WithStandardSigns(answers)
             .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .SelectMany(Variants)
             .ToList();
-        return WithoutLeadIns(submission).Any(typed => accepted.Any(answer => Matches(answer, typed)));
+        return WithoutLeadIns(WithStandardSigns(submission)).Any(typed => accepted.Any(answer => Matches(answer, typed, questionUnits, symbolsCount, symbolOnOneSide)));
     }
+
+    /// <summary>
+    /// The kinds of unit, percent or degrees (<see cref="UnitKind"/>), that <paramref name="answers"/>
+    /// give their numbers: "degrees" for "34; 34°; 34 degrees tilt".
+    /// </summary>
+    private static HashSet<string> UnitKinds(string? answers) =>
+        WithStandardSigns(answers ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .SelectMany(Variants)
+            .Select(a => TrySplitAmount(a, out _, out var unit) ? UnitKind(unit) : null)
+            .OfType<string>()
+            .ToHashSet();
+
+    /// <summary>
+    /// "percent" for a unit that is a percent ("%", "per cent", "% of them"), "degrees" for degrees
+    /// ("°", "°C", "degrees wide"), else null. A temperature is in degrees too: on a question
+    /// answered "34°C; 34", "34%" passed by way of the bare "34" (cold review, 2026-12-16).
+    /// </summary>
+    private static string? UnitKind(string unit) =>
+        Normalize(unit).StartsWith("percent") ? "percent"
+        : Normalize(unit).StartsWith("degree") ? "degrees"
+        : null;
+
+    /// <summary>
+    /// <paramref name="text"/> with the other characters typed for a degree or percent sign made
+    /// the usual ones: "˚" (a Mac's Option-K), "º", "％", "℃" and "℉". Left as they were, "34˚"
+    /// was refused for "34°" once signs counted (cold review, 2026-12-16).
+    /// </summary>
+    private static string WithStandardSigns(string text) =>
+        text.Replace('˚', '°').Replace('º', '°').Replace('％', '%').Replace("℃", "°C").Replace("℉", "°F");
 
     /// <summary>
     /// Words people type before the answer itself: "the answer is", "I think", "I'm pretty sure",
@@ -586,12 +645,15 @@ public class BrainTeaser
         TryParseNumber(number, out var value) && Arithmetic.TryEvaluate(working, out var result) &&
         Arithmetic.GivesStoredNumber(value, result);
 
-    private static bool Matches(string accepted, string submission)
+    private static bool Matches(string accepted, string submission, IReadOnlyCollection<string> questionUnits,
+                                bool symbolsCount, bool symbolOnOneSide)
     {
         if (ColonPair.Match(accepted) is { Success: true } pair)
         {
             return SameColonPair(pair, submission);
         }
+
+        submission = WithDigitGroupsJoined(accepted, submission);
 
         // Numeric answers compare by value, so "9", "9.0", "1,000" vs "1000",
         // and spelled-out words like "eighty" all line up. One written to the hundredths takes
@@ -641,7 +703,7 @@ public class BrainTeaser
             {
                 return false;
             }
-            if (Normalize(acceptedUnit) == Normalize(submittedUnit))
+            if (Normalize(acceptedUnit, symbolsCount) == Normalize(submittedUnit, symbolsCount))
             {
                 return true;
             }
@@ -650,16 +712,90 @@ public class BrainTeaser
         // The step above needs a unit on both sides. With a unit on one side only, or a space in
         // the typed number, a different number reached the text check and lost its point or space
         // there: "3.5%" passed for "35", "3.5" for "35%", "6.5" for "65°" and "7 0" for "70"
-        // (2026-12-13). The same number goes on to the text check, so "35" and "35 %" still pass
-        // for "35%".
-        if (LeadingNumber(accepted) is { } acceptedLead && LeadingNumber(submission) is { } submittedLead &&
-            !Arithmetic.GivesStoredNumber(acceptedLead, submittedLead))
+        // (2026-12-13). The same number with a symbol on one side passes: "35" and "35 %" for "35%".
+        if (LeadingNumber(accepted) is { } acceptedLead && LeadingNumber(submission) is { } submittedLead)
+        {
+            if (!Arithmetic.GivesStoredNumber(acceptedLead, submittedLead))
+            {
+                return false;
+            }
+            if (symbolOnOneSide && SymbolOnOneSideOnly(accepted, submission, questionUnits))
+            {
+                return true;
+            }
+        }
+
+        var normalizedAccepted = Normalize(accepted, symbolsCount);
+        if (normalizedAccepted.Length > 0 && normalizedAccepted == Normalize(submission, symbolsCount))
+        {
+            return true;
+        }
+        return symbolsCount && symbolOnOneSide && DegreeSignOnOneSideOnly(accepted, submission, questionUnits);
+    }
+
+    /// <summary>
+    /// The same answer with a degree sign on one side only: "34° tilt" and "34 tilt", "a 34° bend"
+    /// and "a 34 bend". Left off, a degree sign rarely changes the meaning, as a percent sign does
+    /// ("26 cyclists" isn't "26% cyclists"), so these match as they did before signs counted; they
+    /// were refused for a while (cold review, 2026-12-16). Not on a question whose accepted answers
+    /// give a percent: there "26°" isn't "26".
+    /// </summary>
+    private static bool DegreeSignOnOneSideOnly(string accepted, string submission, IReadOnlyCollection<string> questionUnits)
+    {
+        if (accepted.Contains('°') == submission.Contains('°') || questionUnits.Contains("percent"))
         {
             return false;
         }
+        var withoutSign = Normalize(accepted.Replace("°", ""));
+        return withoutSign.Length > 0 && withoutSign == Normalize(submission.Replace("°", ""));
+    }
 
-        var normalizedAccepted = Normalize(accepted);
-        return normalizedAccepted.Length > 0 && normalizedAccepted == Normalize(submission);
+    /// <summary>
+    /// A number at the start written in digit groups split by single spaces, "2 750 000", the
+    /// way many countries write 2,750,000, or by the narrow and non-breaking spaces that French
+    /// typing and pasted text use: 1 to 3 digits, then groups of exactly 3. So "7 34"
+    /// and "1 0" aren't one. Nor is "7 340,5": where digits are grouped with spaces, the comma is
+    /// the decimal point, so that is 7340.5.
+    /// </summary>
+    private static readonly Regex SpacedDigitGroups = new(@"^\s*-?\d{1,3}(?:[ \u00A0\u2009\u202F]\d{3})+(?![\d,])");
+
+    /// <summary>
+    /// <paramref name="submission"/> with a number written in spaced digit groups
+    /// (<see cref="SpacedDigitGroups"/>) closed up, where that gives the accepted answer's number:
+    /// "2 750 000" for 2750000. Read as 2 and then a unit, it was refused outright (found
+    /// 2026-12-16). Only then, so a list keeps its spaces: "160 320 480" for "160, 320, 480". A
+    /// different number is left as typed, and is wrong as before.
+    /// </summary>
+    private static string WithDigitGroupsJoined(string accepted, string submission)
+    {
+        var groups = SpacedDigitGroups.Match(submission);
+        if (!groups.Success)
+        {
+            return submission;
+        }
+        var joined = string.Concat(groups.Value.Where(c => !char.IsWhiteSpace(c))) + submission[groups.Length..];
+        return LeadingNumber(accepted) is { } want && LeadingNumber(joined) is { } got &&
+               Arithmetic.GivesStoredNumber(want, got)
+            ? joined
+            : submission;
+    }
+
+    /// <summary>
+    /// The same number bare on one side and with a symbol for its unit on the other: "35%" and
+    /// "35", "65°" and "65", "$70" and "70" (PR 114). Not a percent or degrees typed on a question
+    /// whose accepted answers give the number the other kind of unit: on one answered "34; 34°",
+    /// "34 %" passed by way of the bare "34" (found 2026-12-16).
+    /// </summary>
+    private static bool SymbolOnOneSideOnly(string accepted, string submission, IReadOnlyCollection<string> questionUnits)
+    {
+        var acceptedBare = TryParseNumber(accepted, out _);
+        if (acceptedBare == TryParseNumber(submission, out _) ||
+            !TrySplitAmount(acceptedBare ? submission : accepted, out _, out var unit) ||
+            unit.Any(char.IsLetterOrDigit))
+        {
+            return false;
+        }
+        return !acceptedBare || UnitKind(unit) is not { } typed || questionUnits.All(kind => kind == typed);
     }
 
     /// <summary>
@@ -720,16 +856,24 @@ public class BrainTeaser
     private static decimal? LeadingNumber(string text) =>
         TryParseNumber(text, out var value) || TrySplitAmount(text, out value, out _) ? value : null;
 
+    /// <summary>A percent or degree sign stuck to a word, "forty%" or "thirty°": split off, it is the unit.</summary>
+    private static readonly Regex SymbolAfterWord = new(@"(?<=[A-Za-z])([%°])");
+
     /// <summary>
     /// Splits "80 degrees" / "eighty degrees" / "48 mph" into value + unit,
-    /// taking the longest leading run of words that parses as a number.
+    /// taking the longest leading run of words that parses as a number. A percent or degree sign
+    /// stuck to a number in words is its unit: "eighty°" is 80 and "°". Left on, "three hundred and
+    /// forty°" read as "three hundred and" and "forty°" (found 2026-12-16).
     /// </summary>
     private static bool TrySplitNumberAndUnit(string text, out decimal value, out string unit)
     {
         value = 0;
         unit = string.Empty;
 
-        var words = text.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        // Any space splits words, a non-breaking one too: split only at plain spaces, "7 34" typed
+        // with a non-breaking space was one word, so its leading number went unread and it passed
+        // for 734 (cold review, 2026-12-16).
+        var words = SymbolAfterWord.Replace(text.Trim(), " $1").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (words.Length < 2)
         {
             return false;
@@ -780,13 +924,19 @@ public class BrainTeaser
         ["hundred"] = 100, ["thousand"] = 1_000, ["million"] = 1_000_000, ["billion"] = 1_000_000_000,
     };
 
+    /// <summary>
+    /// A number in words. "and" joins only after a scale word, as in "one hundred and one" or
+    /// "two thousand and five": between two smaller numbers it lists them, so "twelve and nineteen"
+    /// is two numbers, not 31. Read as 31, it was refused outright for an accepted "12 and 19"
+    /// (found 2026-12-16).
+    /// </summary>
     private static bool TryParseNumberWords(string text, out decimal value)
     {
         value = 0;
         var words = text.ToLowerInvariant()
             .Replace('-', ' ')
             .Split([' ', '\t', ',', '.'], StringSplitOptions.RemoveEmptyEntries)
-            .Where(w => w is not ("and" or "a"))
+            .Where(w => w is not "a")
             .ToArray();
 
         if (words.Length == 0)
@@ -796,9 +946,21 @@ public class BrainTeaser
 
         long total = 0, current = 0;
         var sawNumberWord = false;
+        string? previous = null;
 
         foreach (var word in words)
         {
+            if (word == "and")
+            {
+                if (previous is null || !MultiplierWords.ContainsKey(previous))
+                {
+                    return false;
+                }
+                previous = word;
+                continue;
+            }
+            previous = word;
+
             if (SmallNumberWords.TryGetValue(word, out var small))
             {
                 current += small;
@@ -844,13 +1006,14 @@ public class BrainTeaser
     /// what is part of a number: the symbols in "2.5", "2:1", "2-1", "-3" or "1/2", and the
     /// space in "2 1". So "Right behind the leader!" and "right behind the leader" share a key,
     /// but "2-1" and "21" don't: stripped like the rest, they would, and a verdict on one would
-    /// be reused for the other (PR 74 review).
+    /// be reused for the other (PR 74 review). A percent or degree sign is kept too, so "34%",
+    /// "34°" and "34" are three answers.
     /// </summary>
     public static string AnswerKey(string text)
     {
         var compact = new StringBuilder(text.Length);
         var afterSpace = false;
-        foreach (var c in text.ToLowerInvariant())
+        foreach (var c in WithStandardSigns(text).ToLowerInvariant())
         {
             if (char.IsWhiteSpace(c))
             {
@@ -871,7 +1034,9 @@ public class BrainTeaser
             var c = compact[i];
             var startsOrJoinsNumber = i + 1 < compact.Length && char.IsDigit(compact[i + 1]) &&
                                       (i == 0 || !char.IsLetter(compact[i - 1]));
-            if (char.IsLetterOrDigit(c) || startsOrJoinsNumber)
+            // A percent or degree sign is kept: the checker tells "34%" from "34°" and "34", so a
+            // verdict on one mustn't be reused for another (cold review, 2026-12-16).
+            if (char.IsLetterOrDigit(c) || startsOrJoinsNumber || c is '%' or '°')
             {
                 key.Append(c);
             }
@@ -879,6 +1044,15 @@ public class BrainTeaser
         return key.ToString();
     }
 
-    private static string Normalize(string text) =>
-        new(text.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+    /// <summary>
+    /// Text reduced for comparing: lower case, letters and digits. A percent sign reads "percent"
+    /// and a degree sign "degrees", so they still tell two units apart: dropped like the rest, "34%"
+    /// passed for "34°", and "26% cyclists" was a ruled-out "26 cyclists" (found 2026-12-16). A degree
+    /// sign left off still matches by another rule (<see cref="DegreeSignOnOneSideOnly"/>), so "-3 C"
+    /// matches "-3°C". With <paramref name="symbolsCount"/> false they are dropped like the rest, as
+    /// before, for the author's rulings (<see cref="RulesOut"/>).
+    /// </summary>
+    private static string Normalize(string text, bool symbolsCount = true) =>
+        new((symbolsCount ? text.Replace("%", " percent ").Replace("°", " degrees ") : text)
+            .ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
 }
