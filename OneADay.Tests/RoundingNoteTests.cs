@@ -83,9 +83,13 @@ public class RoundingNoteTests : BunitContext
         Assert.Contains("cv-round-note", AnswerBox(Puzzle(whole)));
     }
 
-    /// <summary>The answer box's markup, without the numbers Blazor gives its event handlers, which run on from render to render.</summary>
+    /// <summary>
+    /// The answer box's markup, without the numbers Blazor gives its event handlers, which run on
+    /// from render to render, or the ids it gives elements the page holds on to (the heading, OAD-44).
+    /// </summary>
     private static string AnswerBox(IRenderedComponent<ChallengeView> cut) =>
-        Regex.Replace(cut.Find(".cv-answer").OuterHtml, @"blazor:on\w+=""\d+""", "");
+        Regex.Replace(cut.Find(".cv-answer").OuterHtml, @"blazor:(on\w+|elementreference)=""[^""]*""", "",
+            RegexOptions.IgnoreCase);
 
     [Fact]
     public void Once_solved_the_note_goes()

@@ -1,6 +1,6 @@
 # PRD 01 — Daily challenge
 
-**Status:** Spec of record · **Route:** `/`
+**Status:** Spec of record (How to play added 2026-12-16, OAD-44) · **Routes:** `/`, and `/how-to-play` for [How to play](#how-to-play)
 
 ## In plain terms
 
@@ -87,6 +87,39 @@ It never shows the puzzle's own date: puzzles get recycled, and the date would g
   dialog it sits above the solution, so a long one doesn't hide it
   ([PRD 15](15-email-subscriptions.md#signing-up)).
 - Statistics appear only after solving ([PRD 06](06-community-feedback.md#statistics)).
+
+### How to play
+
+The gist of solving and answering, for someone new *(OAD-44, author's decisions, 2026-12-16)*.
+
+- **A note on the page, under the answer box**, never a pop-up: a pop-up gets closed unread
+  (the author's call for the 24 rules, 2026-12-08), and nothing may cover the puzzle. Tinted, not
+  a white card, so the answer box stays the one card.
+- **Three points**, in the site's words:
+  - *"Type just the answer."* With an example, and a sentence for a question that asks why.
+  - *"Try as often as you like."* A wrong number may get a reading: cold, warm or close.
+  - *"Stuck?"* The Whiteboard, a friend, and the answer tomorrow under Yesterday's solution.
+
+  *(Until 2026-12-16 a first point, "One question a day", said when the next one arrives; the
+  author took it out.)*
+- **The example comes with its own made-up question**: *For "How many legs do 3 cats have?" type
+  12, or 12 legs.* A number on its own would be the answer itself on any day a question's answer
+  was that number, as with the rounding note (see [Answering](#answering)). No practice box: today's
+  question is the practice *(author's decision)*.
+- **Two ways, by width**, split where the bar becomes the hamburger menu (900px). The server
+  can't know the width, so both are drawn and the stylesheet shows one.
+  - **Wider: a note, shown until the browser's Got it**, remembered in its own storage
+    (`oad-how-to-play-closed`), so returning visitors see it once too. Not shown until the browser
+    has said it isn't closed, so no one's page jumps; where storage can't be read, it isn't shown,
+    as Got it couldn't be kept. The bar's **How to play** brings it back.
+  - **Phones: a drop-down that starts closed**, every visit, whatever Got it said, and no Got it
+    *(author's decision, 2026-12-16)*. It takes How to play's place in the menu, which doesn't
+    have it. The heading is drawn once: the button beside it is named by it, says whether it's
+    open, and reaches over the whole heading so a tap on the words works.
+- **Today's challenge only**, and gone once solved.
+- **`/how-to-play`**, the bar's link, is today's challenge with the note shown and the drop-down
+  open, whatever the browser remembers, solved or not, and focus on its heading. After Got it,
+  focus goes to the answer box's heading, not the box, so a phone's keyboard stays down.
 
 ### Scratch pad
 
@@ -219,6 +252,19 @@ honest; it doesn't stop a determined one.
       the footer, and copying the solution alone was refused. *History: the first try let the
       revealed hint and solution be selected again, because the veil's stylesheet set
       `user-select: auto` on opening; it now inherits*
+
+- [x] **How to play** (OAD-44): `HowToPlayTests`, including the stylesheet's split by width, and
+      the bar, the phone menu and two columns at `/how-to-play` in `ChallengeLayoutTests`
+- [x] How to play in the browser, 2026-12-16, at 1280 x 800 and 375 x 812: under the answer box in
+      both, no sideways scroll on the phone, and the laptop page still under 860px tall with it.
+      Got it hid it, kept it hidden after a reload, and put focus on "Your answer". The menu's How
+      to play showed it, from the home page and loaded fresh, with the tab named and focus on its
+      heading. *History: from the home page the menu's link did nothing at first, as the router
+      doesn't draw a page with no parameters again; the page now redraws itself when the address
+      changes*
+- [x] The phone drop-down in the browser, 2026-12-16, at 375 x 812: closed on load, a slim row
+      under the answer box; a tap on the words opened it, with no Got it; no How to play in the
+      menu. At 1280 x 800 the note and the bar's link were as before, with no button showing
 
 ## Implementation notes
 

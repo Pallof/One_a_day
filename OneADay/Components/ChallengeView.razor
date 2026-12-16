@@ -75,7 +75,8 @@
     @* No hint, though the bank still holds one for most teasers (author's decision,
        2026-10-27; PRD 03). *@
     <div class="oad-box cv-answer">
-        <h2 id="cv-answer-label">Your answer</h2>
+        @* Focusable from code only, for after How to play's Got it (OAD-44). *@
+        <h2 id="cv-answer-label" tabindex="-1" @ref="_answerHeading">Your answer</h2>
         @* @bind:after gives us a keystroke hook without fighting @bind:event for the
            oninput handler — it's what resets the quiet-period clock. The heading doubles as
            the box's label for screen readers. *@
@@ -166,6 +167,13 @@
             </div>
         }
     </div>
+
+    @* How to play, under the answer box (OAD-44, PRD 01). Today's challenge only, and gone once
+       it's solved, unless asked for from the menu. *@
+    @if (IsDaily && (ShowHowToPlay || !_solved))
+    {
+        <HowToPlay Open="ShowHowToPlay" OnClosed="FocusAnswerHeading" />
+    }
 
     @* The way to yesterday's answer, which is the one solution it's fair to publish. A plain
        link under the answer box rather than a card of its own, so the answer box stays the one
@@ -323,6 +331,9 @@
     /// <summary>Daily challenge only: after solving, show the countdown to the next challenge.</summary>
     [Parameter] public bool IsDaily { get; set; }
 
+    /// <summary>Daily challenge only: How to play was asked for, from the menu (OAD-44).</summary>
+    [Parameter] public bool ShowHowToPlay { get; set; }
+
     /// <summary>The rounding note, while the box takes answers (PRD 01).</summary>
     private bool RoundingNoteShown => !_solved && !_revealed && Teaser.ShowsRoundingNote();
 
@@ -411,6 +422,8 @@
     private bool _showSolved;
 
     private ElementReference _solvedDialog;
+
+    private ElementReference _answerHeading;
 
     /// <summary>Set once, so focus moves to the dialog on the render that opens it.</summary>
     private bool _focusSolvedDialog;
@@ -798,6 +811,23 @@
         (_, false) => "Cold. Way off.",
         (_, true) => "Still cold.",
     };
+
+    /// <summary>
+    /// After How to play's Got it, focus goes to the answer box's heading rather than being lost
+    /// with the button: a keyboard or screen reader user carries on from the box. The heading, not
+    /// the box, so a phone's keyboard doesn't pop up.
+    /// </summary>
+    private async Task FocusAnswerHeading()
+    {
+        try
+        {
+            await _answerHeading.FocusAsync();
+        }
+        catch (Exception)
+        {
+            // The page went away, or the heading isn't drawn; nothing to focus.
+        }
+    }
 
     /// <summary>Any keystroke counts as activity — someone typing is not stuck.</summary>
     private void OnTyping() => RestartIdleTimer();

@@ -128,7 +128,8 @@ public class ChallengeLayoutTests : BunitContext
 
         var heading = challenge.Find(".cv-question h2");
         Assert.Equal(("Question", true), (heading.TextContent.Trim(), heading.ClassList.Contains("cv-sr-only")));
-        Assert.Equal(["Question", "Your answer"], challenge.FindAll(".cv h2").Select(h => h.TextContent.Trim()));
+        // Then How to play's, for a browser that hasn't closed it (OAD-44).
+        Assert.Equal(["Question", "Your answer", "How to play"], challenge.FindAll(".cv h2").Select(h => h.TextContent.Trim()));
     }
 
     /// <summary>
@@ -276,6 +277,7 @@ public class ChallengeLayoutTests : BunitContext
     /// </summary>
     [Theory]
     [InlineData("", true)]
+    [InlineData("how-to-play", true)]   // today's challenge, with How to play (OAD-44)
     [InlineData("yesterday", true)]
     [InlineData("twentyfour", true)]
     [InlineData("questions", true)]
@@ -310,5 +312,21 @@ public class ChallengeLayoutTests : BunitContext
         Assert.Single(layout.FindAll(".oad-nav a[aria-current]"));
         var menu = Assert.Single(layout.FindAll(".oad-menu-panel a[aria-current]"));
         Assert.Equal((label, current), (menu.TextContent.Trim(), menu.GetAttribute("aria-current")));
+    }
+
+    /// <summary>
+    /// How to play is in the wide screens' bar, and lit up at its address, but not in the phones'
+    /// menu: on a phone it's a drop-down under the answer box instead (OAD-44).
+    /// </summary>
+    [Fact]
+    public void How_to_play_is_in_the_bar_but_not_the_phones_menu()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("how-to-play");
+        var layout = Render<MainLayout>(p => p.Add(l => l.Body, (RenderFragment)(_ => { })));
+
+        var lit = Assert.Single(layout.FindAll(".oad-nav a"), a => a.ClassList.Contains("oad-nav-current"));
+        Assert.Equal(("How to play", "how-to-play"), (lit.TextContent.Trim(), lit.GetAttribute("href")));
+        Assert.DoesNotContain("How to play", layout.FindAll(".oad-menu-panel a").Select(a => a.TextContent.Trim()));
+        Assert.Contains("Yesterday's solution", layout.FindAll(".oad-menu-panel a").Select(a => a.TextContent.Trim()));
     }
 }
