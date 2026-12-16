@@ -69,6 +69,14 @@ there is. It shows what to type and reveals no method. Before adding or changing
    nothing away. Never say which hands, or how many, or anything about how the hard ones go.
 3. **The solver answers one question, and only for Impossible:** whether the hand can make 24.
    Dealing and Pass never ask it, and nothing ever shows a solution it found.
+59. **The hand the page opens with is the one played** *(first-time-visitor review, 2026-12-16)*.
+   Opened at its address, the page is made twice: by the server, as the HTML the browser shows
+   first, and again once the live connection starts. Each used to deal its own hand, so the cards
+   changed about a second in (2 3 1 7 became 8 4 1 8, on three loads out of three), and a player
+   who'd started on the first hand lost it. The server's copy now leaves its hand in the page,
+   sealed with the server's keys so a browser can't choose its cards, and the live copy plays it.
+   A hand that isn't four cards from 1 to 10 is dealt afresh. Reached from another page of the
+   site there's only the live copy, which deals. Blitz deals nothing before Go, so it leaves nothing.
 
 ### Playing
 
@@ -299,8 +307,10 @@ Impossible verdict, cards and keypad.
 30. **Its own address, `/twentyfour/blitz`**, with **Normal** and **Blitz** links at the top of
     both games' rules. It's the Twenty Four page in a timed mode, so the two share their code and
     styles. A page of its own wraps it, so switching games always starts the page afresh and
-    nothing carries over. The bar's **24** lights up on both; on Blitz it marks the section, so
+    nothing carries over. The bar's **Play 24** lights up on both; on Blitz it marks the section, so
     a screen reader isn't told it's the Twenty Four page itself *(author's decision, 2026-11-16)*.
+    It said only **24** until 2026-12-16, when it became **Play 24**, so a newcomer can tell it's
+    a game (first-time-visitor review).
 31. **Nothing is dealt before the countdown ends.** Until Go the page shows the rules, the board
     and a **Go** button (*"Press Go, and the clock starts after 3, 2, 1."*). Go starts a **3, 2, 1
     countdown**, a second each *(author's request, 2026-12-05)*, and only when it ends is the
@@ -485,11 +495,23 @@ column made the rules wrap onto more lines, and the answer box fell below the fo
     "Show less" folds them again. Each visit starts folded.
 52. **Rules folds the rules away entirely**, on any screen, to the row with Normal and Blitz, for
     a player who knows them, its chevron pointing up while they show *(author's request,
-    2026-12-06)*. The browser remembers which way they were left, in `localStorage` like the
-    board's fold, for both games; a browser that can't say shows them. As the rules are above the
-    game, a fold remembered is put on as the page loads, before it's live, so the game doesn't
-    jump up under the player. A player's own fold hides "Not every hand can make 24" too: they've
-    read it. Folded, a phone has the whole game on its first screen.
+    2026-12-06)*. The browser remembers which way they were left, open or folded, in
+    `localStorage` like the board's fold, for both games. As the rules are above the game, the
+    fold is put on by a script in the page's head, before any of the page is drawn, so the game
+    doesn't jump up under the player. Until 2026-12-16 the script at the end of the page put it
+    on, and the page drew before it: the rules showed open, then snapped shut, and the cards
+    jumped up (first-time-visitor review). A player's own fold hides "Not every hand can make 24"
+    too: they've read it. Folded, a phone has the whole game on its first screen.
+60. **On a phone, a browser that has never said starts folded to the first line**
+    *(first-time-visitor review, 2026-12-16)*. With the rules open, a newcomer at 375×812 had the
+    cards at 850px, under the screen, and Blitz's Go at 922. At 600px wide or less (a phone, as
+    elsewhere on the site) the first line shows, how to combine cards and its *New:*, and in Blitz
+    what a game scores and how long it lasts, which nothing else says before Go; the rest folds,
+    and Rules' chevron points down. The cards then start at 370 and Go at 574. Rules opens them
+    all, and the browser remembers that, so they're open next time; folding them again is
+    remembered as before. A fold the browser remembers always wins, and a browser whose storage is
+    off counts as one that has never said. Tablets and laptops are unchanged. The same script in
+    the page's head decides it as the page loads, so nothing moves once it's live.
 29. **A finished hand is dealt from the answer box**, in place of Submit, Impossible and Pass,
     with "or press the space bar" beside it. A phone keeps its own box under the answer box.
 
@@ -568,6 +590,18 @@ Checked in this order, each failure naming what went wrong:
   friendly challenge: the number is only shown and compared with, and checked to be a whole number
   from 1 to 999 before it's drawn, so the page never echoes anything else from its address (which
   also keeps PRD 11's page compression safe).
+- **A click in the first moment after a page shows does nothing**, on every page of the site. The
+  page the browser shows first is plain HTML; its buttons work only once the live connection has
+  started, which took 40 to 150 ms on the local machine (2026-12-16) and about a second for the
+  first-time visitor on the live site, whose first click on Report an issue was dropped. On this
+  page that's a card or an operation picked too soon. Blazor drops such clicks rather than holding
+  them, and there's no clean fix: replaying them means matching each to a button the live page
+  draws afresh, and greying everything out until then would be one more thing that changes as the
+  page loads. Left as it is; the hand, at least, no longer changes under the player (rule 59).
+- **A sealed hand can be sent back.** The hand carried from the server's copy of the page to the
+  live one (rule 59) can't be forged, but a browser could send back one from an earlier visit, to
+  get a hand it has seen before. It gains one hand at most: the run starts at 0 on every visit, and
+  every hand after it is dealt fresh.
 - **A restart drops a game from the metrics**, by the author's choice: a player who restarts
   their bad games leaves only the better ones counted, so the average reads high. The board can't
   gain from it, since a dropped game loses its score.
@@ -685,7 +719,39 @@ Checked in this order, each failure naming what went wrong:
 - [x] By hand, in Chrome (2026-12-06): folded at 1280×860 the game moves up 134px; after a reload
       it's at the same place as the page loads and once it's live, so nothing jumps; Blitz opens
       folded too; on a phone, folded, the cards, keypad and Submit all fit the first screen
-      (Submit ending at 751 of 812); opening them again forgets the fold
+      (Submit ending at 751 of 812); opening them again forgets the fold. *This check looked once
+      the page had loaded: while it was still loading, the rules were open (the game at 363, not
+      229). Found by the first-time-visitor review and fixed on 2026-12-16; see below.*
+
+### The page as it loads, and phones (first-time-visitor review, 2026-12-16), each mutation-verified
+
+`TwentyFourPageTests`, `TwentyFourBlitzPageTests`, `ChallengeLayoutTests`, `ContactPageTests`; 33
+deliberate breaks, 32 caught and every new test failing under at least one. The one that got through
+tells the browser "folded" for any fold but Shown after Rules is pressed, which is the same thing:
+pressed, the rules are only ever shown or folded.
+
+- [x] The live page plays the hand the page was first drawn with: the one on the table, the one
+      Report an issue names, and the one a solve is judged by (rule 59)
+- [x] A hand carried over that's three or five cards, or has a 0 or an 11, is dealt afresh
+- [x] Blitz leaves nothing in the page before Go, not even an empty hand
+- [x] The fold a browser left is put on by a script in the page's head, ahead of the
+      stylesheets: folded when it says folded; on a phone (600px), folded to the first line
+      unless it says open
+- [x] The head script, the stylesheet and `twentyfour.js` name the same classes and the same
+      storage, Rules keeps open as well as folded, and the script at the end of the page no
+      longer puts the fold on
+- [x] Folded to the first line, the live page keeps it (`aria-expanded` false, the first line
+      showing); Rules opens them all and tells the browser, and folds them again; Blitz keeps
+      what a game scores; the stylesheet hides everything else in the rules, by the page's class
+      and by the root's, and points the chevron down
+- [x] The bar says **Play 24**, lit on both games
+- [x] By hand, in Chrome, watching each load from its first styled moment (2026-12-16): the hand
+      never changed over 5 loads (it had on 3 of 3); a fold left folded is folded throughout
+      (229 at 1280×860, where it had been 363 while loading); at 375×812 a new browser's cards
+      start at 370 and Blitz's Go at 574, with nothing moving once live; Rules then opens them
+      (cards at 850, remembered open), folds them (245, remembered folded) and opens them again;
+      laptops unchanged (cards 382, Go 507 at 1280×860), as is a 768×1024 tablet (600); the bar
+      stays one row from 901 to 1440px, with OAD-44's How to play in it too
 
 **By hand, in a phone-sized browser with touch:** the keypad shows and the space-bar line doesn't;
 with a mouse it's the other way round; tapping keys never brings up the keyboard; quick double
@@ -876,11 +942,17 @@ is the page. The arithmetic and its rounding are shared with teaser answers in
   (`CombinedHand.Save` and `Restore`) and the box together, so a combine and typing over combined
   cards undo alike. `wwwroot/js/twentyfour.js` helps Firefox drag, with a data type of its own so
   a card dropped on the answer box types nothing; stops `/` opening its quick find from a card or
-  an operation button; brings Blitz's game box up on a phone (`scrollToGame`); and remembers the
-  rules' fold (`oad-24-rules-hidden-2`, renamed from `oad-24-rules-hidden` on 2026-12-08 so old
-  folds open once, rule 53), putting it on as it loads, by the `oad-24-rules-hidden` class on the
-  page's root, which the stylesheet folds the rules by until the page is live. The *New:* tag's
-  last day is `CombiningNewUntil` in `TwentyFour.razor`; the tag and it can go after January 5.
+  an operation button; brings Blitz's game box up on a phone (`scrollToGame`); and remembers
+  Rules, open or folded (`setRulesHidden`: `yes` or `no` under `oad-24-rules-hidden-2`, renamed
+  from `oad-24-rules-hidden` on 2026-12-08 so old folds open once, rule 53). The fold is put on by
+  the inline script in `App.razor`'s head, before the page is drawn: the `oad-24-rules-hidden`
+  class on the page's root for a fold left folded, or `oad-24-rules-first` on a phone that has
+  never said (rule 60). The stylesheet folds by those until the page is live, and the page reads
+  them back (`rulesFold`) to draw the same. The *New:* tag's last day is `CombiningNewUntil` in
+  `TwentyFour.razor`; the tag and it can go after January 5.
+- **The first hand** goes from the server's copy of the page to the live one through
+  `PersistentComponentState`, under `TwentyFour.DealtHandKey` (rule 59). The framework seals it
+  with the site's data-protection keys.
 - **24 Blitz** is `TwentyFour.razor` with `Blitz` set, by `Components/Pages/TwentyFourBlitz.razor`
   at `/twentyfour/blitz`. **`Models/BlitzGame.cs`** holds a game's rules: the clock, the score and
   the passes. The page reads the time from `TimeProvider` (registered in `Program.cs`), so the

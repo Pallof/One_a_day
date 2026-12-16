@@ -2,8 +2,10 @@
    links and bookmarks land here rather than on a 404. *@
 @page "/twentyfour"
 @page "/questions"
+@using System.Diagnostics.CodeAnalysis
 @using System.Globalization
 @inject IJSRuntime JS
+@inject PersistentComponentState PageState
 @inject MetricsCounter Metrics
 @inject CurrentTeaserContext OnScreen
 @inject TwentyFourBoard Board
@@ -26,26 +28,29 @@
 
     @* On a laptop the board sits beside the game, and the rules marked tf-more fold away under
        "How to play", so the page fits a laptop's window (PRD 09). The first line and "Not every
-       hand can make 24" show until the player folds the rules. On a phone everything shows and
-       the button is hidden.
+       hand can make 24" show until the player folds the rules. Elsewhere the button is hidden,
+       and everything shows while the rules are open.
 
        Rules folds them all to the games' row, for a player who knows them, and the browser
        remembers which way they were left, in both games, like the board (author's request,
-       2026-12-06). As they're above the game, a fold remembered is put on by the script as the
-       page loads, by a class on the page's root, so the game doesn't jump up once it's live. *@
-    <div class="oad-box tf-rules-box @(_rulesOpen ? "tf-rules-open" : "") @(_rulesShown ? "" : "tf-rules-hidden")">
+       2026-12-06). On a phone, a browser that has never said starts with them folded to the
+       first line (and Blitz's scoring), so a newcomer sees the cards without scrolling
+       (first-time-visitor review, 2026-12-16). As they're above the game, the fold is put on as
+       the page loads, by a class on the page's root from a script in its head, so the game doesn't
+       jump up once it's live. *@
+    <div class="oad-box tf-rules-box @(_rulesOpen ? "tf-rules-open" : "") @RulesFoldClass">
         <div class="tf-rules-head">
             @* The two games, each at its own address (PRD 07). *@
             <nav class="tf-modes" aria-label="Game">
                 <a href="twentyfour" class="tf-mode @(Blitz ? "" : "tf-mode-on")" aria-current="@(Blitz ? null : "page")">Normal</a>
                 <a href="twentyfour/blitz" class="tf-mode @(Blitz ? "tf-mode-on" : "")" aria-current="@(Blitz ? "page" : null)">Blitz</a>
             </nav>
-            <button type="button" class="tf-rules-toggle" aria-expanded="@(_rulesShown ? "true" : "false")"
+            <button type="button" class="tf-rules-toggle" aria-expanded="@(_rules == RulesFold.Shown ? "true" : "false")"
                     aria-controls="tf-rules-body" @onclick="ToggleRulesAsync">
                 Rules<span class="tf-chevron" aria-hidden="true"></span>
             </button>
         </div>
-        <div id="tf-rules-body" class="tf-rules-body" hidden="@(!_rulesShown)">
+        <div id="tf-rules-body" class="tf-rules-body" hidden="@(_rules == RulesFold.Hidden)">
             @* How to combine cards is in the first line, which never folds under How to play, for new
                players who read no further, and starts "New:" for a while, for returning ones who know
                the rest (author's decision, 2026-12-08: a pop-up gets closed unread). "Tap two" because
@@ -515,8 +520,34 @@
     /// <summary>Whether the board is open: until the player folds it, in this browser.</summary>
     private bool _boardOpen = true;
 
-    /// <summary>Whether the rules are showing: until the player folds them, in this browser.</summary>
-    private bool _rulesShown = true;
+    /// <summary>How far Rules has folded the rules: see <see cref="RulesFold"/>.</summary>
+    private RulesFold _rules = RulesFold.Shown;
+
+    /// <summary>
+    /// The ways the rules can stand, as the script in the page's head put them on as it loaded, from
+    /// what this browser remembers. Shown until then: it's only the page's own copy that's live.
+    /// </summary>
+    private enum RulesFold
+    {
+        /// <summary>All of them, as far as How to play lets on a laptop.</summary>
+        Shown,
+
+        /// <summary>
+        /// A phone that has never said: folded to the first line, and Blitz's scoring, so the cards
+        /// (Blitz's Go) are on the first screen (first-time-visitor review, 2026-12-16). Rules opens them.
+        /// </summary>
+        FirstLine,
+
+        /// <summary>The player folded them: just the games' row.</summary>
+        Hidden,
+    }
+
+    private string RulesFoldClass => _rules switch
+    {
+        RulesFold.FirstLine => "tf-rules-first",
+        RulesFold.Hidden => "tf-rules-hidden",
+        _ => "",
+    };
 
     /// <summary>
     /// Hands in a row solved or rightly called impossible (PRD 07). Kept for this visit only:
@@ -671,14 +702,52 @@
     private static string Points(int score) =>
         score < 0 ? $"\u2212{-score}" : score.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>The normal game deals at once. Blitz deals nothing until Go.</summary>
+    /// <summary>
+    /// Where the hand the server's first copy of the page dealt is carried to the live copy. See
+    /// <see cref="OnInitialized"/>.
+    /// </summary>
+    public const string DealtHandKey = "oad-24-dealt-hand";
+
+    /// <summary>Hands the server's copy of the page over to the live one, until the page goes.</summary>
+    private PersistingComponentStateSubscription _handOver;
+
+    /// <summary>
+    /// The normal game deals at once. Blitz deals nothing until Go.
+    /// </summary>
+    /// <remarks>
+    /// Opened at its address, the page is made twice: by the server, as the HTML the browser shows
+    /// first, and again once the live connection starts, which is the copy that plays. Each dealt its
+    /// own hand, so the cards on screen changed for others about a second in, under a player who'd
+    /// started on them (first-time-visitor review, 2026-12-16). Now the server's copy leaves its hand
+    /// in the page, and the live copy plays that one. The page holds it sealed by the server's keys,
+    /// so a browser can't choose its cards. Reached from another page of the site, nothing's carried:
+    /// there's only the live copy, and it deals.
+    /// </remarks>
     protected override void OnInitialized()
     {
-        if (!Blitz)
+        if (Blitz)
+        {
+            return;
+        }
+        if (PageState.TryTakeFromJson<int[]>(DealtHandKey, out var shown) && IsAHand(shown))
+        {
+            PutOnTable(shown);
+        }
+        else
         {
             NewHand();
         }
+        _handOver = PageState.RegisterOnPersisting(() =>
+        {
+            PageState.PersistAsJson(DealtHandKey, _hand);
+            return Task.CompletedTask;
+        });
     }
+
+    /// <summary>Four cards, each 1 to 10: anything else carried over is dealt afresh.</summary>
+    private static bool IsAHand([NotNullWhen(true)] int[]? hand) =>
+        hand is { Length: TwentyFourGame.HandSize }
+        && hand.All(card => card is >= TwentyFourGame.LowestCard and <= TwentyFourGame.HighestCard);
 
     /// <summary>
     /// Which dealt cards the current expression has spent.
@@ -972,11 +1041,20 @@
         }
     }
 
+    /// <summary>
+    /// Takes the rules' fold from the page, which the script in its head put on as it loaded, so the
+    /// live page draws what's already showing.
+    /// </summary>
     private async Task LoadRulesFoldAsync()
     {
         try
         {
-            _rulesShown = !await JS.InvokeAsync<bool>("oadTwentyFour.rulesHidden");
+            _rules = await JS.InvokeAsync<string?>("oadTwentyFour.rulesFold") switch
+            {
+                "hidden" => RulesFold.Hidden,
+                "first" => RulesFold.FirstLine,
+                _ => RulesFold.Shown,
+            };
         }
         catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException or JSException)
         {
@@ -984,12 +1062,16 @@
         }
     }
 
+    /// <summary>
+    /// Rules: folds rules that show, and opens folded ones, the phone's first-line fold among them.
+    /// The browser remembers either way, so a phone opened once stays open.
+    /// </summary>
     private async Task ToggleRulesAsync()
     {
-        _rulesShown = !_rulesShown;
+        _rules = _rules == RulesFold.Shown ? RulesFold.Hidden : RulesFold.Shown;
         try
         {
-            await JS.InvokeVoidAsync("oadTwentyFour.setRulesHidden", !_rulesShown);
+            await JS.InvokeVoidAsync("oadTwentyFour.setRulesHidden", _rules == RulesFold.Hidden);
         }
         catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException or JSException)
         {
@@ -1107,9 +1189,12 @@
     }
 
     /// <summary>A fresh hand on the table, with the answer box cleared.</summary>
-    private void Deal()
+    private void Deal() => PutOnTable(TwentyFourGame.Deal(_random));
+
+    /// <summary>This hand on the table, with the answer box cleared: a fresh deal, or the one the page opened with.</summary>
+    private void PutOnTable(int[] hand)
     {
-        _hand = TwentyFourGame.Deal(_random);
+        _hand = hand;
         // Let "Report an issue" name the hand on screen — this one, not the first dealt.
         OnScreen.SetHand(_hand);
         _expression = string.Empty;
@@ -1923,6 +2008,7 @@
         // Leaving the game: stop naming its hand in reports. First, ahead of the early return
         // below — the hand is set for every copy of the page.
         OnScreen.ClearHand(_hand);
+        _handOver.Dispose();
 
         // Leaving mid-game ends a Blitz game, and its score stands, as if the player had stopped
         // playing: that wins nothing that sitting out the clock wouldn't.

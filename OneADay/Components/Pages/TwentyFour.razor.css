@@ -576,7 +576,9 @@ button.tf-card:disabled:hover {
 
 .tf-board-closed .tf-chevron,
 .tf-rules-hidden .tf-chevron,
-:root.oad-24-rules-hidden .tf-rules-toggle .tf-chevron {
+.tf-rules-first .tf-chevron,
+:root.oad-24-rules-hidden .tf-rules-toggle .tf-chevron,
+:root.oad-24-rules-first .tf-rules-toggle .tf-chevron {
     margin-top: -0.25rem;
     transform: rotate(45deg);
 }
@@ -902,6 +904,23 @@ button.tf-card:disabled:hover {
 .tf-rules-hidden .tf-rules-body,
 :root.oad-24-rules-hidden .tf-rules-body {
     display: none;
+}
+
+/* A phone that has never said starts folded to the first line, so a newcomer has the cards on the
+   first screen, and to what a Blitz game scores and how long it lasts, which nothing else on the
+   page says before Go (first-time-visitor review, 2026-12-16). The root's class is the head
+   script's, which alone decides it's a phone, as the page loads. */
+.tf-rules-first .tf-rules-body > :not(.tf-lead):not(.tf-blitz-rules),
+:root.oad-24-rules-first .tf-rules-body > :not(.tf-lead):not(.tf-blitz-rules) {
+    display: none;
+}
+
+/* The line left showing last keeps its gap below for the rule after it, which is folded: taken back
+   here, so the box ends as close under it as it starts above the games' row. Both lines' gaps are
+   0.5rem. */
+.tf-rules-first .tf-rules-body,
+:root.oad-24-rules-first .tf-rules-body {
+    margin-bottom: -0.5rem;
 }
 
 /* Quiet, like the board's title: the word and its chevron, which points up while they show. */

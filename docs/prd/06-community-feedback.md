@@ -145,6 +145,11 @@ loses the latest part of the count.
 
 ### Fixed
 
+- **The difficulty showed Easy, then Medium** (fixed 2026-12-16, first-time-visitor review). The
+  page the browser shows first is the server's plain HTML, and the server marks a choice selected
+  only by its `value`; the options had none, so the browser showed its first, Easy, until the page
+  went live and set Medium. Each option names its value now (`ContactPageTests`, which renders the
+  page with the framework's own HTML renderer, the one that makes that first copy).
 - **History — behind a proxy, every visitor looked like one** (fixed 2026-09-16), which would close
   the form for everyone after three suggestions a day. See [PRD 11](11-deployment.md) requirement 3.
 - **History — stored IP addresses could be worked back out** (fixed 2026-09-16). They were stored as
@@ -240,6 +245,8 @@ silently eaten report is a broken question nobody ever hears about.**
 - [x] Stats hidden before solve, shown after; admin always sees them
 - [x] Suggestion form replaces the published email address
 - [x] Second suggestion same day refused server-side; IPs stored hashed
+- [x] The difficulty is Medium in the page as first sent, not only once it's live
+      (`ContactPageTests`, mutation-verified); by hand, it never shows Easy on loading
 - [x] **In the menu on every page** — `ReportIssueMenuTests`, each mutation-verified: the entry is
       in the menu panel on the challenge, yesterday, Twenty Four, About and Contact, and opens the
       dialog; opening moves the focus into it; leaving the page closes it; a report filed from

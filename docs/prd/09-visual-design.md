@@ -329,8 +329,9 @@ at Cloudflare's bot settings: the apps' fetchers are bots, and Cloudflare must l
 ### The Twenty Four nudge
 
 A panel that slides in from the right of the daily challenge, inviting the visitor to the game. It
-exists because the menu link says **"24"** and nothing else — nobody could tell that's a game, let
-alone one to play indefinitely — and the daily challenge is over in a minute.
+exists because the menu link said **"24"** and nothing else, so nobody could tell that's a game, let
+alone one to play indefinitely, and the daily challenge is over in a minute. *(The link has said
+**"Play 24"** since 2026-12-16, for the same reason; the nudge stays.)*
 
 | Trigger (first wins) | When | Why then |
 |---|---|---|
