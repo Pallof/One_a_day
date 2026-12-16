@@ -10,7 +10,8 @@ For a daily puzzle, the reminder that works is the puzzle itself arriving.
 
 So anyone can ask for it by email: type an address, click the link in a confirmation email to prove
 it's theirs, then get one email each morning at **7am Pacific** with the day's question — never the
-answer. One click in any email removes them for good. Sign-up is on the home page.
+answer. One click in any email removes them for good. Sign-up is on the home page: a link in its
+footer, and an offer right after a solve.
 
 **This is not an account.** [PRD 00](00-product-overview.md)'s first principle still holds. The
 address is kept for one purpose — sending this email — and linked to nothing else: not answers, not
@@ -36,6 +37,25 @@ notice before the author did:
 The link, "Get the daily challenge by email", sits in the footer of the **home page only**: the offer
 is "this, every morning", which makes sense under today's challenge and is clutter anywhere else.
 *(Author's decision, 2026-09-11.)*
+
+**It's offered again right after a solve**, when interest is highest *(author's decision,
+2026-12-16)*: a first-time visitor's review found the footer link hard to find. The Correct dialog
+says *"Get tomorrow's challenge by email"* just under Challenge a friend, and the block that stays
+under the answer box says it again under its own Challenge a friend. Challenge of the day only, and
+the footer link stays as it was.
+
+- **Quieter than Challenge a friend**: it looks like a link, as the footer's does, on one line.
+- **Above the solution** in the dialog. A long solution already pushes the dialog's end out of a
+  laptop's sight (the bank's longest, 871 characters, makes the dialog's content twice the height
+  of a 1280x800 window), so an offer down there would be missed. It adds 33px.
+- **The same sign-up, not a second form**: it opens the footer's dialog, so everything below holds.
+  The page draws it only once an offer is pressed.
+- **Over the Correct dialog, without fighting it.** It's drawn outside that dialog and above it.
+  Its close button, Escape and backdrop close it alone, and focus goes back to the offer, so a
+  second Escape closes the Correct dialog. Inside it, its Escape would have closed both, and the
+  Correct dialog's transform would have held its backdrop to the dialog's own box. The page redraws
+  every second for its countdown; the sign-up opens once, when it's first drawn, so nothing typed
+  is lost and its bot clock isn't restarted.
 
 It opens a dialog with one field. Addresses are trimmed, lower-cased, and must have exactly one `@`,
 a dotted domain, and at most 254 characters. **Invisible control characters are rejected, never
@@ -244,6 +264,27 @@ touch storage, scheduling or wording.
       the spam folder
 - [x] Past an address's three sign-ups a day, the same screen, and nothing stored or queued; a
       caught bot uses up none of them
+- [x] In the footer it starts closed behind its link; drawn by a page it opens at once, focused,
+      with no link, and only once, so new parameters don't empty what was typed; its close button,
+      Escape, backdrop and Done each tell the page once; other keys leave it open (mutation-verified)
+
+### Offered after a solve: `ChallengeSignUpTests`
+
+Added 2026-12-16. Each test and case here and in the dialog's new tests fails under at least one
+of 30 deliberate breaks.
+
+- [x] Not before a solve, even after a wrong answer; after one, in the Correct dialog and the block
+      that stays, each saying it opens a dialog; not on a page other than the Challenge of the day
+- [x] In the dialog, after Challenge a friend and before the solution; a link's look, no button class
+- [x] Pressing either offer opens the footer's sign-up, with focus, and no second footer link; it's
+      drawn only then, outside the Correct dialog and the page's column, and its stylesheet puts it
+      over the Correct dialog
+- [x] Escape or the backdrop closes the sign-up alone, the Correct dialog stays, and a second
+      Escape closes that; closing puts focus back on the offer that opened it, the dialog's or the
+      block's; closed, it opens again afresh
+- [x] Signing up from the solve sends one confirmation, and Done goes back to the offer
+- [x] What was typed survives the page's redraws; a new puzzle takes the sign-up away, and aims no
+      focus at an offer that has gone
 
 ### Sign-up limits — `SignUpLimitTests`
 
@@ -338,6 +379,21 @@ From the security review of 2026-09-28.
 - [x] One-click unsubscribe from a real email removed the subscriber with no further click
 - [ ] Gmail's own Unsubscribe button — needs the public HTTPS site
 
+### Verified by hand, 2026-12-16: offered after a solve
+
+On the local site with email off, on a made-up teaser whose solution is as long as the bank's
+longest. The form was opened and closed, never submitted.
+
+- [x] 1280x800: the offer sits under Challenge a friend, in sight, on one line, and puts 33px
+      more between that and the solution; the dialog's content was already 1503px in a 750px
+      dialog. The sign-up opens over the dialog with focus in it;
+      Escape closes it alone with focus back on the offer, and a second Escape closes the dialog
+- [x] The block that stays: the offer under Challenge a friend; a backdrop click closes the sign-up
+      and focus goes back to the block's offer
+- [x] 375x812: the offer fits on one line in the dialog and the block; text typed in the field
+      stays through the countdown's redraws; a backdrop click closes the sign-up and leaves the dialog
+- [x] The footer link still opens and closes the sign-up as before
+
 ### Not covered
 
 - [ ] The confirm page has no component test
@@ -345,7 +401,8 @@ From the security review of 2026-09-28.
 
 ## Implementation notes
 
-The dialog is `Components/SubscribeDialog.razor` (home page footer only); the confirm and unsubscribe
+The dialog is `Components/SubscribeDialog.razor`: in the home page's footer, and drawn by
+`Components/ChallengeView.razor` with `OpenAtOnce` once an offer after a solve is pressed. The confirm and unsubscribe
 pages are `Components/Pages/ConfirmSubscription.razor` and `Unsubscribe.razor`; the one-click POST is
 `Services/SubscriptionEndpoints.cs`. `Services/SubscriberStore.cs` owns `subscribers.json` — the
 lifecycle, tokens and retention; `Services/ConfirmationMail.cs` queues and sends confirmations under

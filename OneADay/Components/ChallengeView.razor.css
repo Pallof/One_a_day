@@ -557,12 +557,42 @@
 
 /* OAD-42 (PRD 12). In the dialog, under the result and above the solution. */
 .cv-solved ::deep .cv-solved-share {
-    margin: 1rem 0 1.25rem;
+    margin: 1rem 0 0.5rem;
 }
 
 /* In the block that stays, under the countdown. */
 .cv-next ::deep .cv-next-share {
     margin-top: 1rem;
+}
+
+/* ------------------------------------------------------ the daily email --- */
+
+/* The sign-up, offered after a solve (PRD 15): a link's look, as in the footer, so it's quieter
+   than Challenge a friend. One line under it, in the dialog and in the block that stays. */
+.cv-signup {
+    display: block;
+    margin: 0 auto;
+    background: none;
+    border: none;
+    padding: 0.2rem 0.3rem;
+    font-family: inherit;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--blue-deep);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.cv-signup:hover { color: var(--blue); }
+
+/* The space the share button used to keep above the solution, now kept under this. */
+.cv-solved-signup {
+    margin-bottom: 1.25rem;
+}
+
+.cv-next-signup {
+    margin-top: 0.6rem;
 }
 
 /* Under the box after a wrong answer: there, but not louder than answering again. */
