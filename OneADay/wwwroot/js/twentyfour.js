@@ -98,8 +98,9 @@ window.oadTwentyFour = {
         }
     },
 
-    // The class on the page's root is what folds them before the page goes live (see below), so it
-    // follows the player's choice even where the choice can't be remembered.
+    // The class on the page's root is what folds them before the page goes live (the script in the
+    // page's head puts it on, App.razor), so it follows the player's choice even where the choice
+    // can't be remembered.
     setRulesHidden: function (hidden) {
         document.documentElement.classList.toggle('oad-24-rules-hidden', hidden);
         try {
@@ -125,9 +126,9 @@ window.oadTwentyFour = {
     },
 };
 
-// Rules folded last time, folded as this script loads, before the page goes live: they're above the
-// game, so folding them only once the page could ask would make the game jump up under the player.
-document.documentElement.classList.toggle('oad-24-rules-hidden', window.oadTwentyFour.rulesHidden());
+// The rules' fold is put on by the script in the page's head (App.razor), not here: this one runs at
+// the end of the page, after the rules have been drawn, so a fold put on here made them shut under
+// the player (first-time-visitor review, 2026-12-16).
 try {
     localStorage.removeItem('oad-24-rules-hidden');
 } catch (e) {

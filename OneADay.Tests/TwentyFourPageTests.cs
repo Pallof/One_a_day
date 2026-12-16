@@ -903,6 +903,55 @@ public class TwentyFourPageTests : BunitContext
         Assert.Equal("false", page.Find("button.tf-rules-toggle").GetAttribute("aria-expanded"));
     }
 
+    private static string TwentyFourCss() =>
+        File.ReadAllText(Path.Combine(RepoFiles.Root, "OneADay", "Components", "Pages", "TwentyFour.razor.css"));
+
+    private static string TwentyFourScript() => File.ReadAllText(Path.Combine(RepoFiles.Wwwroot, "js", "twentyfour.js"));
+
+    /// <summary>The script in the page's head that puts the rules' fold on, from App.razor.</summary>
+    private static (string Script, string Head) HeadScript()
+    {
+        var app = RepoFiles.AppRazor();
+        var head = app[..app.IndexOf("</head>", StringComparison.Ordinal)];
+        var script = Regex.Match(head, @"<script>(.*?)</script>", RegexOptions.Singleline);
+        Assert.True(script.Success, "no script in the page's head");
+        return (script.Groups[1].Value, head);
+    }
+
+    /// <summary>
+    /// The fold a browser left is put on in the page's head, ahead of the stylesheets, so it's on
+    /// before any of the page is drawn. From the script at the end of the page, the rules drew open
+    /// and then shut, and the cards jumped up (first-time-visitor review, 2026-12-16).
+    /// </summary>
+    [Fact]
+    public void The_rules_fold_is_put_on_in_the_pages_head_before_anything_is_drawn()
+    {
+        var (script, head) = HeadScript();
+
+        Assert.Contains("localStorage.getItem('oad-24-rules-hidden-2')", script);
+        Assert.Matches(@"fold === 'yes'\)\s*\{\s*root\.add\('oad-24-rules-hidden'\);", script);
+        Assert.True(head.IndexOf(script, StringComparison.Ordinal) < head.IndexOf("<link rel=\"stylesheet\"", StringComparison.Ordinal),
+            "a script after a stylesheet waits for it");
+        Assert.DoesNotContain("oad-24-rules-hidden-2", RepoFiles.AppRazor()[RepoFiles.AppRazor().IndexOf("</head>", StringComparison.Ordinal)..]);
+    }
+
+    /// <summary>
+    /// The head script, the stylesheet and twentyfour.js agree: the class the script puts on is what
+    /// the stylesheet folds by, from the name Rules keeps the fold under, and the script at the end of
+    /// the page no longer puts it on.
+    /// </summary>
+    [Fact]
+    public void The_head_script_the_stylesheet_and_the_game_script_name_the_same_fold()
+    {
+        var css = TwentyFourCss();
+        var game = TwentyFourScript();
+
+        Assert.Contains(":root.oad-24-rules-hidden .tf-rules-body", css);
+        Assert.Contains("localStorage.setItem('oad-24-rules-hidden-2', 'yes')", game);
+        Assert.Contains("document.documentElement.classList.toggle('oad-24-rules-hidden', hidden)", game);
+        Assert.DoesNotContain("classList.toggle('oad-24-rules-hidden', window.oadTwentyFour", game);
+    }
+
     [Fact]
     public void A_browser_that_cant_say_starts_with_the_rules_showing_and_still_folds_them()
     {
@@ -915,6 +964,49 @@ public class TwentyFourPageTests : BunitContext
         page.Find("button.tf-rules-toggle").Click();
 
         Assert.False(RulesShown(page));
+    }
+
+    /// <summary>The cards on the table, as dealt.</summary>
+    private static int[] HandShown(IRenderedComponent<TwentyFour> page) =>
+        page.FindAll(".tf-hand-cards .tf-pip").Select(pip => int.Parse(pip.TextContent.Trim())).ToArray();
+
+    /// <summary>
+    /// Opened at its address, the page is made twice, by the server as the HTML the browser shows
+    /// first and again once it's live, and the live copy plays the hand the first one dealt: the
+    /// player may already have started on it (first-time-visitor review, 2026-12-16: 2 3 1 7 became
+    /// 8 4 1 8 about a second in, three loads out of three).
+    /// </summary>
+    [Fact]
+    public void The_live_page_plays_the_hand_the_page_was_first_drawn_with()
+    {
+        var pageState = AddBunitPersistentComponentState();
+        var first = Render<TwentyFour>();
+        Deal(first, 2, 3, 1, 7);
+
+        pageState.TriggerOnPersisting();
+        var live = Render<TwentyFour>();
+
+        Assert.Equal([2, 3, 1, 7], HandShown(live));
+        Assert.Equal([2, 3, 1, 7], Services.GetRequiredService<CurrentTeaserContext>().Hand);   // Report an issue names it
+        Solve(live, "7 * 3 + 2 + 1");
+        Assert.Equal("1", Run(live));   // it's the hand in play, not just the one on show
+    }
+
+    /// <summary>Anything but four cards from 1 to 10 carried over is dealt afresh.</summary>
+    [Theory]
+    [InlineData(new[] { 2, 3, 1 })]
+    [InlineData(new[] { 2, 3, 1, 7, 7 })]
+    [InlineData(new[] { 0, 3, 1, 7 })]
+    [InlineData(new[] { 2, 3, 1, 11 })]
+    public void Anything_carried_over_but_a_hand_is_dealt_afresh(int[] carried)
+    {
+        var pageState = AddBunitPersistentComponentState();
+        pageState.Persist(TwentyFour.DealtHandKey, carried);
+
+        var cards = HandShown(Render<TwentyFour>());
+
+        Assert.Equal(TwentyFourGame.HandSize, cards.Length);
+        Assert.All(cards, card => Assert.InRange(card, TwentyFourGame.LowestCard, TwentyFourGame.HighestCard));
     }
 
     [Fact]

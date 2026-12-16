@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Components.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -55,7 +56,11 @@ public sealed class InMemoryPlayerStorage : ITwentyFourPlayerStorage
 
 public static class TwentyFourTestServices
 {
-    /// <summary>What the Twenty Four page needs besides metrics: its boards, a player and a clock.</summary>
+    /// <summary>
+    /// What the Twenty Four page needs besides metrics: its boards, a player, a clock, and the page
+    /// state the site's first copy of a page hands the live one, registered as the site does it.
+    /// Nothing's carried over unless a test asks (bUnit's AddBunitPersistentComponentState).
+    /// </summary>
     public static TwentyFourBoard AddTwentyFour(this IServiceCollection services, TestEnvironment env,
         InMemoryPlayerStorage? player = null)
     {
@@ -63,6 +68,8 @@ public static class TwentyFourTestServices
         services.AddSingleton(board);
         services.AddSingleton<ITwentyFourPlayerStorage>(player ?? new InMemoryPlayerStorage());
         services.TryAddSingleton(TimeProvider.System);   // Blitz tests put their own clock in first
+        services.TryAddScoped<ComponentStatePersistenceManager>();
+        services.TryAddScoped(provider => provider.GetRequiredService<ComponentStatePersistenceManager>().State);
         return board;
     }
 }

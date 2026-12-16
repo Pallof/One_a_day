@@ -2,8 +2,10 @@
    links and bookmarks land here rather than on a 404. *@
 @page "/twentyfour"
 @page "/questions"
+@using System.Diagnostics.CodeAnalysis
 @using System.Globalization
 @inject IJSRuntime JS
+@inject PersistentComponentState PageState
 @inject MetricsCounter Metrics
 @inject CurrentTeaserContext OnScreen
 @inject TwentyFourBoard Board
@@ -31,8 +33,9 @@
 
        Rules folds them all to the games' row, for a player who knows them, and the browser
        remembers which way they were left, in both games, like the board (author's request,
-       2026-12-06). As they're above the game, a fold remembered is put on by the script as the
-       page loads, by a class on the page's root, so the game doesn't jump up once it's live. *@
+       2026-12-06). As they're above the game, a fold remembered is put on as the page loads, by a
+       class on the page's root from a script in its head, so the game doesn't jump up once it's
+       live. *@
     <div class="oad-box tf-rules-box @(_rulesOpen ? "tf-rules-open" : "") @(_rulesShown ? "" : "tf-rules-hidden")">
         <div class="tf-rules-head">
             @* The two games, each at its own address (PRD 07). *@
@@ -671,14 +674,53 @@
     private static string Points(int score) =>
         score < 0 ? $"\u2212{-score}" : score.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>The normal game deals at once. Blitz deals nothing until Go.</summary>
+    /// <summary>
+    /// Where the hand the server's first copy of the page dealt is carried to the live copy. See
+    /// <see cref="OnInitialized"/>.
+    /// </summary>
+    public const string DealtHandKey = "oad-24-dealt-hand";
+
+    /// <summary>Hands the server's copy of the page over to the live one, until the page goes.</summary>
+    private PersistingComponentStateSubscription _handOver;
+
+    /// <summary>
+    /// The normal game deals at once. Blitz deals nothing until Go.
+    /// </summary>
+    /// <remarks>
+    /// Opened at its address, the page is made twice: by the server, as the HTML the browser shows
+    /// first, and again once the live connection starts, which is the copy that plays. Each dealt its
+    /// own hand, so the cards on screen changed for others about a second in, under a player who'd
+    /// started on them (first-time-visitor review, 2026-12-16). Now the server's copy leaves its hand
+    /// in the page, and the live copy plays that one. The page holds it sealed by the server's keys,
+    /// so a browser can't choose its cards. Reached from another page of the site, nothing's carried:
+    /// there's only the live copy, and it deals.
+    /// </remarks>
     protected override void OnInitialized()
     {
-        if (!Blitz)
+        if (Blitz)
+        {
+            return;
+        }
+        if (PageState.TryTakeFromJson<int[]>(DealtHandKey, out var shown) && IsAHand(shown))
+        {
+            PutOnTable(shown);
+        }
+        else
         {
             NewHand();
         }
+        _handOver = PageState.RegisterOnPersisting(() =>
+        {
+            PageState.PersistAsJson(DealtHandKey, _hand);
+            return Task.CompletedTask;
+        });
     }
+
+    /// <summary>Four cards, each 1 to 10: anything else carried over is dealt afresh.</summary>
+    private static bool IsAHand([NotNullWhen(true)] int[]? hand) =>
+        hand is { Length: TwentyFourGame.HandSize }
+        && hand.All(card => card is >= TwentyFourGame.LowestCard and <= TwentyFourGame.HighestCard);
+
 
     /// <summary>
     /// Which dealt cards the current expression has spent.
@@ -1107,9 +1149,12 @@
     }
 
     /// <summary>A fresh hand on the table, with the answer box cleared.</summary>
-    private void Deal()
+    private void Deal() => PutOnTable(TwentyFourGame.Deal(_random));
+
+    /// <summary>This hand on the table, with the answer box cleared: a fresh deal, or the one the page opened with.</summary>
+    private void PutOnTable(int[] hand)
     {
-        _hand = TwentyFourGame.Deal(_random);
+        _hand = hand;
         // Let "Report an issue" name the hand on screen — this one, not the first dealt.
         OnScreen.SetHand(_hand);
         _expression = string.Empty;
@@ -1923,6 +1968,7 @@
         // Leaving the game: stop naming its hand in reports. First, ahead of the early return
         // below — the hand is set for every copy of the page.
         OnScreen.ClearHand(_hand);
+        _handOver.Dispose();
 
         // Leaving mid-game ends a Blitz game, and its score stands, as if the player had stopped
         // playing: that wins nothing that sitting out the clock wouldn't.

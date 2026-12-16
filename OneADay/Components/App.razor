@@ -5,6 +5,27 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
+
+    @* Twenty Four's rules, folded as this browser left them, before anything of the page is drawn
+       (PRD 07, rule 52). They're above the game, so a fold put on any later makes the game jump up
+       under the player: from the script at the end of the page it did, as the page drew before it
+       (first-time-visitor review, 2026-12-16). Here, ahead of the stylesheets, as a script after one
+       waits for it. The page's stylesheet folds by this class, and wwwroot/js/twentyfour.js changes
+       it with Rules. *@
+    <script>
+        (function () {
+            var fold = null;
+            try {
+                fold = localStorage.getItem('oad-24-rules-hidden-2');
+            } catch (e) {
+                // Storage is off: nothing folded.
+            }
+            var root = document.documentElement.classList;
+            if (fold === 'yes') {
+                root.add('oad-24-rules-hidden');
+            }
+        })();
+    </script>
     <ResourcePreloader />
 
     @* Lora for headings, Atkinson Hyperlegible for body — the latter was designed for

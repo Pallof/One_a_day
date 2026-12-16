@@ -42,10 +42,14 @@
             <div class="oad-contact-row">
                 <div class="oad-contact-field">
                     <label for="difficulty">Question difficulty</label>
+                    @* Each option names its value: the server's first copy of the page marks the
+                       bound one selected only by its value attribute. Without them the browser
+                       showed Easy, its first, until the page went live and set Medium
+                       (first-time-visitor review, 2026-12-16). *@
                     <select id="difficulty" @bind="_difficulty">
-                        <option>Easy</option>
-                        <option>Medium</option>
-                        <option>Hard</option>
+                        <option value="Easy">Easy</option>
+                        <option value="Medium">Medium</option>
+                        <option value="Hard">Hard</option>
                     </select>
                 </div>
 
