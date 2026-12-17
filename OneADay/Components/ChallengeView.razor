@@ -169,10 +169,10 @@
     </div>
 
     @* How to play, under the answer box (OAD-44, PRD 01). Today's challenge only, and gone once
-       it's solved, unless asked for from the menu. *@
-    @if (IsDaily && (ShowHowToPlay || !_solved))
+       it's solved. *@
+    @if (IsDaily && !_solved)
     {
-        <HowToPlay Open="ShowHowToPlay" OnClosed="FocusAnswerHeading" />
+        <HowToPlay OnClosed="FocusAnswerHeading" />
     }
 
     @* The way to yesterday's answer, which is the one solution it's fair to publish. A plain

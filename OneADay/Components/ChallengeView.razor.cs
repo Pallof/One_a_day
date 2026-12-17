@@ -19,9 +19,6 @@ public partial class ChallengeView
     /// <summary>Daily challenge only: after solving, show the countdown to the next challenge.</summary>
     [Parameter] public bool IsDaily { get; set; }
 
-    /// <summary>Daily challenge only: How to play was asked for, from the menu (OAD-44).</summary>
-    [Parameter] public bool ShowHowToPlay { get; set; }
-
     /// <summary>
     /// The day the puzzle is for, as the page that chose it says, so the puzzle and its day come
     /// from one reading of the clock (cold review, 2026-12-07). Without it, the day the puzzle was
