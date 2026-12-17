@@ -49,6 +49,7 @@ public partial class Admin
     private IReadOnlySet<Guid> _shown = new HashSet<Guid>();
     private Guid? _runningToday;
     private IReadOnlyList<(DateOnly Day, BrainTeaser Teaser)> _upcoming = [];
+    private QueueStatus _queue = new(0, null);
 
     /// <summary>Times shown, and the draw weight that follows from it.</summary>
     private string ShowSummary(Guid teaserId)
@@ -92,6 +93,7 @@ public partial class Admin
         _waiting = _all.Count(t => !_shown.Contains(t.Id));
         _runningToday = Rotation.RunFor(_today)?.TeaserId;
         _upcoming = Schedule.Upcoming(_today.AddDays(1));
+        _queue = QueueStatus.From(_upcoming, _today);
 
         RefreshJevReviews();
     }

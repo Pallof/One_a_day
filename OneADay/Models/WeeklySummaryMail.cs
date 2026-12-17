@@ -24,13 +24,14 @@ public static partial class WeeklySummaryMail
     private static readonly CultureInfo C = CultureInfo.InvariantCulture;
 
     /// <param name="siteUrl">Where the wordmark links.</param>
-    public static MailContent Build(MetricsReport report, string siteUrl)
+    /// <param name="queue">Optional upcoming-queue status so a running-dry warning goes out in the summary.</param>
+    public static MailContent Build(MetricsReport report, string siteUrl, QueueStatus? queue = null)
     {
         var subject = $"Stumpty · the week in numbers, {Short(report.From)} – {Short(report.To)}";
-        return new MailContent(subject, PlainText(report), Html(report, subject, siteUrl));
+        return new MailContent(subject, PlainText(report, queue), Html(report, subject, siteUrl, queue));
     }
 
-    private static string PlainText(MetricsReport report)
+    private static string PlainText(MetricsReport report, QueueStatus? queue)
     {
         var body = new StringBuilder();
         body.AppendLine($"Stumpty's week, {Long(report.From)} to {Long(report.To)}.");
@@ -52,6 +53,17 @@ public static partial class WeeklySummaryMail
 
         body.AppendLine("ROTATION");
         body.AppendLine($"  Recycled days: {report.RecycledDays.Part} of {report.RecycledDays.Whole}");
+        if (queue is not null)
+        {
+            if (queue.WarningMessage is { } warning)
+            {
+                body.AppendLine($"  WARNING: {warning}");
+            }
+            else
+            {
+                body.AppendLine($"  New teasers queued: {queue.FreshDaysAhead} {Wording.Plural(queue.FreshDaysAhead, "day")} (through {Short(queue.LastFreshDay!.Value)})");
+            }
+        }
         body.AppendLine();
 
         body.AppendLine("DAILY EMAIL");

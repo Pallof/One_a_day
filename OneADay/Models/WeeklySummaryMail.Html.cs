@@ -20,13 +20,15 @@ public static partial class WeeklySummaryMail
     private const int DayBarHeight = 70;
     private const int AttemptBarHeight = 36;
 
-    private static string Html(MetricsReport report, string subject, string siteUrl)
+    private static string Html(MetricsReport report, string subject, string siteUrl, QueueStatus? queue)
     {
+        var queueBanner = QueueBanner(queue);
         var body =
             Masthead($"{Long(report.From)} to {Long(report.To)}", "The week in numbers") +
+            (queueBanner.Length > 0 ? queueBanner + Spacer(16) : "") +
             Card(Headlines(report) + Spacer(26) + VisitorsByDay(report)) +
             Spacer(16) +
-            Card(Facts(report)) +
+            Card(Facts(report, queue)) +
             Spacer(34) +
             SectionHeading("Each puzzle, most recent first") +
             PuzzleCards(report);
@@ -39,11 +41,30 @@ public static partial class WeeklySummaryMail
                        $"""<code style="font-family:Menlo,Consolas,monospace;font-size:13px;">sh deploy/pull-live-data.sh</code>""" +
                        " and open admin.", margin: "0");
 
-        return Page(subject, Preheader(report), siteUrl, body, footer);
+        return Page(subject, Preheader(report, queue), siteUrl, body, footer);
+    }
+
+    private static string QueueBanner(QueueStatus? queue)
+    {
+        if (queue?.WarningHeading is not { } heading || queue.WarningDetail is not { } detail)
+        {
+            return "";
+        }
+
+        var border = queue.IsEmptyTomorrow ? Red : Gold;
+        var accent = queue.IsEmptyTomorrow ? Red : Amber;
+
+        return $$"""
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:{{GoldTint}};border:1px solid {{border}};border-radius:6px;">
+            <tr><td style="padding:14px 18px;font-family:{{Sans}};font-size:14px;line-height:21px;color:{{Ink}};">
+            <strong style="color:{{accent}};">{{E(heading)}}:</strong> {{E(detail)}}
+            </td></tr>
+            </table>
+            """;
     }
 
     /// <summary>The inbox's preview line: counts only, so no percentage goes without its count.</summary>
-    private static string Preheader(MetricsReport report)
+    private static string Preheader(MetricsReport report, QueueStatus? queue)
     {
         var puzzles = report.Funnel.Count + Unopened(report).Count;
         var parts = new List<string>
@@ -54,6 +75,12 @@ public static partial class WeeklySummaryMail
         if (report.Subscribers is { } list)
         {
             parts.Add($"{list.Confirmed} on the list");
+        }
+        if (queue is { IsLow: true })
+        {
+            parts.Add(queue.IsEmptyTomorrow
+                ? "queue empty"
+                : $"{queue.FreshDaysAhead} new {Wording.Plural(queue.FreshDaysAhead, "day")} left");
         }
         return string.Join(" · ", parts);
     }
@@ -132,16 +159,19 @@ public static partial class WeeklySummaryMail
 
     // ---- the facts card ------------------------------------------------------------
 
-    private static string Facts(MetricsReport report)
+    private static string Facts(MetricsReport report, QueueStatus? queue)
     {
         string[] week = [$"{report.Confirmations} confirmed this week", $"{report.Unsubscribes} unsubscribed"];
         var list = report.Subscribers is { } size
             ? Fact("Daily email", $"{size.Confirmed} confirmed", [$"{size.Pending} waiting, as of {Short(size.Day)}", .. week])
             : Fact("Daily email", "n/a", ["size not recorded yet", .. week]);
+        string[] rotationNotes = queue is null
+            ? ["days recycled"]
+            : ["days recycled", $"{queue.FreshDaysAhead} new {Wording.Plural(queue.FreshDaysAhead, "day")} queued"];
 
         return $$"""
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-            {{Fact("Rotation", $"{report.RecycledDays.Part} of {report.RecycledDays.Whole}", "days recycled")}}
+            {{Fact("Rotation", $"{report.RecycledDays.Part} of {report.RecycledDays.Whole}", rotationNotes)}}
             {{list}}
             {{Fact("Twenty Four", $"{report.TwentyFourPlayers} players", ["per day, added up",
                    $"{report.HandsSolved} hands solved", $"{report.HandsPassed} passed",

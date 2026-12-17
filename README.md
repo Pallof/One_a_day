@@ -147,8 +147,14 @@ First time:
    `fly certs setup stumpty.com` shows, point the domain at the app with Cloudflare's proxy
    on, and set Cloudflare's SSL/TLS mode to Full (strict).
 
-After that, `fly deploy --ha=false` ships each update. Updating the question bank on the
-live site is the next piece to build (PRD 11, requirement 13).
+After that, `fly deploy --ha=false` ships code updates. To publish question bank changes and any
+new pictures safely (validates JSON and images, verifies checksum, swaps atomically, and restarts):
+
+```bash
+sh deploy/publish-bank.sh
+```
+
+Run `sh deploy/publish-bank.sh --dry-run` first to validate without uploading (PRD 11, requirement 13).
 
 **Backups.** Fly snapshots the disk every day and keeps 30 days. Take one by hand before
 anything risky with `fly volumes snapshots create <volume id>`. To restore, follow the
@@ -332,7 +338,7 @@ Before deploying publicly:
 Ideas after that:
 - [x] Streaks (PRD 12, 2026-12-07)
 - [x] A share button: "Challenge a friend" after the daily challenge and 24 Blitz (PRD 12 and 07, 2026-12-09)
-- [ ] A "queue is running dry" warning when no teaser is scheduled for tomorrow
+- [x] A "queue is running dry" warning when fewer than 5 new teasers remain ahead (shown in `/admin` and Monday's weekly summary email)
 - [ ] Bulk import so a week of teasers can be added at once
 
 ---

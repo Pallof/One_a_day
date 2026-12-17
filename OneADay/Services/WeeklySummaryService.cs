@@ -115,7 +115,9 @@ public sealed class WeeklySummaryService(
             teasers.GetAll(),
             today: weekFrom.AddDays(6),
             MetricsRange.LastWeek);
-        var mail = WeeklySummaryMail.Build(report, site.Value.Link(""));
+        var schedule = new DailySchedule(teasers, rotation, () => today);
+        var queue = QueueStatus.From(schedule.Upcoming(today.AddDays(1)), today);
+        var mail = WeeklySummaryMail.Build(report, site.Value.Link(""), queue);
 
         if (!await mailer.SendAsync(new OutgoingMail(email.Value.To, mail.Subject, mail.Body, Html: mail.Html), token))
         {
