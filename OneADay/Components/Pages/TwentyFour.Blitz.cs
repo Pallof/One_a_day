@@ -1,0 +1,264 @@
+using Microsoft.AspNetCore.Components;
+using OneADay.Models;
+
+namespace OneADay.Components.Pages;
+
+public partial class TwentyFour
+{
+    /// <summary>The Blitz game on, or last played this visit. Null until Go.</summary>
+    private BlitzGame? _game;
+
+    /// <summary>The Blitz game has ended, at 5:00 or when the page went, and its score is in.</summary>
+    private bool _gameEnded;
+
+    /// <summary>
+    /// Counts down 3, 2, 1 before a Blitz game, then redraws its clock each whole second and ends it
+    /// at 5:00 if nothing else has.
+    /// </summary>
+    private ITimer? _ticker;
+
+    /// <summary>The 3, 2, 1 before a Blitz game (author's request, 2026-12-05).</summary>
+    private static readonly TimeSpan Countdown = TimeSpan.FromSeconds(3);
+
+    /// <summary>When the countdown after Go or Restart runs out, and the game starts. Null when none is on.</summary>
+    private DateTime? _countdownEndsAt;
+
+    /// <summary>The player pressed End game: it's over, scored as if time had run out.</summary>
+    private bool _endedEarly;
+
+    /// <summary>Go, and Play again: given the focus once End game, which was pressed, has gone.</summary>
+    private ElementReference _goButton;
+    private bool _focusGo;
+
+    /// <summary>
+    /// A countdown's begun, or its game's first hand is dealt: on a phone, the game's box is brought
+    /// up, so the cards and keypad are on screen as the clock runs (author's decision, 2026-12-06).
+    /// Again at the deal, as only then is the page long enough to bring them all the way up. The
+    /// script leaves a laptop alone.
+    /// </summary>
+    private bool _scrollToGame;
+
+    private bool BlitzInPlay => _game is not null && !_gameEnded;
+
+    /// <summary>The 3, 2, 1 is on: nothing is dealt and nothing counts until it's done.</summary>
+    private bool Counting => _countdownEndsAt is not null;
+
+    /// <summary>The number the countdown shows: 3, 2, then 1, each for a second.</summary>
+    private int CountdownShown =>
+        Math.Max(1, (int)Math.Ceiling(((_countdownEndsAt ?? Now) - Now).TotalSeconds));
+
+    /// <summary>
+    /// What the screen reader hears when a Blitz game ends, the words of the result line: null until
+    /// then, and again from Go, Play again or Restart, so each game's end is news.
+    /// </summary>
+    private string? ResultSaid =>
+        _game is { } done && !BlitzInPlay && !Counting
+            ? $"{(_endedEarly ? "Game over." : "Time's up.")} You scored {Points(done.Score)}."
+              + (ScoreToBeat is { } toBeat ? " " + FriendChallenge.Verdict(done.Score, toBeat) : "")
+            : null;
+
+    /// <summary>
+    /// Go, and Play again once a game is over: 3, 2, 1, and then the game (author's request,
+    /// 2026-12-05). Nothing is dealt until the countdown is done (issue 84).
+    /// </summary>
+    private void Go()
+    {
+        // A second Go mid-game or mid-countdown, a double tap or a click sent again, would deal a
+        // fresh hand without a pass, or start the count again.
+        if (!Blitz || BlitzInPlay || Counting)
+        {
+            return;
+        }
+        StartCountdown();
+    }
+
+    private void StartCountdown()
+    {
+        _countdownEndsAt = Now + Countdown;
+        _scrollToGame = true;
+        _message = null;
+        _ticker?.Dispose();
+        _ticker = Clock.CreateTimer(_ => _ = TickAsync(), null, UntilNextSecond(Countdown), Timeout.InfiniteTimeSpan);
+    }
+
+    /// <summary>
+    /// The countdown's done: the first hand, dealt only now, and five minutes from now on the
+    /// server's clock, which is when the player first sees the hand, however late the tick.
+    /// </summary>
+    private void StartGame()
+    {
+        _countdownEndsAt = null;
+        _game = new BlitzGame(Now);
+        _gameEnded = false;
+        _endedEarly = false;
+        _message = null;
+        Deal();
+        _focusCard = 0;
+        _scrollToGame = true;
+        _ticker?.Change(UntilNextSecond(_game.Left(Now)), Timeout.InfiniteTimeSpan);
+    }
+
+    /// <summary>
+    /// Restart, mid-game: a fresh game after bad hands, through the countdown again. The game left is
+    /// thrown away, neither counted in the site metrics nor put on the board (author's decision,
+    /// 2026-12-06: only a game the player ends, or the clock does, counts). Its hands still count as hands. A Restart that arrives once the
+    /// time is up is too late: that game ended by the clock, and counts.
+    /// </summary>
+    private async Task Restart()
+    {
+        if (!BlitzInPlay || await TimeIsUpAsync(Now))
+        {
+            return;
+        }
+        StopGame();
+        _game = null;
+        _gameEnded = false;
+        StartCountdown();
+    }
+
+    /// <summary>
+    /// End game, for a player who's had enough: over now, and scored as if the time had run out,
+    /// counted and on the board alike. One that arrives once the time is up just finds it up.
+    /// </summary>
+    private async Task EndEarly()
+    {
+        if (!BlitzInPlay || await TimeIsUpAsync(Now))
+        {
+            return;
+        }
+        _endedEarly = true;
+        await FinishGameAsync();
+        _focusGo = true;   // End game has gone with the game: Play again, where it was pressed
+    }
+
+    /// <summary>
+    /// Until a clock showing whole seconds next changes, a part-second counting as one: as each whole
+    /// second of what's <paramref name="left"/> runs out. A ticker set by this changes the clock when
+    /// the time does, and its last tick lands on 5:00 itself (cold review, 2026-11-16: a ticker every
+    /// second from Go could show 0:01 with the game already over). The countdown keeps time the same way.
+    /// </summary>
+    private static TimeSpan UntilNextSecond(TimeSpan left) =>
+        left - TimeSpan.FromSeconds(Math.Max(0, Math.Ceiling(left.TotalSeconds) - 1));
+
+    /// <summary>Each whole second: the countdown or the clock redrawn, the game started after 1, and ended at 5:00.</summary>
+    private async Task TickAsync()
+    {
+        try
+        {
+            await InvokeAsync(async () =>
+            {
+                if (_countdownEndsAt is { } go)
+                {
+                    if (Now >= go)
+                    {
+                        StartGame();
+                    }
+                    else
+                    {
+                        _ticker?.Change(UntilNextSecond(go - Now), Timeout.InfiniteTimeSpan);
+                    }
+                    StateHasChanged();
+                    return;
+                }
+                if (!BlitzInPlay)
+                {
+                    return;
+                }
+                if (!await TimeIsUpAsync(Now))
+                {
+                    _ticker?.Change(UntilNextSecond(_game!.Left(Now)), Timeout.InfiniteTimeSpan);
+                }
+                StateHasChanged();
+            });
+        }
+        catch (ObjectDisposedException)
+        {
+            // The page went between the tick and its turn.
+        }
+    }
+
+    /// <summary>
+    /// Whether this Blitz game's time is up, ending it if so. Every move asks first, with the time
+    /// it arrived, so one sent at 5:00 or after doesn't count, even before the ticker has said
+    /// time's up (author's decision, 2026-11-13: no grace).
+    /// </summary>
+    private async Task<bool> TimeIsUpAsync(DateTime now)
+    {
+        if (!Blitz || _game is null || !_game.IsOver(now))
+        {
+            return false;
+        }
+        if (!_gameEnded)
+        {
+            await FinishGameAsync();
+        }
+        return true;
+    }
+
+    /// <summary>The game ends, by the clock or End game: the score shown, then confetti for one above zero.</summary>
+    private async Task FinishGameAsync()
+    {
+        EndGame();
+        // The score first: from the ticker nothing redraws until this returns, and the confetti
+        // waits on the browser (cold review, 2026-11-16).
+        StateHasChanged();
+        if (_game!.Score > 0)
+        {
+            await CelebrateNowAsync();
+        }
+    }
+
+    /// <summary>
+    /// The Blitz game is over: the clock stops, the hand leaves the table, and the score goes on
+    /// the board, if this browser has a player and the score is 1 or more.
+    /// </summary>
+    private void EndGame()
+    {
+        _gameEnded = true;
+        // Every game that ends ends here exactly once, so this is where it's counted for admin and
+        // the weekly summary (PRD 16), whatever the score and whether or not it makes the board.
+        // A restarted game doesn't end; it's thrown away (see Restart).
+        Metrics.BlitzGame(_game!.Score);
+        StopGame();
+        if (_player is { } player)
+        {
+            Board.RecordBlitz(player, _game!.Score);
+        }
+    }
+
+    /// <summary>The clock stops and the hand leaves the table, for good: the end of a game, or a restart.</summary>
+    private void StopGame()
+    {
+        _ticker?.Dispose();
+        _ticker = null;
+        OnScreen.ClearHand(_hand);
+        _hand = [];
+        _expression = string.Empty;
+    }
+
+    /// <summary>The next Blitz hand, straight away, with what became of the last one.</summary>
+    private void DealBlitzHand(string message, Tone tone)
+    {
+        Deal();
+        _message = message;
+        _tone = tone;
+    }
+
+    /// <summary>
+    /// A Blitz player's first point makes them a player, as a normal game's first hand right does.
+    /// If time ran out while their browser was saving them, the game ended with no one to put on
+    /// the board, so their score goes on now.
+    /// </summary>
+    private async Task JoinIfNewAsync()
+    {
+        if (_player is not null)
+        {
+            return;
+        }
+        await JoinAsync();
+        if (_gameEnded && _player is { } player)
+        {
+            Board.RecordBlitz(player, _game!.Score);
+        }
+    }
+}
