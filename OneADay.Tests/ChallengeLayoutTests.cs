@@ -277,7 +277,6 @@ public class ChallengeLayoutTests : BunitContext
     /// </summary>
     [Theory]
     [InlineData("", true)]
-    [InlineData("how-to-play", true)]   // today's challenge, with How to play (OAD-44)
     [InlineData("yesterday", true)]
     [InlineData("twentyfour", true)]
     [InlineData("questions", true)]
@@ -315,18 +314,19 @@ public class ChallengeLayoutTests : BunitContext
     }
 
     /// <summary>
-    /// How to play is in the wide screens' bar, and lit up at its address, but not in the phones'
-    /// menu: on a phone it's a drop-down under the answer box instead (OAD-44).
+    /// How to play is a drop-down right under the answer box, never its own tab in the header bar
+    /// or the phones' menu.
     /// </summary>
     [Fact]
-    public void How_to_play_is_in_the_bar_but_not_the_phones_menu()
+    public void How_to_play_is_not_in_the_header_bar_or_the_phones_menu()
     {
-        Services.GetRequiredService<NavigationManager>().NavigateTo("how-to-play");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("");
         var layout = Render<MainLayout>(p => p.Add(l => l.Body, (RenderFragment)(_ => { })));
 
-        var lit = Assert.Single(layout.FindAll(".oad-nav a"), a => a.ClassList.Contains("oad-nav-current"));
-        Assert.Equal(("How to play", "how-to-play"), (lit.TextContent.Trim(), lit.GetAttribute("href")));
+        Assert.DoesNotContain("How to play", layout.FindAll(".oad-nav a").Select(a => a.TextContent.Trim()));
+        Assert.DoesNotContain("how-to-play", layout.FindAll(".oad-nav a").Select(a => a.GetAttribute("href")));
         Assert.DoesNotContain("How to play", layout.FindAll(".oad-menu-panel a").Select(a => a.TextContent.Trim()));
+        Assert.Contains("Yesterday's solution", layout.FindAll(".oad-nav a").Select(a => a.TextContent.Trim()));
         Assert.Contains("Yesterday's solution", layout.FindAll(".oad-menu-panel a").Select(a => a.TextContent.Trim()));
     }
 }

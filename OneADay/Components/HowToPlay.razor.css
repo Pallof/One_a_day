@@ -1,20 +1,15 @@
 /* How to play (OAD-44). A tinted note rather than a second white card: the answer box stays the
    one card on the page (issue 70, fix 3).
 
-   Laptops get the note, until Got it; phones get a drop-down that starts closed. The width is
-   the one at which the bar becomes the hamburger menu (MainLayout.razor.css), so wherever the bar
-   has no How to play, this is a drop-down. */
+   First-time visitors on wide screens see the open note with Got it. Once Got it is pressed (or on
+   return visits, or on phones <= 900px), it becomes a closed drop-down right under the answer box
+   so anyone can reopen it without taking a tab in the header bar. */
 .htp {
     margin-top: 1rem;
     padding: 1rem 1.2rem 1.1rem;
     background: var(--blue-tint);
     border-radius: var(--radius);
     color: var(--ink);
-}
-
-/* Laptops: gone after Got it, and until the browser has said it wasn't pressed. */
-.htp-note-hidden {
-    display: none;
 }
 
 .htp-title {
@@ -29,13 +24,7 @@
     color: var(--blue-deep);
 }
 
-/* Focused at /how-to-play, so a keyboard user lands here; the heading itself isn't a control, so
-   no ring round it. */
-.htp-title:focus {
-    outline: none;
-}
-
-/* Only on a phone. */
+/* Shown only in drop-down mode (after Got it, or on phones). */
 .htp-toggle {
     display: none;
 }
@@ -59,12 +48,71 @@
     font-size: 0.95rem;
 }
 
-@media (max-width: 900px) {
-    /* Phones: always there, as the menu has no How to play. */
-    .htp-note-hidden {
-        display: block;
-    }
+/* Drop-down mode: after Got it on any screen width, and on return visits. */
+.htp-dropdown {
+    padding: 0.85rem 1.1rem;
+}
 
+.htp-dropdown .htp-title {
+    margin: 0;
+}
+
+.htp-dropdown.htp-open .htp-title {
+    margin-bottom: 0.6rem;
+}
+
+.htp-dropdown .htp-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    background: none;
+    border: none;
+    color: var(--blue-deep);
+    cursor: pointer;
+}
+
+/* The button reaches over the whole heading and the box's padding round it, so a click or tap
+   anywhere on the bar opens and closes it. */
+.htp-dropdown .htp-toggle::after {
+    content: "";
+    position: absolute;
+    inset: -0.85rem -1.1rem;
+    border-radius: var(--radius);
+}
+
+.htp-dropdown .htp-toggle:focus-visible {
+    outline: none;
+}
+
+.htp-dropdown .htp-toggle:focus-visible::after {
+    outline: 2px solid var(--blue);
+    outline-offset: -2px;
+}
+
+.htp-chevron {
+    width: 0.55rem;
+    height: 0.55rem;
+    margin-top: -0.3rem;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg);
+    transition: transform 0.15s ease;
+}
+
+.htp-open .htp-chevron {
+    margin-top: 0.25rem;
+    transform: rotate(-135deg);
+}
+
+.htp-dropdown:not(.htp-open) .htp-body {
+    display: none;
+}
+
+@media (max-width: 900px) {
+    /* Phones: always a closed drop-down so the puzzle fits on the first screen. */
     .htp {
         padding: 0.85rem 1.1rem;
     }
@@ -90,8 +138,6 @@
         cursor: pointer;
     }
 
-    /* The button reaches over the whole heading and the box's padding round it, so a tap on the
-       words opens it too. */
     .htp-toggle::after {
         content: "";
         position: absolute;
@@ -108,27 +154,7 @@
         outline-offset: -2px;
     }
 
-    .htp-chevron {
-        width: 0.55rem;
-        height: 0.55rem;
-        margin-top: -0.3rem;
-        border-right: 2px solid currentColor;
-        border-bottom: 2px solid currentColor;
-        transform: rotate(45deg);
-        transition: transform 0.15s ease;
-    }
-
-    .htp-open .htp-chevron {
-        margin-top: 0.25rem;
-        transform: rotate(-135deg);
-    }
-
     .htp:not(.htp-open) .htp-body {
-        display: none;
-    }
-
-    /* Nothing to dismiss: it's closed until opened. */
-    .htp-close {
         display: none;
     }
 }

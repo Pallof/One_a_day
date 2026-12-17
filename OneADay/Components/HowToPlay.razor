@@ -5,21 +5,15 @@
    page rather than a pop-up, as a pop-up gets closed unread (author's decision for the 24 rules,
    2026-12-08, and again for this, 2026-12-16), and it never covers the puzzle.
 
-   Two ways, by the width at which the bar becomes the hamburger menu (900px, MainLayout):
-   - Laptops: a note, for a browser that hasn't pressed Got it. The bar's How to play brings it
-     back, at /how-to-play. Not shown until the browser has said it hasn't closed it: shown first
-     and then taken away, it would make every returning visitor's page jump.
-   - Phones: a drop-down that starts closed, every visit, whatever Got it said; it takes How to
-     play's place in the menu (author's decision, 2026-12-16). Got it isn't offered.
-   Both are drawn, and the stylesheet shows the one for the width: the server can't know it.
-
-   The heading is drawn once. On a phone the button beside it, named by it, opens and closes it,
-   and reaches over the whole heading so a tap anywhere on it works.
+   First-time visitors on wide screens see it open with a Got it button. Pressing Got it folds it
+   into a closed drop-down right under the answer box and remembers that choice in this browser,
+   so returning visitors see the closed drop-down with no jump and can reopen it any time.
+   Phones (<= 900px) always start with the closed drop-down so the puzzle fits on the first screen.
 
    The example comes with its own made-up question. A number on its own would be the answer itself
    on the day a question's answer was that number, as the rounding note found (PRD 01). *@
-<section class="htp @(_noteShown ? null : "htp-note-hidden") @(_expanded ? "htp-open" : null)" aria-labelledby="htp-name">
-    <h2 class="htp-title" id="htp-title" tabindex="-1" @ref="_title">
+<section class="htp @(_dismissed ? "htp-dropdown" : null) @(_expanded ? "htp-open" : null)" aria-labelledby="htp-name">
+    <h2 class="htp-title" id="htp-title">
         <span id="htp-name">How to play</span>
         <button type="button" class="htp-toggle" aria-labelledby="htp-name" aria-controls="htp-body"
                 aria-expanded="@(_expanded ? "true" : "false")" @onclick="Toggle">
@@ -38,7 +32,7 @@
             </li>
             <li>
                 <strong>Stuck?</strong> Work it out on the Whiteboard, or ask a friend. The answer and
-                how to get there appear tomorrow, under Yesterday's solution.
+                how to get there appear tomorrow.
             </li>
         </ul>
         <button type="button" class="oad-btn-plain htp-close" @onclick="CloseAsync">Got it</button>
@@ -46,57 +40,25 @@
 </section>
 
 @code {
-    /// <summary>Remembers Got it, so the laptop note is shown once and not every day.</summary>
+    /// <summary>Remembers Got it, so the open note is shown once and folds into a drop-down afterwards.</summary>
     public const string ClosedKey = "oad-how-to-play-closed";
-
-    /// <summary>Asked for, at /how-to-play: the note shown and the drop-down open, whatever the browser remembers.</summary>
-    [Parameter] public bool Open { get; set; }
 
     /// <summary>After Got it, so the page can put focus somewhere sensible.</summary>
     [Parameter] public EventCallback OnClosed { get; set; }
 
-    /// <summary>The laptop note shows. False until the browser has said it hasn't pressed Got it.</summary>
-    private bool _noteShown;
+    /// <summary>
+    /// Shown as a closed drop-down until the browser confirms Got it has not been pressed.
+    /// Starting collapsed prevents a layout jump for returning visitors and leaves the drop-down
+    /// usable when browser storage is blocked.
+    /// </summary>
+    private bool _dismissed = true;
 
-    /// <summary>The phone drop-down is open. Closed to start with, every visit.</summary>
+    /// <summary>Whether the drop-down is currently expanded.</summary>
     private bool _expanded;
-
-    private bool _wasOpen;
-
-    /// <summary>Set when it's asked for, so focus moves to it once it's drawn.</summary>
-    private bool _focusTitle;
-
-    private ElementReference _title;
-
-    protected override void OnParametersSet()
-    {
-        // At /how-to-play, including from the home page itself, where this is already on the page.
-        if (Open && !_wasOpen)
-        {
-            _noteShown = true;
-            _expanded = true;
-            _focusTitle = true;
-        }
-        _wasOpen = Open;
-    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_focusTitle)
-        {
-            // The heading, which both ways show: focus there scrolls it into view.
-            _focusTitle = false;
-            try
-            {
-                await _title.FocusAsync();
-            }
-            catch (JSDisconnectedException)
-            {
-                // The page went away; nothing to focus.
-            }
-        }
-
-        if (!firstRender || _noteShown)
+        if (!firstRender)
         {
             return;
         }
@@ -106,15 +68,14 @@
         {
             if (!await LocalStorage.ReadOrDefaultAsync<bool>(ClosedKey))
             {
-                _noteShown = true;
+                _dismissed = false;
                 StateHasChanged();
             }
         }
         catch (Exception)
         {
-            // Storage blocked, or the page went away before the browser answered. Not shown: where
-            // Got it can't be remembered, the note would be back on every visit. The bar's How to
-            // play still shows it. An exception out of here would take the page down.
+            // Storage blocked, or the page went away before the browser answered. Stay as a closed
+            // drop-down so it never nags on every visit and can still be opened on demand.
         }
     }
 
@@ -122,15 +83,20 @@
 
     private async Task CloseAsync()
     {
-        _noteShown = false;
-        try
+        var alreadyDismissed = _dismissed;
+        _dismissed = true;
+        _expanded = false;
+        if (!alreadyDismissed)
         {
-            await LocalStorage.SetAsync(ClosedKey, true);
-        }
-        catch (Exception)
-        {
-            // Storage blocked or the page went away. Not remembered, so it shows once more next
-            // time, which is harmless (as the 24 nudge's dismissal).
+            try
+            {
+                await LocalStorage.SetAsync(ClosedKey, true);
+            }
+            catch (Exception)
+            {
+                // Storage blocked or the page went away. Not remembered, so it shows once more next
+                // time, which is harmless (as the 24 nudge's dismissal).
+            }
         }
         await OnClosed.InvokeAsync();
     }
