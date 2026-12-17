@@ -206,8 +206,9 @@ public class HowToPlayTests : BunitContext
     {
         var cut = Challenge(daily: false);
 
-        cut.WaitForAssertion(() => Assert.Empty(JSInterop.Invocations["localStorage.getItem"]
-            .Where(i => (string?)i.Arguments[0] == HowToPlay.ClosedKey)));
+        cut.WaitForAssertion(() => Assert.DoesNotContain(
+            JSInterop.Invocations["localStorage.getItem"],
+            i => (string?)i.Arguments[0] == HowToPlay.ClosedKey));
         Assert.False(Present(cut));
     }
 

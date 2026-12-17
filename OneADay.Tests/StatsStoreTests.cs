@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.Logging.Abstractions;
 using OneADay.Services;
 
 namespace OneADay.Tests;
@@ -84,13 +85,31 @@ public sealed class StatsStoreTests : IDisposable
     public void Counts_survive_a_restart()
     {
         var teaser = Guid.NewGuid();
-        var before = _env.NewStatsStore();
-        before.RecordSubmission(teaser, success: false);
-        before.RecordSubmission(teaser, success: true);
+        using (var before = _env.NewStatsStore())
+        {
+            before.RecordSubmission(teaser, success: false);
+            before.RecordSubmission(teaser, success: true);
+        }   // shutting down saves what's left
 
         var after = _env.NewStatsStore();   // a fresh store, reading the file back
 
         Assert.Equal(new StatsSnapshot(2, 1), after.Get(teaser));
+    }
+
+    [Fact]
+    public void Recording_touches_memory_and_only_a_flush_writes_the_file()
+    {
+        var teaser = Guid.NewGuid();
+        var store = _env.NewStatsStore();
+        var statsFile = Path.Combine(_env.ContentRootPath, "App_Data", "stats.json");
+
+        store.RecordSubmission(teaser, success: true);
+
+        Assert.False(File.Exists(statsFile));
+
+        new StatsFlusher(store, NullLogger<StatsFlusher>.Instance).SaveNow();
+        Assert.True(File.Exists(statsFile));
+        Assert.Equal(new StatsSnapshot(1, 1), _env.NewStatsStore().Get(teaser));
     }
 
     [Fact]
@@ -101,6 +120,7 @@ public sealed class StatsStoreTests : IDisposable
         var store = _env.NewStatsStore();
         store.RecordSubmission(Guid.NewGuid(), success: true);
         store.RecordSubmission(Guid.NewGuid(), success: false);
+        store.Flush();
 
         var json = _env.ReadDataFile("stats.json");
 
@@ -133,6 +153,7 @@ public sealed class StatsStoreTests : IDisposable
         Assert.Equal(new StatsSnapshot(7, 3), store.Get(teaser));
 
         store.RecordSubmission(teaser, success: true);
+        store.Flush();
 
         Assert.Equal(new StatsSnapshot(8, 4), store.Get(teaser));
         var json = _env.ReadDataFile("stats.json");
@@ -146,6 +167,7 @@ public sealed class StatsStoreTests : IDisposable
         var store = _env.NewStatsStore();
         var teaser = Guid.NewGuid();
         store.RecordSubmission(teaser, success: true);
+        store.Flush();
 
         store.Remove(teaser);
 

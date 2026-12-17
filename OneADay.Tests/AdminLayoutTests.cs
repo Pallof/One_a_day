@@ -163,7 +163,9 @@ public class AdminLayoutTests : BunitContext
         var page = Render<Admin>();
 
         Assert.Contains("Twenty Four hand: 2 5 7 9", page.Find(".oad-issue-context").TextContent);
-        Assert.Equal([2, 5, 7, 9], _env.NewIssueStore().GetAll().Single().TwentyFourHand);
+        var savedHand = _env.NewIssueStore().GetAll().Single().TwentyFourHand;
+        Assert.NotNull(savedHand);
+        Assert.Equal([2, 5, 7, 9], savedHand);
     }
 
     [Fact]

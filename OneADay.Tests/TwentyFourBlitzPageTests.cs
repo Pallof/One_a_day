@@ -896,13 +896,13 @@ public class TwentyFourBlitzPageTests : BunitContext
     // ---- End game and Restart --------------------------------------------------------
 
     [Fact]
-    public void Restart_and_End_game_show_only_while_a_game_is_on()
+    public async Task Restart_and_End_game_show_only_while_a_game_is_on()
     {
         var page = Blitz();
         Assert.Empty(page.FindAll("button.tf-restart, button.tf-end"));
         page.Find("button.tf-go").Click();
         Assert.Empty(page.FindAll("button.tf-restart, button.tf-end"));
-        page.InvokeAsync(() => _clock.Tick(TimeSpan.FromSeconds(3))).GetAwaiter().GetResult();
+        await page.InvokeAsync(() => _clock.Tick(TimeSpan.FromSeconds(3)));
 
         Assert.Equal(["Restart", "End game"], page.FindAll(".tf-blitz-controls button").Select(b => b.TextContent.Trim()));
 

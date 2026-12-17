@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using OneADay.Models;
 
@@ -121,7 +122,7 @@ public class SubscriberStore
     {
         lock (_lock)
         {
-            var pruned = PruneExpired(nowUtc) > 0;
+            var pruned = PruneExpiredLocked(nowUtc) > 0;
 
             // An outcome that changes nothing saves only what the prune removed, so repeating a
             // sign-up can't make the server rewrite the file each time.
@@ -282,19 +283,36 @@ public class SubscriberStore
         }
     }
 
-    /// <summary>Drops unconfirmed sign-ups past <see cref="PendingExpiry"/>.</summary>
+    /// <summary>Drops unconfirmed sign-ups past <see cref="PendingExpiry"/> and saves if any were removed.</summary>
     public int PruneExpired(DateTime nowUtc)
     {
         lock (_lock)
         {
-            return _subscribers.RemoveAll(s => !s.IsConfirmed && nowUtc - s.RequestedAt > PendingExpiry);
+            var removed = PruneExpiredLocked(nowUtc);
+            if (removed > 0)
+            {
+                Persist();
+            }
+            return removed;
         }
     }
 
-    private Subscriber? Find(string? token) =>
-        string.IsNullOrWhiteSpace(token)
-            ? null
-            : _subscribers.FirstOrDefault(s => s.Token == token);
+    private int PruneExpiredLocked(DateTime nowUtc) =>
+        _subscribers.RemoveAll(s => !s.IsConfirmed && nowUtc - s.RequestedAt > PendingExpiry);
+
+    private Subscriber? Find(string? token)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return null;
+        }
+        // Compared as SHA-256 digests in constant time, matching CloudflareLock: digests are
+        // fixed length so FixedTimeEquals hides timing across every comparison.
+        var expected = Digest(token);
+        return _subscribers.FirstOrDefault(s => CryptographicOperations.FixedTimeEquals(Digest(s.Token), expected));
+    }
+
+    private static byte[] Digest(string value) => SHA256.HashData(Encoding.UTF8.GetBytes(value));
 
     /// <summary>256 random bits, hex-encoded: URL-safe and unguessable.</summary>
     private static string NewToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();

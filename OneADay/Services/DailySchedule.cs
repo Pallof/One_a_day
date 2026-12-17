@@ -16,7 +16,6 @@ namespace OneADay.Services;
 /// </summary>
 public class DailySchedule(TeaserStore teasers, RotationStore rotation, Func<DateOnly>? today = null)
 {
-    private readonly Random _random = new();
     private readonly Func<DateOnly> _today = today ?? (() => AppTime.Today);
 
     /// <summary>How far ahead <see cref="Upcoming"/> looks for a pinned teaser.</summary>
@@ -56,7 +55,7 @@ public class DailySchedule(TeaserStore teasers, RotationStore rotation, Func<Dat
         // 3. Otherwise recycle, starting a fresh box if new teasers have run since the last draw.
         //    A Diabolical one running for the first time doesn't count: it never goes in the box.
         var diabolical = all.Where(DiabolicalDays.IsFor).Select(t => t.Id).ToHashSet();
-        var drawn = rotation.DrawFor(date, Bank(date, all, shown), _random,
+        var drawn = rotation.DrawFor(date, Bank(date, all, shown), Random.Shared,
                                      freshBox: rotation.NewRunsSinceLastDraw(diabolical));
         return drawn is null ? null : teasers.GetById(drawn.TeaserId);
     }

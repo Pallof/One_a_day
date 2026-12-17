@@ -137,7 +137,7 @@ public class BlitzChallengeTests : BunitContext
     }
 
     [Fact]
-    public void No_button_before_Go_or_while_a_game_is_on()
+    public async Task No_button_before_Go_or_while_a_game_is_on()
     {
         var page = Blitz();
         Assert.Empty(page.FindAll(".sh"));
@@ -145,7 +145,7 @@ public class BlitzChallengeTests : BunitContext
         page.Find("button.tf-go").Click();
         Assert.Empty(page.FindAll(".sh"));   // the 3, 2, 1
 
-        page.InvokeAsync(() => _clock.Tick(TimeSpan.FromSeconds(3))).GetAwaiter().GetResult();
+        await page.InvokeAsync(() => _clock.Tick(TimeSpan.FromSeconds(3)));
         Score(page);
         Assert.Empty(page.FindAll(".sh"));   // playing, with a point already
     }
@@ -230,7 +230,7 @@ public class BlitzChallengeTests : BunitContext
     }
 
     [Fact]
-    public void The_end_of_each_game_is_read_out_from_a_region_that_was_already_there()
+    public async Task The_end_of_each_game_is_read_out_from_a_region_that_was_already_there()
     {
         // The box the result is seen in is new at a game's end, and a live region that arrives with
         // its words in it often isn't read (cold review, 2026-12-09).
@@ -248,8 +248,8 @@ public class BlitzChallengeTests : BunitContext
 
         page.Find("button.tf-go").Click();
         Assert.Equal("", Text(page, ".tf-result-said"));   // emptied for the next game's end
-        page.InvokeAsync(() => _clock.Tick(TimeSpan.FromSeconds(3))).GetAwaiter().GetResult();
-        page.InvokeAsync(() => _clock.Tick(TimeSpan.FromMinutes(5))).GetAwaiter().GetResult();
+        await page.InvokeAsync(() => _clock.Tick(TimeSpan.FromSeconds(3)));
+        await page.InvokeAsync(() => _clock.Tick(TimeSpan.FromMinutes(5)));
         Assert.Equal("Time's up. You scored 0. Your friend's 1 still stands.", Text(page, ".tf-result-said"));
     }
 
