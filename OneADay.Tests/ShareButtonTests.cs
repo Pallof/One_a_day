@@ -43,6 +43,7 @@ public class ShareButtonTests : BunitContext
     /// each render, so its elements can't say whether Blazor kept one or made a new one; a key that
     /// changes is what makes Blazor make a new one.
     /// </summary>
+#pragma warning disable BL0006 // RenderTreeFrame inspection is test-only, to verify Blazor @key changes in bUnit.
     private object[] Keys(IRenderedComponent<ShareButton> cut)
     {
         var frames = (ArrayRange<RenderTreeFrame>)typeof(Renderer)
@@ -53,6 +54,7 @@ public class ShareButtonTests : BunitContext
             .Select(f => f.ElementKey!)
             .ToArray();
     }
+#pragma warning restore BL0006
 
     [Fact]
     public void It_is_a_real_button_carrying_the_words_and_the_absolute_link()

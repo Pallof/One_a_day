@@ -222,7 +222,7 @@ public sealed class JevBarTests : IDisposable
 
         Assert.True(result.Failed);
         Assert.Contains($"Jev:{setting} is ", result.FailureMessage);
-        Assert.Equal(1, result.Failures!.Count());
+        Assert.Single(result.Failures!);
     }
 
     [Theory]

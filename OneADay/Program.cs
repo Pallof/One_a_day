@@ -47,6 +47,7 @@ builder.Services.AddRazorComponents()
 
 builder.Services.AddSingleton<TeaserStore>();
 builder.Services.AddSingleton<StatsStore>();
+builder.Services.AddHostedService<StatsFlusher>();
 builder.Services.AddSingleton<SuggestionStore>();
 builder.Services.AddSingleton<ImageStore>();
 builder.Services.AddSingleton<IssueStore>();

@@ -144,7 +144,10 @@ public class DeployFilesTests
         {
             var path = Path.Combine(Bin, name);
             File.WriteAllText(path, "#!/bin/sh\n" + body);
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
         }
 
         public int Start(out string error)

@@ -22,10 +22,14 @@ public record StatsSnapshot(int TotalSubmissions, int SuccessfulSubmissions);
 /// five times is counted five times — and re-solving is allowed on purpose, so a re-solve is
 /// another successful attempt.</para>
 ///
+/// <para><b>Saved in batches.</b> Recording an answer touches memory only; <see cref="StatsFlusher"/>
+/// writes <c>stats.json</c> about once a minute and on shutdown, matching <see cref="MetricsStore"/>,
+/// so a burst of submissions never contends on a full-file rewrite per click.</para>
+///
 /// <para>Files written by the old version still load: their <c>Attempters</c> lists are ignored
 /// on read and gone after the next write.</para>
 /// </remarks>
-public class StatsStore
+public class StatsStore : IDisposable
 {
     private class TeaserStats
     {
@@ -36,6 +40,7 @@ public class StatsStore
     private readonly string _filePath;
     private readonly object _lock = new();
     private readonly Dictionary<Guid, TeaserStats> _stats;
+    private bool _dirty;
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
@@ -63,7 +68,7 @@ public class StatsStore
             {
                 stats.SuccessfulSubmissions++;
             }
-            Persist();
+            _dirty = true;
         }
     }
 
@@ -84,13 +89,81 @@ public class StatsStore
         {
             if (_stats.Remove(teaserId))
             {
-                Persist();
+                _dirty = true;
+                FlushLocked();
             }
         }
     }
 
-    private void Persist()
+    /// <summary>Saves if any counts changed since the last save.</summary>
+    public void Flush()
     {
+        lock (_lock)
+        {
+            FlushLocked();
+        }
+    }
+
+    public void Dispose() => Flush();
+
+    private void FlushLocked()
+    {
+        if (!_dirty)
+        {
+            return;
+        }
         AtomicFile.WriteAllText(_filePath, JsonSerializer.Serialize(_stats, JsonOptions));
+        _dirty = false;
+    }
+}
+
+/// <summary>
+/// Saves per-teaser answer statistics about once a minute and on shutdown, mirroring
+/// <see cref="MetricsFlusher"/>.
+/// </summary>
+public sealed class StatsFlusher(StatsStore stats, ILogger<StatsFlusher> log) : BackgroundService
+{
+    public static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(Interval);
+        do
+        {
+            SaveNow();
+        }
+        while (await WaitAsync(timer, stoppingToken));
+    }
+
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await base.StopAsync(cancellationToken);
+        SaveNow();
+    }
+
+    /// <summary>Saves any pending counts. Public so tests needn't wait a minute.</summary>
+    public void SaveNow()
+    {
+        try
+        {
+            stats.Flush();
+        }
+        catch (Exception ex)
+        {
+            // A failed save keeps the counts in memory for the next try.
+            log.LogError(ex, "Saving stats failed; will retry.");
+        }
+    }
+
+    private static async Task<bool> WaitAsync(PeriodicTimer timer, CancellationToken token)
+    {
+        try
+        {
+            return await timer.WaitForNextTickAsync(token);
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
     }
 }

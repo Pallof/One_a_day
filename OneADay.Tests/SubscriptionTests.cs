@@ -234,6 +234,8 @@ public class SubscriptionTests
 
         Assert.Equal(1, removed);
         Assert.Equal((1, 0), store.Counts);
+        // Persisted, so an expired pending address never comes back after a restart.
+        Assert.Equal((1, 0), env.NewSubscriberStore().Counts);
     }
 
     [Fact]
