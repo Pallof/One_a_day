@@ -128,19 +128,19 @@ First time:
    read -s "KEY?Paste your OpenRouter key: " && fly secrets set --stage Jev__ApiKey="$KEY" && unset KEY
    ```
 4. Deploy as one machine. Without `--ha=false`, Fly adds a spare, and the data files
-   assume a single writer.
+   assume a single writer. On a brand-new empty disk, `deploy/start.sh` waits for
+   `teasers.json` before starting the app, so skip the smoke check on that very first deploy
+   (or upload `teasers.json` from a second terminal while it waits):
    ```bash
-   fly deploy --ha=false
+   fly deploy --ha=false --smoke-checks=false
    ```
 5. Upload the question bank. On a new disk the machine waits for it before starting:
    ```bash
-   fly ssh sftp put OneADay/App_Data/teasers.json /app/App_Data/teasers.json
+   sh deploy/publish-bank.sh --first-publish
    ```
-   Then each question's picture, if any, from `OneADay/App_Data/teaser-images/`. On start the
-   site logs a warning for any picture it lacks, with the command that uploads it:
-   ```bash
-   fly ssh sftp put OneADay/App_Data/teaser-images/<name> /app/App_Data/teaser-images/<name>
-   ```
+   (Or upload manually with `fly ssh sftp put OneADay/App_Data/teasers.json /app/App_Data/teasers.json`
+   and each picture from `OneADay/App_Data/teaser-images/`. On start the site logs a warning for
+   any picture it lacks, with the command that uploads it.)
 6. Connect stumpty.com with
    [Fly's Cloudflare guide](https://fly.io/docs/networking/understanding-cloudflare/):
    run `fly certs add stumpty.com`, add the `_fly-ownership` record that
@@ -148,7 +148,8 @@ First time:
    on, and set Cloudflare's SSL/TLS mode to Full (strict).
 
 After that, `fly deploy --ha=false` ships code updates. To publish question bank changes and any
-new pictures safely (validates JSON and images, verifies checksum, swaps atomically, and restarts):
+new pictures safely (validates JSON and images, refuses a bank missing any question that's live,
+verifies checksum, swaps atomically, and restarts; one publish at a time across all worktrees):
 
 ```bash
 sh deploy/publish-bank.sh

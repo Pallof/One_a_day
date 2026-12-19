@@ -116,7 +116,8 @@ public sealed class WeeklySummaryService(
             today: weekFrom.AddDays(6),
             MetricsRange.LastWeek);
         var schedule = new DailySchedule(teasers, rotation, () => today);
-        var queue = QueueStatus.From(schedule.Upcoming(today.AddDays(1)), today);
+        // Start from today (not tomorrow) so an unsettled today claims its own teaser first.
+        var queue = QueueStatus.From(schedule.Upcoming(today), today);
         var mail = WeeklySummaryMail.Build(report, site.Value.Link(""), queue);
 
         if (!await mailer.SendAsync(new OutgoingMail(email.Value.To, mail.Subject, mail.Body, Html: mail.Html), token))

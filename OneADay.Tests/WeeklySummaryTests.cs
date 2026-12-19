@@ -540,9 +540,22 @@ public class WeeklySummaryTests : IDisposable
     }
 
     [Fact]
-    public async Task Queue_running_dry_warning_shows_when_low_and_clears_when_five_days_ahead()
+    public async Task Queue_running_dry_warning_accounts_for_unsettled_Monday_and_covers_empty_low_and_healthy()
     {
-        // Only 2 unshown teasers waiting -> warning in plain text, HTML banner, and preheader.
+        // 1 unshown pre-existing teaser with Monday unsettled: Monday consumes it, so tomorrow is EMPTY.
+        _bank.Add(TeaserFactory.On("2026-10-05", "Q-Mon?", "a0"));
+
+        var emptyBody = await SentBody();
+        var emptyHtml = _mailer.Sent[0].Html!;
+
+        Assert.Contains("WARNING: Queue empty:", emptyBody);
+        Assert.Contains("Queue empty:", Visible(emptyHtml));
+        Assert.Contains("queue empty", emptyHtml);
+        Assert.Contains("bgcolor=\"#F9E9E7\"", emptyHtml);
+
+        // Add 2 more (3 total, Monday unsettled -> 2 left after Monday) -> Queue running low.
+        _mailer.Sent.Clear();
+        _env.WriteDataFile("weekly-summary.json", "{}");
         _bank.Add(TeaserFactory.On("2026-10-06", "Q1?", "a1"));
         _bank.Add(TeaserFactory.On("2026-10-07", "Q2?", "a2"));
 
@@ -552,8 +565,9 @@ public class WeeklySummaryTests : IDisposable
         Assert.Contains("WARNING: Queue running low: 2 new days left", lowBody);
         Assert.Contains("Queue running low:", Visible(lowHtml));
         Assert.Contains("2 new days left", lowHtml);
+        Assert.Contains("bgcolor=\"#FDF3DA\"", lowHtml);
 
-        // Add 3 more unshown teasers (total 5) -> healthy, no warning.
+        // Add 3 more (6 total, Monday unsettled -> 5 left after Monday) -> healthy, no warning.
         _mailer.Sent.Clear();
         _env.WriteDataFile("weekly-summary.json", "{}");
         _bank.Add(TeaserFactory.On("2026-10-08", "Q3?", "a3"));

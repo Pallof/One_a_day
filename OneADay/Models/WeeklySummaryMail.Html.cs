@@ -51,11 +51,12 @@ public static partial class WeeklySummaryMail
             return "";
         }
 
+        var bg = queue.IsEmptyTomorrow ? RedTint : GoldTint;
         var border = queue.IsEmptyTomorrow ? Red : Gold;
         var accent = queue.IsEmptyTomorrow ? Red : Amber;
 
         return $$"""
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:{{GoldTint}};border:1px solid {{border}};border-radius:6px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{{bg}}" style="background-color:{{bg}};border:1px solid {{border}};border-radius:6px;">
             <tr><td style="padding:14px 18px;font-family:{{Sans}};font-size:14px;line-height:21px;color:{{Ink}};">
             <strong style="color:{{accent}};">{{E(heading)}}:</strong> {{E(detail)}}
             </td></tr>

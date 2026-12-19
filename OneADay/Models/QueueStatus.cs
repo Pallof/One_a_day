@@ -25,8 +25,10 @@ public sealed record QueueStatus(int FreshDaysAhead, DateOnly? LastFreshDay)
         ? null
         : IsEmptyTomorrow
             ? "No new teaser is scheduled for tomorrow, so the site will recycle."
-            : $"{FreshDaysAhead} new {Wording.Plural(FreshDaysAhead, "day")} left " +
-              $"(last new teaser on {LastFreshDay!.Value.ToString("ddd d MMM", C)}).";
+            : LastFreshDay is { } last
+                ? $"{FreshDaysAhead} new {Wording.Plural(FreshDaysAhead, "day")} left " +
+                  $"(last new teaser on {last.ToString("ddd d MMM", C)})."
+                : $"{FreshDaysAhead} new {Wording.Plural(FreshDaysAhead, "day")} left.";
 
     /// <summary>Plain warning when the queue is empty or running low, or null when healthy.</summary>
     public string? WarningMessage => WarningHeading is null ? null : $"{WarningHeading}: {WarningDetail}";

@@ -115,10 +115,10 @@ public static class CloudflareLock
 
         app.Use((context, next) =>
         {
-            // Fly's internal HTTP health check reaches /health over the private network without
-            // Cloudflare's header. HealthCheck short-circuits immediately after traffic counting
-            // with a 2-byte "ok" (~100 bytes on the wire, matching the empty 403 below).
-            if (HealthCheck.IsHealthRequest(context.Request)
+            // Fly's internal HTTP health check hits port 8080 directly without proxy headers or
+            // Cloudflare's secret. Public requests to .fly.dev/health traverse fly-proxy (which
+            // sets Fly-Client-IP and X-Forwarded-For), so they are still refused with 403 below.
+            if (HealthCheck.IsInternalHealthProbe(context.Request)
                 || CarriesSecret(context.Request.Headers, expected))
             {
                 return next(context);

@@ -8,17 +8,17 @@
 .oad-queue-warning {
     margin-bottom: 1rem;
     padding: 0.75rem 1rem;
-    border-radius: 6px;
-    border: 1px solid #d49b00;
-    background: #fdf3da;
+    border-radius: var(--radius);
+    border: 1px solid var(--gold);
+    background: var(--gold-tint);
     color: var(--ink);
     font-size: 0.92rem;
     line-height: 1.5;
 }
 
 .oad-queue-warning.oad-queue-urgent {
-    border-color: #b03a2e;
-    background: #fdecea;
+    border-color: var(--red);
+    background: var(--red-tint);
 }
 
 /* Tables can out-grow even the wide measure; let them scroll in place rather

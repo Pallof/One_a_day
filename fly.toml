@@ -35,9 +35,10 @@ primary_region = "ord"
   auto_start_machines = true
   min_machines_running = 1
 
-  # Liveness check so Fly flags or restarts a hung process. GET /health returns an uncached
-  # 2-byte "ok" ahead of HTTPS redirection and is the single path the Cloudflare lock lets
-  # through without the secret header (same wire size as the empty 403).
+  # Liveness check so Fly gates deploys/restarts and flags an unhealthy machine out of
+  # rotation. Note: on Fly Machines V2 a failing check does not auto-restart a hung process;
+  # pair with an external uptime ping to https://stumpty.com/health for hang alerts.
+  # GET /health returns an uncached 2-byte "ok" ahead of HTTPS redirection.
   [[http_service.checks]]
     grace_period = "15s"
     interval = "30s"

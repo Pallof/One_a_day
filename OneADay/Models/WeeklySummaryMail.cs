@@ -9,9 +9,9 @@ namespace OneADay.Models;
 /// The Monday summary's wording (PRD 16): last week's headline numbers, then each puzzle.
 /// </summary>
 /// <remarks>
-/// <para>Built from a <see cref="MetricsReport"/> alone, which holds daily totals and puzzle
-/// questions — no answers, no addresses, nothing about any one visitor — so none of those
-/// can reach the email.</para>
+/// <para>Built from a <see cref="MetricsReport"/> and an optional <see cref="QueueStatus"/>,
+/// which hold only daily totals, puzzle questions, and upcoming day counts — no answers,
+/// no addresses, nothing about any one visitor — so none of those can reach the email.</para>
 ///
 /// <para>Unlike the author's other notifications it goes out styled, like the subscriber
 /// email, because it's a page of numbers and a wall of plain text buries them
@@ -61,7 +61,8 @@ public static partial class WeeklySummaryMail
             }
             else
             {
-                body.AppendLine($"  New teasers queued: {queue.FreshDaysAhead} {Wording.Plural(queue.FreshDaysAhead, "day")} (through {Short(queue.LastFreshDay!.Value)})");
+                var through = queue.LastFreshDay is { } last ? $" (through {Short(last)})" : "";
+                body.AppendLine($"  New teasers queued: {queue.FreshDaysAhead} {Wording.Plural(queue.FreshDaysAhead, "day")}{through}");
             }
         }
         body.AppendLine();
