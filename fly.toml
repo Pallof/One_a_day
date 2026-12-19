@@ -35,8 +35,16 @@ primary_region = "ord"
   auto_start_machines = true
   min_machines_running = 1
 
-  # No health checks: an HTTP check would get the Cloudflare lock's 403, and Fly already
-  # restarts the machine if the app exits.
+  # Liveness check so Fly gates deploys/restarts and flags an unhealthy machine out of
+  # rotation. Note: on Fly Machines V2 a failing check does not auto-restart a hung process;
+  # pair with an external uptime ping to https://stumpty.com/health for hang alerts.
+  # GET /health returns an uncached 2-byte "ok" ahead of HTTPS redirection.
+  [[http_service.checks]]
+    grace_period = "15s"
+    interval = "30s"
+    method = "GET"
+    timeout = "5s"
+    path = "/health"
 
   # Turn new connections away before they can run the machine out of memory. Each visitor on
   # the site uses about 0.6 MB, so 300 at once is roughly 290 MB of the 512. One address may

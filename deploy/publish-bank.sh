@@ -1,0 +1,374 @@
+#!/bin/sh
+# Publishes the question bank and any new or updated pictures to the live site on Fly, then
+# restarts the machine so it reads the updated bank (PRD 11, requirement 13). Run from the
+# repo folder:
+#
+#     sh deploy/publish-bank.sh
+#     sh deploy/publish-bank.sh --dry-run          (checks this bank only, offline)
+#     sh deploy/publish-bank.sh --no-restart
+#     sh deploy/publish-bank.sh --first-publish    (only for a disk with no bank yet)
+#
+# Only OneADay/App_Data/teasers.json and the pictures it references in
+# OneADay/App_Data/teaser-images/ ever leave this machine. Live-owned files (stats.json,
+# rotation.json, metrics.json, subscribers.json, keys/) are never touched.
+#
+# Before anything is uploaded, the live bank is read and every question on it must still be in
+# this one: published questions are only edited, never removed, so a missing one means this is
+# the wrong bank, such as a worktree's made-up one, or an out-of-date copy. Just before the swap,
+# the live bank must still be the one that was read. Uploads go to temporary files first, and
+# both pictures and teasers.json are checksum-verified before the atomic swap. A lock shared by
+# every worktree of this repository stops two sessions from publishing at the same time.
+set -eu
+
+DRY_RUN=0
+NO_RESTART=0
+FIRST_PUBLISH=0
+
+for arg in "$@"; do
+    case "$arg" in
+        --dry-run)       DRY_RUN=1 ;;
+        --no-restart)    NO_RESTART=1 ;;
+        --first-publish) FIRST_PUBLISH=1 ;;
+        *)
+            echo "Unknown option: $arg" >&2
+            echo "Usage: sh deploy/publish-bank.sh [--dry-run] [--no-restart] [--first-publish]" >&2
+            exit 1
+            ;;
+    esac
+done
+
+if [ ! -f fly.toml ]; then
+    echo "Run this from the repo folder, where fly.toml is." >&2
+    exit 1
+fi
+
+BANK="OneADay/App_Data/teasers.json"
+IMG_DIR="OneADay/App_Data/teaser-images"
+
+if [ ! -f "$BANK" ]; then
+    echo "Missing $BANK. Nothing to publish." >&2
+    exit 1
+fi
+
+# One publisher at a time: mkdir is atomic on POSIX filesystems, so a second session
+# stops loudly instead of colliding on the live volume. The lock lives in the repository's
+# shared git folder, which every worktree has in common: each worktree has an App_Data of its
+# own, so a lock there would only ever stop sessions in the same folder. Outside git, it falls
+# back to this folder's App_Data.
+if [ -n "${PUBLISH_BANK_LOCK:-}" ]; then
+    LOCK_DIR="$PUBLISH_BANK_LOCK"
+elif GIT_COMMON=$(git rev-parse --git-common-dir 2>/dev/null) && GIT_COMMON=$(cd "$GIT_COMMON" && pwd); then
+    LOCK_DIR="$GIT_COMMON/publish-bank.lock"
+else
+    LOCK_DIR="OneADay/App_Data/.publish-bank.lock"
+fi
+TMP_DIR=$(mktemp -d)
+LOCK_OWNED=0
+
+cleanup() {
+    rm -rf "$TMP_DIR"
+    if [ "$LOCK_OWNED" -eq 1 ]; then
+        LOCK_OWNED=0
+        rmdir "$LOCK_DIR" 2>/dev/null || true
+    fi
+}
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
+trap 'cleanup; exit 129' HUP
+
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+    echo "Another publish is already running (lock exists at $LOCK_DIR)." >&2
+    echo "Wait for it to finish, or remove $LOCK_DIR if a previous run was interrupted." >&2
+    exit 1
+fi
+LOCK_OWNED=1
+
+NEEDED_IMAGES="$TMP_DIR/needed-images.txt"
+META="$TMP_DIR/meta.txt"
+
+# Validate JSON, TeaserStore schema types, unique IDs, and every referenced picture before touching Fly.
+python3 - "$BANK" "$IMG_DIR" "$NEEDED_IMAGES" "$META" <<'PY'
+import datetime, hashlib, json, os, re, sys, uuid
+
+bank_path, img_dir, images_out, meta_out = sys.argv[1:5]
+
+try:
+    with open(bank_path, "rb") as f:
+        raw = f.read()
+    data = json.loads(raw.decode("utf-8"))
+except Exception as e:
+    sys.stderr.write(f"Invalid JSON in {bank_path}: {e}\n")
+    sys.exit(1)
+
+if not isinstance(data, list) or len(data) == 0:
+    sys.stderr.write(f"{bank_path} must be a non-empty JSON array of teasers.\n")
+    sys.exit(1)
+
+safe_name = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+valid_difficulties = {"easy", "medium", "hard", "diabolical"}
+seen_ids = set()
+images = {}
+errors = []
+
+def get_ci(obj, key):
+    low = key.lower()
+    for k, v in obj.items():
+        if k.lower() == low:
+            return True, v
+    return False, None
+
+for idx, item in enumerate(data):
+    label = f"entry #{idx + 1}"
+    if not isinstance(item, dict):
+        errors.append(f"{label}: expected an object.")
+        continue
+
+    _, tid = get_ci(item, "Id")
+    norm_id = None
+    if not isinstance(tid, str) or not tid.strip():
+        errors.append(f"{label}: missing Id.")
+    else:
+        try:
+            norm_id = str(uuid.UUID(tid.strip()))
+        except ValueError:
+            errors.append(f"{label}: invalid Guid Id '{tid}'.")
+        else:
+            if norm_id in seen_ids:
+                errors.append(f"{label}: duplicate Id {norm_id}.")
+            else:
+                seen_ids.add(norm_id)
+
+    id_tag = norm_id or (tid if isinstance(tid, str) and tid else "no id")
+
+    has_date, date_val = get_ci(item, "Date")
+    if not has_date or not isinstance(date_val, str):
+        errors.append(f"{label} ({id_tag}): missing Date (expected YYYY-MM-DD).")
+    else:
+        try:
+            datetime.date.fromisoformat(date_val)
+        except ValueError:
+            errors.append(f"{label} ({id_tag}): invalid Date '{date_val}' (expected YYYY-MM-DD).")
+
+    has_diff, diff_val = get_ci(item, "Difficulty")
+    if has_diff and diff_val is not None:
+        ok_str = isinstance(diff_val, str) and diff_val.lower() in valid_difficulties
+        ok_int = isinstance(diff_val, int) and not isinstance(diff_val, bool) and diff_val in (0, 1, 2, 3)
+        if not (ok_str or ok_int):
+            errors.append(f"{label} ({id_tag}): invalid Difficulty '{diff_val}'.")
+
+    for bool_field in ("Pinned", "NoClosenessMeter"):
+        has_b, b_val = get_ci(item, bool_field)
+        if has_b and b_val is not None and not isinstance(b_val, bool):
+            errors.append(f"{label} ({id_tag}): {bool_field} must be true or false.")
+
+    has_tags, tags_val = get_ci(item, "Tags")
+    if has_tags and tags_val is not None:
+        if not isinstance(tags_val, list) or not all(isinstance(t, str) for t in tags_val):
+            errors.append(f"{label} ({id_tag}): Tags must be a list of strings.")
+
+    _, q = get_ci(item, "Question")
+    if not isinstance(q, str) or not q.strip():
+        errors.append(f"{label} ({id_tag}): empty Question.")
+
+    _, a = get_ci(item, "Answer")
+    if not isinstance(a, str) or not a.strip():
+        errors.append(f"{label} ({id_tag}): empty Answer.")
+
+    _, img = get_ci(item, "ImageFileName")
+    if img is not None and img != "":
+        if not isinstance(img, str):
+            errors.append(f"{label} ({id_tag}): ImageFileName must be a string.")
+            continue
+        if not safe_name.match(img) or ".." in img:
+            errors.append(f"{label} ({id_tag}): unsafe ImageFileName '{img}'.")
+            continue
+        full = os.path.join(img_dir, img)
+        if not os.path.isfile(full) or os.path.getsize(full) == 0:
+            errors.append(f"{label} ({date_val or 'no date'}): missing picture {full}.")
+        elif img not in images:
+            with open(full, "rb") as img_f:
+                images[img] = hashlib.sha256(img_f.read()).hexdigest()
+
+if errors:
+    sys.stderr.write("Bank validation failed:\n")
+    for err in errors:
+        sys.stderr.write(f"  - {err}\n")
+    sys.exit(1)
+
+sha = hashlib.sha256(raw).hexdigest()
+with open(images_out, "w", encoding="utf-8") as f:
+    for name in sorted(images):
+        f.write(f"{images[name]} {name}\n")
+
+with open(meta_out, "w", encoding="utf-8") as f:
+    f.write(f"{len(data)} {len(images)} {sha}\n")
+PY
+
+read -r TEASER_COUNT IMAGE_COUNT LOCAL_SHA < "$META"
+
+if [ "$DRY_RUN" -eq 1 ]; then
+    echo "Dry run OK: $TEASER_COUNT teasers, $IMAGE_COUNT referenced pictures, sha256 $LOCAL_SHA."
+    echo "(The check against the live bank runs when publishing.)"
+    exit 0
+fi
+
+# Extract a 64-hex sha256 for an exact remote path from a file holding fly ssh console output,
+# ignoring any extra banner or notice lines fly may print.
+parse_remote_sha() {
+    awk -v target="$2" '
+        { sub(/\r$/, "") }
+        NF >= 2 && $1 ~ /^[0-9a-fA-F]{64}$/ {
+            path = $0
+            sub(/^[0-9a-fA-F]{64}[ \t]+/, "", path)
+            if (path == target) {
+                print tolower($1)
+                exit
+            }
+        }
+    ' "$1"
+}
+
+remote_sha256() {
+    target="$1"
+    out_file="$TMP_DIR/sha-out.txt"
+    fly ssh console -C "sh -c 'sha256sum $target'" > "$out_file"
+    parse_remote_sha "$out_file" "$target"
+}
+
+# The live bank, read before anything is uploaded: every question on it must be in this bank.
+LIVE_BANK="$TMP_DIR/live-teasers.json"
+LIVE_SHA=""
+if fly ssh sftp get /app/App_Data/teasers.json "$LIVE_BANK" >/dev/null 2>"$TMP_DIR/get-errors.txt" \
+        && [ -s "$LIVE_BANK" ]; then
+    python3 - "$BANK" "$LIVE_BANK" "$TMP_DIR/live-check.txt" "$TMP_DIR/live-sha.txt" <<'PY'
+import hashlib, json, sys
+
+local_path, live_path, summary_path, sha_path = sys.argv[1:5]
+with open(live_path, "rb") as f:
+    raw_live = f.read()
+try:
+    live = json.loads(raw_live.decode("utf-8"))
+except Exception as e:
+    sys.stderr.write(f"The live bank isn't valid JSON ({e}), so nothing was published.\n")
+    sys.exit(1)
+if not isinstance(live, list):
+    sys.stderr.write("The live bank isn't a JSON array, so nothing was published.\n")
+    sys.exit(1)
+
+with open(local_path, encoding="utf-8") as f:
+    local = json.load(f)
+
+def norm_id(item):
+    for k, v in item.items():
+        if k.lower() == "id" and v is not None:
+            return str(v).strip().lower()
+    return ""
+
+live_by_id = {norm_id(t): t for t in live if isinstance(t, dict) and norm_id(t)}
+local_by_id = {norm_id(t): t for t in local if isinstance(t, dict) and norm_id(t)}
+missing = [t for tid, t in live_by_id.items() if tid not in local_by_id]
+if missing:
+    sys.stderr.write(
+        f"This bank is missing {len(missing)} of the {len(live_by_id)} questions on the live site, "
+        "so nothing was published.\n")
+    for t in sorted(missing, key=lambda t: str(t.get("Date", "")))[:5]:
+        sys.stderr.write(f"  - {t.get('Date', 'no date')}  {t.get('Id')}\n")
+    if len(missing) > 5:
+        sys.stderr.write(f"  - and {len(missing) - 5} more\n")
+    sys.stderr.write(
+        "Published questions are only ever edited, never removed, so this is the wrong bank: "
+        "a worktree's made-up one, or an out-of-date copy. Publish from the folder with the real "
+        "bank, or bring this one up to date first.\n")
+    sys.exit(1)
+
+new = sum(1 for tid in local_by_id if tid not in live_by_id)
+changed = sum(1 for tid, t in local_by_id.items() if tid in live_by_id and t != live_by_id[tid])
+q_word = "question" if len(live_by_id) == 1 else "questions"
+with open(summary_path, "w", encoding="utf-8") as f:
+    f.write(f"Live check OK: the live site has {len(live_by_id)} {q_word}, and this bank has all "
+            f"of them, with {new} new and {changed} changed.\n")
+with open(sha_path, "w", encoding="utf-8") as f:
+    f.write(hashlib.sha256(raw_live).hexdigest() + "\n")
+PY
+    read -r LIVE_SHA < "$TMP_DIR/live-sha.txt"
+    cat "$TMP_DIR/live-check.txt"
+elif [ "$FIRST_PUBLISH" -eq 1 ]; then
+    echo "No live bank to check against (--first-publish)."
+else
+    echo "Couldn't read the live bank, so this one can't be checked against it. Nothing was published." >&2
+    cat "$TMP_DIR/get-errors.txt" >&2
+    echo "Only for a disk with no bank yet, run it again with --first-publish." >&2
+    exit 1
+fi
+
+TAG="$$.$(date +%s)"
+REMOTE_IMAGES_RAW="$TMP_DIR/remote-images-raw.txt"
+
+# Check remote pictures by SHA-256 so missing OR in-place edited images upload and unchanged ones skip.
+# Written directly to a file (not piped) so a failed fly ssh console stops immediately under set -e.
+fly ssh console -C "sh -c 'mkdir -p /app/App_Data/teaser-images && for f in /app/App_Data/teaser-images/*; do if [ -f \"\$f\" ]; then sha256sum \"\$f\"; fi; done'" \
+    > "$REMOTE_IMAGES_RAW"
+
+UPLOADED_IMAGES=0
+while IFS=' ' read -r img_sha img; do
+    [ -n "$img" ] || continue
+    remote_dst="/app/App_Data/teaser-images/$img"
+    existing_sha=$(parse_remote_sha "$REMOTE_IMAGES_RAW" "$remote_dst")
+    if [ "$existing_sha" = "$img_sha" ]; then
+        continue
+    fi
+    remote_tmp="/app/App_Data/teaser-images/$img.uploading.$TAG"
+    fly ssh sftp put "$IMG_DIR/$img" "$remote_tmp"
+    uploaded_sha=$(remote_sha256 "$remote_tmp")
+    if [ "$uploaded_sha" != "$img_sha" ]; then
+        echo "Checksum mismatch after uploading picture $img (local $img_sha, remote ${uploaded_sha:-empty}). Aborting." >&2
+        fly ssh console -C "sh -c 'rm -f $remote_tmp'" || true
+        exit 1
+    fi
+    if ! fly ssh console -C "sh -c 'mv $remote_tmp $remote_dst'"; then
+        fly ssh console -C "sh -c 'rm -f $remote_tmp'" || true
+        exit 1
+    fi
+    UPLOADED_IMAGES=$((UPLOADED_IMAGES + 1))
+done < "$NEEDED_IMAGES"
+
+REMOTE_BANK_TMP="/app/App_Data/teasers.json.uploading.$TAG"
+fly ssh sftp put "$BANK" "$REMOTE_BANK_TMP"
+
+REMOTE_SHA=$(remote_sha256 "$REMOTE_BANK_TMP")
+if [ "$REMOTE_SHA" != "$LOCAL_SHA" ]; then
+    echo "Checksum mismatch after upload (local $LOCAL_SHA, remote ${REMOTE_SHA:-empty}). Aborting swap." >&2
+    fly ssh console -C "sh -c 'rm -f $REMOTE_BANK_TMP'" || true
+    exit 1
+fi
+
+# The live bank must still be the one checked above: if another publish landed meanwhile, this
+# bank was checked against an old one.
+if [ -n "$LIVE_SHA" ]; then
+    NOW_SHA=$(remote_sha256 "/app/App_Data/teasers.json")
+    if [ "$NOW_SHA" != "$LIVE_SHA" ]; then
+        echo "The live bank changed while this was publishing, so nothing was swapped." >&2
+        echo "Run it again to check against the new live bank." >&2
+        fly ssh console -C "sh -c 'rm -f $REMOTE_BANK_TMP'" || true
+        exit 1
+    fi
+fi
+
+fly ssh console -C "sh -c '[ ! -f /app/App_Data/teasers.json ] || cp -p /app/App_Data/teasers.json /app/App_Data/teasers.json.prev; mv $REMOTE_BANK_TMP /app/App_Data/teasers.json'"
+
+PIC_WORD="pictures"
+if [ "$UPLOADED_IMAGES" -eq 1 ]; then
+    PIC_WORD="picture"
+fi
+TEASER_WORD="teasers"
+if [ "$TEASER_COUNT" -eq 1 ]; then
+    TEASER_WORD="teaser"
+fi
+
+if [ "$NO_RESTART" -eq 0 ]; then
+    fly apps restart
+    echo "Published $TEASER_COUNT $TEASER_WORD ($UPLOADED_IMAGES new $PIC_WORD) and restarted the live site."
+else
+    echo "Published $TEASER_COUNT $TEASER_WORD ($UPLOADED_IMAGES new $PIC_WORD). Restart skipped (--no-restart)."
+fi

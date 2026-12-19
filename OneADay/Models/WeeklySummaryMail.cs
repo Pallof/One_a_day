@@ -9,9 +9,9 @@ namespace OneADay.Models;
 /// The Monday summary's wording (PRD 16): last week's headline numbers, then each puzzle.
 /// </summary>
 /// <remarks>
-/// <para>Built from a <see cref="MetricsReport"/> alone, which holds daily totals and puzzle
-/// questions — no answers, no addresses, nothing about any one visitor — so none of those
-/// can reach the email.</para>
+/// <para>Built from a <see cref="MetricsReport"/> and an optional <see cref="QueueStatus"/>,
+/// which hold only daily totals, puzzle questions, and upcoming day counts — no answers,
+/// no addresses, nothing about any one visitor — so none of those can reach the email.</para>
 ///
 /// <para>Unlike the author's other notifications it goes out styled, like the subscriber
 /// email, because it's a page of numbers and a wall of plain text buries them
@@ -24,13 +24,14 @@ public static partial class WeeklySummaryMail
     private static readonly CultureInfo C = CultureInfo.InvariantCulture;
 
     /// <param name="siteUrl">Where the wordmark links.</param>
-    public static MailContent Build(MetricsReport report, string siteUrl)
+    /// <param name="queue">Optional upcoming-queue status so a running-dry warning goes out in the summary.</param>
+    public static MailContent Build(MetricsReport report, string siteUrl, QueueStatus? queue = null)
     {
         var subject = $"Stumpty · the week in numbers, {Short(report.From)} – {Short(report.To)}";
-        return new MailContent(subject, PlainText(report), Html(report, subject, siteUrl));
+        return new MailContent(subject, PlainText(report, queue), Html(report, subject, siteUrl, queue));
     }
 
-    private static string PlainText(MetricsReport report)
+    private static string PlainText(MetricsReport report, QueueStatus? queue)
     {
         var body = new StringBuilder();
         body.AppendLine($"Stumpty's week, {Long(report.From)} to {Long(report.To)}.");
@@ -52,6 +53,18 @@ public static partial class WeeklySummaryMail
 
         body.AppendLine("ROTATION");
         body.AppendLine($"  Recycled days: {report.RecycledDays.Part} of {report.RecycledDays.Whole}");
+        if (queue is not null)
+        {
+            if (queue.WarningMessage is { } warning)
+            {
+                body.AppendLine($"  WARNING: {warning}");
+            }
+            else
+            {
+                var through = queue.LastFreshDay is { } last ? $" (through {Short(last)})" : "";
+                body.AppendLine($"  New teasers queued: {queue.FreshDaysAhead} {Wording.Plural(queue.FreshDaysAhead, "day")}{through}");
+            }
+        }
         body.AppendLine();
 
         body.AppendLine("DAILY EMAIL");

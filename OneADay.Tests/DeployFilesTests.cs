@@ -173,6 +173,513 @@ public class DeployFilesTests
         public void Dispose() => Directory.Delete(_root, recursive: true);
     }
 
+    [Fact]
+    public void Fly_defines_an_HTTP_health_check_on_health()
+    {
+        var checks = File.ReadAllLines(Path.Combine(FindRepoRoot(), "fly.toml"))
+            .Select(line => line.Trim())
+            .SkipWhile(line => line != "[[http_service.checks]]")
+            .Skip(1)
+            .TakeWhile(line => !line.StartsWith('['));
+
+        Assert.Contains("path = \"/health\"", checks);
+        Assert.Contains("method = \"GET\"", checks);
+    }
+
+    private const string Q1 = """{ "Id": "11111111-1111-1111-1111-111111111111", "Date": "2026-10-06", "Question": "Q1?", "Answer": "a1", "ImageFileName": "existing.png" }""";
+    private const string Q2 = """{ "Id": "22222222-2222-2222-2222-222222222222", "Date": "2026-10-07", "Question": "Q2?", "Answer": "a2", "ImageFileName": "fresh.png" }""";
+    private const string Plain1 = """{ "Id": "11111111-1111-1111-1111-111111111111", "Date": "2026-10-06", "Question": "Q1?", "Answer": "a1" }""";
+
+    private static string Bank(params string[] teasers) => "[\n" + string.Join(",\n", teasers) + "\n]\n";
+
+    [Fact]
+    public void Publish_bank_uploads_only_teasers_and_missing_pictures_verifies_sha_and_restarts()
+    {
+        using var run = new PublishRun(liveBank: Bank(Q1), liveImages: new() { ["existing.png"] = "old-bytes" });
+        run.WriteImage("existing.png", "old-bytes");
+        run.WriteImage("fresh.png", "new-bytes");
+        run.WriteBank(Bank(Q1, Q2));
+        // Live-owned files sitting in App_Data must never be uploaded.
+        run.WriteExtraAppData("subscribers.json", "[]");
+        run.WriteExtraAppData("rotation.json", "{}");
+
+        var exit = run.Start(out var stdout, out var stderr);
+
+        Assert.Equal(0, exit);
+        Assert.Equal("", stderr);
+        Assert.Contains("Live check OK: the live site has 1 question, and this bank has all of them, with 1 new and 0 changed.", stdout);
+        Assert.Contains("Published 2 teasers (1 new picture)", stdout);
+
+        var puts = run.PutCalls();
+        Assert.Equal(2, puts.Length);
+        Assert.Contains(puts, line => line.StartsWith("OneADay/App_Data/teaser-images/fresh.png -> /app/App_Data/teaser-images/fresh.png.uploading."));
+        Assert.Contains(puts, line => line.StartsWith("OneADay/App_Data/teasers.json -> /app/App_Data/teasers.json.uploading."));
+        Assert.DoesNotContain(puts, line => line.Contains("existing.png"));
+        Assert.DoesNotContain(puts, line => line.Contains("subscribers.json"));
+        Assert.DoesNotContain(puts, line => line.Contains("rotation.json"));
+
+        // What's live now: this bank, the new picture, and the old bank kept beside it.
+        Assert.Equal(Bank(Q1, Q2), run.Live("teasers.json"));
+        Assert.Equal(Bank(Q1), run.Live("teasers.json.prev"));
+        Assert.Equal("new-bytes", run.Live("teaser-images/fresh.png"));
+        Assert.Contains("apps restart", run.AllCalls());
+    }
+
+    [Fact]
+    public void Publish_bank_reuploads_a_picture_edited_in_place()
+    {
+        using var run = new PublishRun(liveBank: Bank(Q1), liveImages: new() { ["existing.png"] = "old-bytes" });
+        run.WriteImage("existing.png", "smaller-updated-bytes");
+        run.WriteBank(Bank(Q1));
+
+        var exit = run.Start(out var stdout, out var stderr);
+
+        Assert.Equal(0, exit);
+        Assert.Equal("", stderr);
+        Assert.Contains("Published 1 teaser (1 new picture)", stdout);
+        Assert.Equal("smaller-updated-bytes", run.Live("teaser-images/existing.png"));
+    }
+
+    [Fact]
+    public void Publish_bank_refuses_a_bank_missing_questions_that_are_live()
+    {
+        // A worktree's made-up bank, or an out-of-date copy: published questions are never removed,
+        // so a live one missing here means this isn't the bank to publish.
+        using var run = new PublishRun(liveBank: Bank(Q1, Q2), liveImages: new() { ["existing.png"] = "old-bytes", ["fresh.png"] = "new-bytes" });
+        run.WriteImage("existing.png", "old-bytes");
+        run.WriteBank(Bank(Q1));
+
+        var exit = run.Start(out _, out var stderr);
+
+        Assert.NotEqual(0, exit);
+        Assert.Contains("This bank is missing 1 of the 2 questions on the live site", stderr);
+        Assert.Contains("2026-10-07  22222222-2222-2222-2222-222222222222", stderr);
+        Assert.Empty(run.PutCalls());
+        Assert.DoesNotContain("apps restart", run.AllCalls());
+        Assert.Equal(Bank(Q1, Q2), run.Live("teasers.json"));
+    }
+
+    [Fact]
+    public void Publish_bank_refuses_non_array_json_on_the_live_disk()
+    {
+        using var run = new PublishRun(liveBank: "{}");
+        run.WriteBank(Bank(Plain1));
+
+        var exit = run.Start(out _, out var stderr);
+
+        Assert.NotEqual(0, exit);
+        Assert.Contains("isn't a JSON array", stderr);
+        Assert.Empty(run.PutCalls());
+    }
+
+    [Fact]
+    public void Publish_bank_counts_changed_questions_as_well_as_new_ones()
+    {
+        using var run = new PublishRun(liveBank: Bank(Plain1));
+        run.WriteBank(Bank(Plain1.Replace("\"a1\"", "\"a1; one\"")));
+
+        var exit = run.Start(out var stdout, out _);
+
+        Assert.Equal(0, exit);
+        Assert.Contains("this bank has all of them, with 0 new and 1 changed.", stdout);
+    }
+
+    [Fact]
+    public void Publish_bank_refuses_when_the_live_bank_cannot_be_read()
+    {
+        using var run = new PublishRun(liveBank: null);
+        run.WriteBank(Bank(Plain1));
+
+        var exit = run.Start(out _, out var stderr);
+
+        Assert.NotEqual(0, exit);
+        Assert.Contains("Couldn't read the live bank", stderr);
+        Assert.Empty(run.PutCalls());
+        Assert.DoesNotContain("apps restart", run.AllCalls());
+    }
+
+    [Fact]
+    public void Publish_bank_publishes_to_a_disk_with_no_bank_only_when_told_it_is_the_first()
+    {
+        using var run = new PublishRun(liveBank: null);
+        run.WriteBank(Bank(Plain1));
+
+        var exit = run.Start(out var stdout, out _, "--first-publish");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("No live bank to check against", stdout);
+        Assert.Equal(Bank(Plain1), run.Live("teasers.json"));
+    }
+
+    [Fact]
+    public void Publish_bank_supports_dry_run_no_restart_and_rejects_unknown_flags()
+    {
+        using var run = new PublishRun(liveBank: Bank(Plain1));
+        run.WriteBank(Bank(Plain1));
+
+        Assert.Equal(0, run.Start(out var dryOut, out _, "--dry-run"));
+        Assert.Contains("Dry run OK: 1 teasers", dryOut);
+        Assert.Empty(run.AllCalls());
+
+        Assert.NotEqual(0, run.Start(out _, out var badErr, "--bogus"));
+        Assert.Contains("Unknown option: --bogus", badErr);
+        Assert.Empty(run.AllCalls());
+
+        Assert.Equal(0, run.Start(out var noRestartOut, out _, "--no-restart"));
+        Assert.Contains("Restart skipped (--no-restart)", noRestartOut);
+        Assert.DoesNotContain("apps restart", run.AllCalls());
+    }
+
+    [Fact]
+    public void Publish_bank_ignores_extra_fly_console_banner_lines_and_aborts_on_console_failure()
+    {
+        using (var bannerRun = new PublishRun(liveBank: Bank(Plain1), extraConsoleBanner: true))
+        {
+            bannerRun.WriteBank(Bank(Plain1));
+            var exit = bannerRun.Start(out _, out var stderr);
+            Assert.Equal(0, exit);
+            Assert.Equal("", stderr);
+        }
+
+        using (var failRun = new PublishRun(liveBank: Bank(Q1), failConsole: true))
+        {
+            failRun.WriteImage("existing.png", "old-bytes");
+            failRun.WriteBank(Bank(Q1));
+            var exit = failRun.Start(out _, out _);
+            Assert.NotEqual(0, exit);
+            Assert.Empty(failRun.PutCalls());
+        }
+    }
+
+    [Fact]
+    public void Publish_bank_does_not_swap_when_the_live_bank_changed_while_publishing()
+    {
+        // Another publish landed between the check and the swap: this bank was checked against an
+        // old live bank, so swapping it in could remove what the other one added.
+        using var run = new PublishRun(liveBank: Bank(Plain1), liveChangesDuringUpload: true);
+        run.WriteBank(Bank(Plain1));
+
+        var exit = run.Start(out _, out var stderr);
+
+        Assert.NotEqual(0, exit);
+        Assert.Contains("The live bank changed while this was publishing", stderr);
+        Assert.Equal(PublishRun.OtherPublish, run.Live("teasers.json"));
+        Assert.DoesNotContain("apps restart", run.AllCalls());
+    }
+
+    [Theory]
+    [InlineData("[]", "non-empty JSON array")]
+    [InlineData("[{\"Id\":\"not-a-guid\",\"Date\":\"2026-10-06\",\"Question\":\"Q?\",\"Answer\":\"A\"}]", "invalid Guid")]
+    [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"10/06/2026\",\"Question\":\"Q?\",\"Answer\":\"A\"}]", "invalid Date")]
+    [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Difficulty\":\"Impossible\",\"Question\":\"Q?\",\"Answer\":\"A\"}]", "invalid Difficulty")]
+    [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Question\":\"Q1?\",\"Answer\":\"A\"},{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-07\",\"Question\":\"Q2?\",\"Answer\":\"A\"}]", "duplicate Id")]
+    [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Question\":\"Q?\",\"Answer\":\"A\",\"ImageFileName\":\"-dash.png\"}]", "unsafe ImageFileName")]
+    [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Question\":\"Q?\",\"Answer\":\"A\",\"ImageFileName\":\"../escape.png\"}]", "unsafe ImageFileName")]
+    [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Question\":\"Q?\",\"Answer\":\"A\",\"ImageFileName\":\" padded.png \"}]", "unsafe ImageFileName")]
+    public void Publish_bank_rejects_malformed_teaser_schema_before_touching_Fly(string json, string expectedError)
+    {
+        using var run = new PublishRun(liveBank: Bank(Plain1));
+        run.WriteBank(json);
+
+        var exit = run.Start(out _, out var stderr);
+
+        Assert.NotEqual(0, exit);
+        Assert.Contains(expectedError, stderr);
+        Assert.Empty(run.AllCalls());
+    }
+
+    [Fact]
+    public void Publish_bank_refuses_when_a_referenced_picture_is_missing_or_empty()
+    {
+        using var run = new PublishRun(liveBank: Bank(Plain1));
+        run.WriteImage("zero.png", "");
+        run.WriteBank(Bank(Plain1.Replace(" }", ", \"ImageFileName\": \"zero.png\" }")));
+
+        var exit = run.Start(out _, out var stderr);
+
+        Assert.NotEqual(0, exit);
+        Assert.Contains("missing picture", stderr);
+        Assert.Empty(run.AllCalls());
+    }
+
+    [Fact]
+    public void Publish_bank_refuses_invalid_json_before_touching_Fly()
+    {
+        using var run = new PublishRun(liveBank: Bank(Plain1));
+        run.WriteBank("{ not valid json");
+
+        var exit = run.Start(out _, out var stderr);
+
+        Assert.NotEqual(0, exit);
+        Assert.Contains("Invalid JSON", stderr);
+        Assert.Empty(run.AllCalls());
+    }
+
+    [Fact]
+    public void Publish_bank_refuses_when_another_publish_holds_the_lock_outside_git()
+    {
+        using var run = new PublishRun(liveBank: Bank(Plain1));
+        run.WriteBank(Bank(Plain1));
+        run.HoldLock(Path.Combine("OneADay", "App_Data", ".publish-bank.lock"));
+
+        var exit = run.Start(out _, out var stderr);
+
+        Assert.NotEqual(0, exit);
+        Assert.Contains("Another publish is already running", stderr);
+        Assert.Empty(run.AllCalls());
+    }
+
+    [Fact]
+    public void Publish_bank_refuses_while_a_session_in_another_worktree_is_publishing()
+    {
+        // Each worktree has an App_Data of its own, so the lock lives in the git folder they share.
+        using var run = new PublishRun(liveBank: Bank(Plain1), inWorktree: true);
+        run.WriteBank(Bank(Plain1));
+        run.HoldLockInMainCheckout();
+
+        var exit = run.Start(out _, out var stderr);
+
+        Assert.NotEqual(0, exit);
+        Assert.Contains("Another publish is already running", stderr);
+        Assert.Contains(Path.Combine("main", ".git", "publish-bank.lock"), stderr);
+        Assert.Empty(run.AllCalls());
+    }
+
+    [Fact]
+    public void Publish_bank_in_a_worktree_takes_the_shared_lock_and_lets_it_go()
+    {
+        using var run = new PublishRun(liveBank: Bank(Plain1), inWorktree: true, recordLock: true);
+        run.WriteBank(Bank(Plain1));
+
+        var exit = run.Start(out _, out _);
+
+        Assert.Equal(0, exit);
+        Assert.True(run.LockWasHeldDuringUpload, "The shared lock wasn't held while uploading.");
+        Assert.False(run.MainCheckoutLockExists, "The shared lock was left behind.");
+    }
+
+    [Fact]
+    public void Publish_bank_releases_the_shared_lock_on_SIGTERM()
+    {
+        using var run = new PublishRun(liveBank: Bank(Plain1), inWorktree: true, slowFly: true);
+        run.WriteBank(Bank(Plain1));
+
+        run.StartAndTerminateOnLock();
+
+        Assert.False(run.MainCheckoutLockExists, "SIGTERM left the shared publish lock behind.");
+    }
+
+    [Fact]
+    public void Publish_bank_aborts_swap_on_checksum_mismatch()
+    {
+        using var run = new PublishRun(liveBank: Bank(Plain1), corruptUpload: true);
+        run.WriteBank(Bank(Plain1, Q2.Replace(", \"ImageFileName\": \"fresh.png\"", "")));
+
+        var exit = run.Start(out _, out var stderr);
+
+        Assert.NotEqual(0, exit);
+        Assert.Contains("Checksum mismatch", stderr);
+        Assert.DoesNotContain(run.AllCalls(), line => line.Contains("mv /app/App_Data/teasers.json.uploading."));
+        Assert.DoesNotContain("apps restart", run.AllCalls());
+        Assert.Equal(Bank(Plain1), run.Live("teasers.json"));
+    }
+
+    /// <summary>
+    /// Runs deploy/publish-bank.sh in an isolated scratch folder with a stand-in `fly` that acts on
+    /// a folder standing in for the live disk (`/app/App_Data`), so nothing touches the network,
+    /// the live site, or this machine's App_Data.
+    /// </summary>
+    private sealed class PublishRun : IDisposable
+    {
+        /// <summary>What a publish from elsewhere leaves on the live disk mid-run.</summary>
+        public const string OtherPublish = "[{\"Id\": \"from-another-publish\"}]\n";
+
+        private readonly string _root = Path.Combine(Path.GetTempPath(), "oneaday-tests", Guid.NewGuid().ToString("N"));
+        private readonly string _folder;
+        private string Bin => Path.Combine(_root, "fakebin");
+        private string LiveDir => Path.Combine(_root, "live");
+        private string Log => Path.Combine(_root, "fly-calls.log");
+        private string PutLog => Path.Combine(_root, "fly-puts.log");
+        private string LockSeen => Path.Combine(_root, "lock-seen");
+        private string MainLock => Path.Combine(_root, "main", ".git", "publish-bank.lock");
+        private string AppData => Path.Combine(_folder, "OneADay", "App_Data");
+        private string ImagesDir => Path.Combine(AppData, "teaser-images");
+
+        public PublishRun(string? liveBank, Dictionary<string, string>? liveImages = null, bool corruptUpload = false,
+                          bool liveChangesDuringUpload = false, bool inWorktree = false, bool recordLock = false,
+                          bool extraConsoleBanner = false, bool failConsole = false, bool slowFly = false)
+        {
+            Directory.CreateDirectory(Bin);
+            Directory.CreateDirectory(Path.Combine(LiveDir, "teaser-images"));
+            if (liveBank is not null)
+            {
+                File.WriteAllText(Path.Combine(LiveDir, "teasers.json"), liveBank);
+            }
+            foreach (var (image, content) in liveImages ?? [])
+            {
+                File.WriteAllText(Path.Combine(LiveDir, "teaser-images", image), content);
+            }
+
+            if (inWorktree)
+            {
+                // A checkout with a commit, and a worktree of it, as the app's sessions have.
+                var main = Path.Combine(_root, "main");
+                Directory.CreateDirectory(main);
+                Git(main, "init", "-q");
+                File.WriteAllText(Path.Combine(main, "README.md"), "scratch\n");
+                Git(main, "add", "README.md");
+                Git(main, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "scratch");
+                _folder = Path.Combine(_root, "wt");
+                Git(main, "worktree", "add", "-q", _folder);
+            }
+            else
+            {
+                _folder = Path.Combine(_root, "repo");
+            }
+
+            Directory.CreateDirectory(Path.Combine(_folder, "deploy"));
+            Directory.CreateDirectory(ImagesDir);
+            File.WriteAllText(Path.Combine(_folder, "fly.toml"), "app = \"stumpty\"\n");
+            File.Copy(Path.Combine(FindRepoRoot(), "deploy", "publish-bank.sh"),
+                      Path.Combine(_folder, "deploy", "publish-bank.sh"));
+
+            // fly: every call logged; sftp enforces no-overwrite like real flyctl; console maps /app/App_Data.
+            var flyScript =
+                "#!/bin/sh\n" +
+                $"echo \"$*\" >> '{Log}'\n" +
+                (slowFly ? "sleep 10\n" : "") +
+                $"live='{LiveDir}'\n" +
+                "map() { printf '%s' \"$1\" | sed \"s#/app/App_Data#$live#g\"; }\n" +
+                "if [ \"$1 $2 $3\" = \"ssh sftp put\" ]; then\n" +
+                $"  echo \"$4 -> $5\" >> '{PutLog}'\n" +
+                (recordLock ? $"  [ -d '{MainLock}' ] && touch '{LockSeen}'\n" : "") +
+                "  dst=$(map \"$5\")\n" +
+                "  [ ! -e \"$dst\" ] || { echo \"Error: file exists\" >&2; exit 1; }\n" +
+                "  case \"$5\" in\n" +
+                "    */teasers.json.uploading.*)\n" +
+                (corruptUpload ? "      printf 'corrupted' > \"$dst\"\n" : "      cp \"$4\" \"$dst\"\n") +
+                (liveChangesDuringUpload ? $"      printf '%s\\n' '{OtherPublish.TrimEnd()}' > \"$live/teasers.json\"\n" : "") +
+                "      ;;\n" +
+                "    *) cp \"$4\" \"$dst\" ;;\n" +
+                "  esac\n" +
+                "  exit 0\n" +
+                "fi\n" +
+                "if [ \"$1 $2 $3\" = \"ssh sftp get\" ]; then\n" +
+                "  src=$(map \"$4\")\n" +
+                "  [ -f \"$src\" ] || { echo \"Error: file does not exist\" >&2; exit 1; }\n" +
+                "  [ ! -e \"$5\" ] || { echo \"Error: local file exists\" >&2; exit 1; }\n" +
+                "  cp \"$src\" \"$5\"\n" +
+                "  exit 0\n" +
+                "fi\n" +
+                "if [ \"$1 $2 $3\" = \"ssh console -C\" ]; then\n" +
+                (failConsole ? "  echo \"Error: ssh failed\" >&2; exit 1\n" : "") +
+                (extraConsoleBanner ? "  echo 'Update available 0.3.99 -> 0.3.100'\n" : "") +
+                "  out=$(mktemp)\n" +
+                "  set +e\n" +
+                "  sh -c \"$(map \"$4\")\" > \"$out\"\n" +
+                "  rc=$?\n" +
+                "  sed \"s#$live#/app/App_Data#g\" \"$out\"\n" +
+                "  rm -f \"$out\"\n" +
+                "  exit $rc\n" +
+                "fi\n" +
+                "exit 0\n";
+            WriteTool("fly", flyScript);
+            // The live disk is Linux, which has sha256sum; this machine may not.
+            WriteTool("sha256sum",
+                "#!/bin/sh\n" +
+                "python3 -c 'import hashlib,sys\nfor p in sys.argv[1:]:\n  print(hashlib.sha256(open(p,\"rb\").read()).hexdigest() + \"  \" + p)' \"$@\"\n");
+        }
+
+        public void StartAndTerminateOnLock()
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("/bin/sh", "deploy/publish-bank.sh")
+            {
+                WorkingDirectory = _folder,
+                RedirectStandardError = true,
+                RedirectStandardOutput = true,
+            };
+            start.Environment["PATH"] = $"{Bin}:/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin";
+            start.Environment.Remove("PUBLISH_BANK_LOCK");
+            using var process = System.Diagnostics.Process.Start(start)!;
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (!Directory.Exists(MainLock) && DateTime.UtcNow < deadline)
+            {
+                Thread.Sleep(20);
+            }
+            Assert.True(Directory.Exists(MainLock), "Expected the shared lock to be created before sending SIGTERM.");
+            using var kill = System.Diagnostics.Process.Start("kill", $"-TERM {process.Id}")!;
+            kill.WaitForExit(5_000);
+            Assert.True(process.WaitForExit(5_000), "publish-bank.sh did not exit after SIGTERM.");
+        }
+
+        private void WriteTool(string name, string script)
+        {
+            var path = Path.Combine(Bin, name);
+            File.WriteAllText(path, script);
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+        }
+
+        private static void Git(string where, params string[] args)
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("git") { WorkingDirectory = where, RedirectStandardError = true, RedirectStandardOutput = true };
+            foreach (var arg in args)
+            {
+                start.ArgumentList.Add(arg);
+            }
+            using var git = System.Diagnostics.Process.Start(start)!;
+            var errors = git.StandardError.ReadToEnd();
+            git.StandardOutput.ReadToEnd();
+            git.WaitForExit();
+            Assert.True(git.ExitCode == 0, $"git {string.Join(' ', args)}: {errors}");
+        }
+
+        public void WriteBank(string json) => File.WriteAllText(Path.Combine(AppData, "teasers.json"), json);
+
+        public void WriteImage(string name, string content) => File.WriteAllText(Path.Combine(ImagesDir, name), content);
+
+        public void WriteExtraAppData(string name, string content) => File.WriteAllText(Path.Combine(AppData, name), content);
+
+        /// <summary>A lock held by another publish, at a path in the folder the script runs in.</summary>
+        public void HoldLock(string relative) => Directory.CreateDirectory(Path.Combine(_folder, relative));
+
+        /// <summary>A lock held by a publish from the main checkout, in the git folder it shares with the worktree.</summary>
+        public void HoldLockInMainCheckout() => Directory.CreateDirectory(MainLock);
+
+        public bool LockWasHeldDuringUpload => File.Exists(LockSeen);
+
+        public bool MainCheckoutLockExists => Directory.Exists(MainLock);
+
+        /// <summary>A file on the stand-in live disk, relative to `/app/App_Data`.</summary>
+        public string Live(string relative) => File.ReadAllText(Path.Combine(LiveDir, relative));
+
+        public int Start(out string stdout, out string stderr, string args = "")
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("/bin/sh", $"deploy/publish-bank.sh {args}".Trim())
+            {
+                WorkingDirectory = _folder,
+                RedirectStandardError = true,
+                RedirectStandardOutput = true,
+            };
+            start.Environment["PATH"] = $"{Bin}:/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin";
+            start.Environment.Remove("PUBLISH_BANK_LOCK");
+            using var process = System.Diagnostics.Process.Start(start)!;
+            var errorRead = process.StandardError.ReadToEndAsync();
+            stdout = process.StandardOutput.ReadToEnd();
+            stderr = errorRead.Result;
+            Assert.True(process.WaitForExit(15_000), "publish-bank.sh didn't finish.");
+            return process.ExitCode;
+        }
+
+        public string[] AllCalls() => File.Exists(Log) ? File.ReadAllLines(Log) : [];
+
+        public string[] PutCalls() => File.Exists(PutLog) ? File.ReadAllLines(PutLog) : [];
+
+        public void Dispose() => Directory.Delete(_root, recursive: true);
+    }
+
     private static string FindRepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

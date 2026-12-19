@@ -124,7 +124,12 @@ public static class TrafficCount
         var monitor = app.Services.GetRequiredService<TrafficMonitor>();
         app.Use((context, next) =>
         {
-            monitor.RecordServed();
+            // Fly's internal 30-second liveness probes never touch Cloudflare or bill egress;
+            // skip counting them so they don't add 2,880 phantom requests to daily totals.
+            if (!HealthCheck.IsInternalHealthProbe(context.Request))
+            {
+                monitor.RecordServed();
+            }
             return next(context);
         });
         return app;

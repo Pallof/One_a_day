@@ -539,6 +539,50 @@ public class WeeklySummaryTests : IDisposable
         Assert.True(bytes < 92_000, $"The styled email is {bytes:N0} bytes; Gmail clips at about 102 KB.");
     }
 
+    [Fact]
+    public async Task Queue_running_dry_warning_accounts_for_unsettled_Monday_and_covers_empty_low_and_healthy()
+    {
+        // 1 unshown pre-existing teaser with Monday unsettled: Monday consumes it, so tomorrow is EMPTY.
+        _bank.Add(TeaserFactory.On("2026-10-05", "Q-Mon?", "a0"));
+
+        var emptyBody = await SentBody();
+        var emptyHtml = _mailer.Sent[0].Html!;
+
+        Assert.Contains("WARNING: Queue empty:", emptyBody);
+        Assert.Contains("Queue empty:", Visible(emptyHtml));
+        Assert.Contains("queue empty", emptyHtml);
+        Assert.Contains("bgcolor=\"#F9E9E7\"", emptyHtml);
+
+        // Add 2 more (3 total, Monday unsettled -> 2 left after Monday) -> Queue running low.
+        _mailer.Sent.Clear();
+        _env.WriteDataFile("weekly-summary.json", "{}");
+        _bank.Add(TeaserFactory.On("2026-10-06", "Q1?", "a1"));
+        _bank.Add(TeaserFactory.On("2026-10-07", "Q2?", "a2"));
+
+        var lowBody = await SentBody();
+        var lowHtml = _mailer.Sent[0].Html!;
+
+        Assert.Contains("WARNING: Queue running low: 2 new days left", lowBody);
+        Assert.Contains("Queue running low:", Visible(lowHtml));
+        Assert.Contains("2 new days left", lowHtml);
+        Assert.Contains("bgcolor=\"#FDF3DA\"", lowHtml);
+
+        // Add 3 more (6 total, Monday unsettled -> 5 left after Monday) -> healthy, no warning.
+        _mailer.Sent.Clear();
+        _env.WriteDataFile("weekly-summary.json", "{}");
+        _bank.Add(TeaserFactory.On("2026-10-08", "Q3?", "a3"));
+        _bank.Add(TeaserFactory.On("2026-10-09", "Q4?", "a4"));
+        _bank.Add(TeaserFactory.On("2026-10-10", "Q5?", "a5"));
+
+        var okBody = await SentBody();
+        var okHtml = _mailer.Sent[0].Html!;
+
+        Assert.DoesNotContain("WARNING:", okBody);
+        Assert.Contains("New teasers queued: 5 days", okBody);
+        Assert.DoesNotContain("Queue running low:", Visible(okHtml));
+        Assert.DoesNotContain("Queue empty:", Visible(okHtml));
+    }
+
     // ---- helpers ------------------------------------------------------------------------
 
     private BrainTeaser Teaser(string question, string answer = "an answer", string? hint = null,

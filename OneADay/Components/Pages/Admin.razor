@@ -17,6 +17,13 @@
 <PageTitle>Stumpty · Add a teaser</PageTitle>
 
 <div class="oad-admin">
+    @if (_queue.WarningHeading is { } queueHeading)
+    {
+        <div class="oad-queue-warning @(_queue.IsEmptyTomorrow ? "oad-queue-urgent" : "")" role="status">
+            <strong>@queueHeading:</strong> @_queue.WarningDetail
+        </div>
+    }
+
     <div class="oad-banner">@(_editingId is null ? "Add a brain teaser" : "Edit brain teaser")</div>
 
     <div class="oad-box">
