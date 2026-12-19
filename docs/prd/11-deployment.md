@@ -49,7 +49,7 @@ destroy every puzzle, statistic and subscriber.
    worse failure, wasn't recorded here until it was found by reading the code on 2026-09-16.*
 
    So `UseProxyHeaders()` runs before anything that checks for a secure connection, after only
-   the Cloudflare lock and the traffic count (requirement 14). Placed later, the loop returns while the code still looks
+   the Cloudflare lock, the traffic count, and `/health` (requirement 14). Placed later, the loop returns while the code still looks
    right. Where the host documents a fixed proxy address, name it rather than trusting every sender.
 
    With Cloudflare in front of Fly, a visitor arrives through **two** proxies, so
@@ -209,9 +209,11 @@ destroy every puzzle, statistic and subscriber.
       To change it, change both at once; until they match, every visitor gets the 403.
     - **On unless switched off.** A production start without the secret refuses. A local production
       rehearsal sets `CloudflareLock__Enabled=false`.
-    - **Health checks:** `fly.toml` defines an internal `GET /health` check (`Services/HealthCheck.cs`).
-      Internal probes hitting port 8080 without proxy headers pass the lock and skip `TrafficMonitor`;
-      public requests to `.fly.dev/health` carry `Fly-Client-IP`/`X-Forwarded-For` and still get 403.
+    - **Health checks:** `fly.toml` defines a top-level `[checks.alive]` `GET /health` check
+      (`Services/HealthCheck.cs`), so a brief slow spell never pulls this single machine out of
+      Fly's traffic routing. Internal probes hitting port 8080 without proxy headers pass the lock
+      and skip `TrafficMonitor`; public requests to `.fly.dev/health` carry
+      `Fly-Client-IP`/`X-Forwarded-For` and still get 403.
     - **The airtight version** is a Cloudflare Tunnel, which gives the server no public address at
       all. That's a deploy-time choice, and the lock stays useful behind it.
 

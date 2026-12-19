@@ -553,32 +553,33 @@ public class WeeklySummaryTests : IDisposable
         Assert.Contains("queue empty", emptyHtml);
         Assert.Contains("bgcolor=\"#F9E9E7\"", emptyHtml);
 
-        // Add 2 more (3 total, Monday unsettled -> 2 left after Monday) -> Queue running low.
+        // Add 6 more (7 total, Monday unsettled -> 6 left) and 1 more (8 total -> 7 left):
+        // Monday's email uses an 8-day threshold so a 7-day queue still warns before next Monday.
         _mailer.Sent.Clear();
         _env.WriteDataFile("weekly-summary.json", "{}");
-        _bank.Add(TeaserFactory.On("2026-10-06", "Q1?", "a1"));
-        _bank.Add(TeaserFactory.On("2026-10-07", "Q2?", "a2"));
+        for (var i = 1; i <= 7; i++)
+        {
+            _bank.Add(TeaserFactory.On($"2026-10-{5 + i:00}", $"Q{i}?", $"a{i}"));
+        }
 
         var lowBody = await SentBody();
         var lowHtml = _mailer.Sent[0].Html!;
 
-        Assert.Contains("WARNING: Queue running low: 2 new days left", lowBody);
+        Assert.Contains("WARNING: Queue running low: 7 new days left", lowBody);
         Assert.Contains("Queue running low:", Visible(lowHtml));
-        Assert.Contains("2 new days left", lowHtml);
+        Assert.Contains("7 new days left", lowHtml);
         Assert.Contains("bgcolor=\"#FDF3DA\"", lowHtml);
 
-        // Add 3 more (6 total, Monday unsettled -> 5 left after Monday) -> healthy, no warning.
+        // Add 1 more (9 total, Monday unsettled -> 8 left after Monday) -> healthy, no warning.
         _mailer.Sent.Clear();
         _env.WriteDataFile("weekly-summary.json", "{}");
-        _bank.Add(TeaserFactory.On("2026-10-08", "Q3?", "a3"));
-        _bank.Add(TeaserFactory.On("2026-10-09", "Q4?", "a4"));
-        _bank.Add(TeaserFactory.On("2026-10-10", "Q5?", "a5"));
+        _bank.Add(TeaserFactory.On("2026-10-13", "Q8?", "a8"));
 
         var okBody = await SentBody();
         var okHtml = _mailer.Sent[0].Html!;
 
         Assert.DoesNotContain("WARNING:", okBody);
-        Assert.Contains("New teasers queued: 5 days", okBody);
+        Assert.Contains("New teasers queued: 8 days", okBody);
         Assert.DoesNotContain("Queue running low:", Visible(okHtml));
         Assert.DoesNotContain("Queue empty:", Visible(okHtml));
     }

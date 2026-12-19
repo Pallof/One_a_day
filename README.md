@@ -129,10 +129,10 @@ First time:
    ```
 4. Deploy as one machine. Without `--ha=false`, Fly adds a spare, and the data files
    assume a single writer. On a brand-new empty disk, `deploy/start.sh` waits for
-   `teasers.json` before starting the app, so skip the smoke check on that very first deploy
-   (or upload `teasers.json` from a second terminal while it waits):
+   `teasers.json` before starting the app, so pass `--detach` on that very first deploy
+   so `fly deploy` doesn't wait for `[checks.alive]` before step 5:
    ```bash
-   fly deploy --ha=false --smoke-checks=false
+   fly deploy --ha=false --detach
    ```
 5. Upload the question bank. On a new disk the machine waits for it before starting:
    ```bash
@@ -339,7 +339,7 @@ Before deploying publicly:
 Ideas after that:
 - [x] Streaks (PRD 12, 2026-12-07)
 - [x] A share button: "Challenge a friend" after the daily challenge and 24 Blitz (PRD 12 and 07, 2026-12-09)
-- [x] A "queue is running dry" warning when fewer than 5 new teasers remain ahead (shown in `/admin` and Monday's weekly summary email)
+- [x] A "queue is running dry" warning when the upcoming queue runs low (fewer than 5 new days in `/admin`, fewer than 8 new days in Monday's weekly summary email)
 - [ ] Bulk import so a week of teasers can be added at once
 
 ---

@@ -6,16 +6,26 @@ namespace OneADay.Models;
 /// How many consecutive upcoming days starting tomorrow have a new or pinned teaser waiting
 /// before the site falls back to recycling (PRD 13).
 /// </summary>
-public sealed record QueueStatus(int FreshDaysAhead, DateOnly? LastFreshDay)
+public sealed record QueueStatus(
+    int FreshDaysAhead,
+    DateOnly? LastFreshDay,
+    int LowThreshold = QueueStatus.LowThresholdDays)
 {
-    /// <summary>Warn when fewer than this many fresh days remain ahead.</summary>
+    /// <summary>Warn in /admin when fewer than this many fresh days remain ahead.</summary>
     public const int LowThresholdDays = 5;
+
+    /// <summary>
+    /// Warn in Monday's weekly summary when fewer than this many fresh days remain ahead.
+    /// The email only goes out every 7 days, so 5 to 7 days queued would run dry before the
+    /// next Monday's summary arrives.
+    /// </summary>
+    public const int WeeklyEmailLowThresholdDays = 8;
 
     private static readonly CultureInfo C = CultureInfo.InvariantCulture;
 
     public bool IsEmptyTomorrow => FreshDaysAhead == 0;
 
-    public bool IsLow => FreshDaysAhead < LowThresholdDays;
+    public bool IsLow => FreshDaysAhead < LowThreshold;
 
     public string? WarningHeading => !IsLow
         ? null
@@ -39,7 +49,10 @@ public sealed record QueueStatus(int FreshDaysAhead, DateOnly? LastFreshDay)
     /// an older Diabolical puzzle does not break the everyday runway while new non-Diabolical
     /// teasers are still waiting after it.
     /// </summary>
-    public static QueueStatus From(IReadOnlyList<(DateOnly Day, BrainTeaser Teaser)> upcoming, DateOnly today)
+    public static QueueStatus From(
+        IReadOnlyList<(DateOnly Day, BrainTeaser Teaser)> upcoming,
+        DateOnly today,
+        int lowThreshold = LowThresholdDays)
     {
         var covered = upcoming.Select(entry => entry.Day).ToHashSet();
         var lastNonDiabolicalDay = upcoming
@@ -68,6 +81,6 @@ public sealed record QueueStatus(int FreshDaysAhead, DateOnly? LastFreshDay)
             break;
         }
 
-        return new QueueStatus(freshDays, lastFreshDay);
+        return new QueueStatus(freshDays, lastFreshDay, lowThreshold);
     }
 }

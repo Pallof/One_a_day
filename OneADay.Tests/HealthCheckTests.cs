@@ -85,8 +85,13 @@ public class HealthCheckTests
         await app.StopAsync();
     }
 
-    [Fact]
-    public async Task Direct_public_health_requests_with_proxy_headers_stay_blocked_and_count_as_turned_away()
+    [Theory]
+    [InlineData("Fly-Client-IP", "203.0.113.9")]
+    [InlineData("X-Forwarded-For", "203.0.113.9")]
+    [InlineData("CF-Connecting-IP", "203.0.113.9")]
+    [InlineData(CloudflareLock.HeaderName, "wrong-secret")]
+    public async Task Direct_public_health_requests_with_proxy_or_wrong_secret_headers_stay_blocked_and_count_as_turned_away(
+        string headerName, string headerValue)
     {
         // A direct flood to stumpty.fly.dev/health arrives via fly-proxy (which stamps Fly-Client-IP
         // and X-Forwarded-For) without Cloudflare's secret. It must get 403 and count as TurnedAway.
@@ -95,7 +100,7 @@ public class HealthCheckTests
         using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = address };
 
         using var viaFlyProxy = new HttpRequestMessage(HttpMethod.Get, "/health");
-        viaFlyProxy.Headers.TryAddWithoutValidation("Fly-Client-IP", "203.0.113.9");
+        viaFlyProxy.Headers.TryAddWithoutValidation(headerName, headerValue);
         using var blocked = await http.SendAsync(viaFlyProxy);
         Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
         Assert.Empty(await blocked.Content.ReadAsStringAsync());

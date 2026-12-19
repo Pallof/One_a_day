@@ -58,7 +58,7 @@ public static class HealthCheck
 
             if (!HttpMethods.IsHead(context.Request.Method))
             {
-                await context.Response.Body.WriteAsync(OkBody);
+                await context.Response.Body.WriteAsync(OkBody, context.RequestAborted);
             }
         });
 

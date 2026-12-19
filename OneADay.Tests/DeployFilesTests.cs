@@ -174,14 +174,22 @@ public class DeployFilesTests
     }
 
     [Fact]
-    public void Fly_defines_an_HTTP_health_check_on_health()
+    public void Fly_defines_a_top_level_HTTP_health_check_on_health_without_service_routing_cutout()
     {
-        var checks = File.ReadAllLines(Path.Combine(FindRepoRoot(), "fly.toml"))
+        var lines = File.ReadAllLines(Path.Combine(FindRepoRoot(), "fly.toml"))
             .Select(line => line.Trim())
-            .SkipWhile(line => line != "[[http_service.checks]]")
+            .ToList();
+
+        // Top-level [checks.alive] verifies health without pulling this single machine out of
+        // Fly's traffic routing during a brief slow spell.
+        Assert.DoesNotContain("[[http_service.checks]]", lines);
+        var checks = lines
+            .SkipWhile(line => line != "[checks.alive]")
             .Skip(1)
             .TakeWhile(line => !line.StartsWith('['));
 
+        Assert.Contains("type = \"http\"", checks);
+        Assert.Contains("port = 8080", checks);
         Assert.Contains("path = \"/health\"", checks);
         Assert.Contains("method = \"GET\"", checks);
     }
@@ -223,6 +231,28 @@ public class DeployFilesTests
         Assert.Equal(Bank(Q1), run.Live("teasers.json.prev"));
         Assert.Equal("new-bytes", run.Live("teaser-images/fresh.png"));
         Assert.Contains("apps restart", run.AllCalls());
+    }
+
+    [Fact]
+    public void Publish_bank_uploads_multiple_new_pictures_even_when_fly_drains_stdin()
+    {
+        // Real `fly ssh` inherits stdin and can swallow remaining lines of a `while read` loop.
+        // The fake fly drains stdin on every ssh call; both pictures must still land on the live disk.
+        var q3 = """{ "Id": "33333333-3333-3333-3333-333333333333", "Date": "2026-10-08", "Question": "Q3?", "Answer": "a3", "ImageFileName": "second.png" }""";
+        using var run = new PublishRun(liveBank: Bank(Q1), liveImages: new() { ["existing.png"] = "old-bytes" }, drainStdin: true);
+        run.WriteImage("existing.png", "old-bytes");
+        run.WriteImage("fresh.png", "first-new-bytes");
+        run.WriteImage("second.png", "second-new-bytes");
+        run.WriteBank(Bank(Q1, Q2, q3));
+
+        var exit = run.Start(out var stdout, out var stderr);
+
+        Assert.Equal(0, exit);
+        Assert.Equal("", stderr);
+        Assert.Contains("Published 3 teasers (2 new pictures)", stdout);
+        Assert.Equal("first-new-bytes", run.Live("teaser-images/fresh.png"));
+        Assert.Equal("second-new-bytes", run.Live("teaser-images/second.png"));
+        Assert.Empty(run.OrphanUploads());
     }
 
     [Fact]
@@ -312,19 +342,38 @@ public class DeployFilesTests
     }
 
     [Fact]
-    public void Publish_bank_supports_dry_run_no_restart_and_rejects_unknown_flags()
+    public void Publish_bank_first_publish_refuses_if_live_bank_exists_despite_sftp_get_failure()
+    {
+        // A transient `fly ssh sftp get` failure with --first-publish must still verify the live
+        // file truly does not exist, rather than overwriting an existing production bank.
+        using var run = new PublishRun(liveBank: Bank(Q1, Q2), failSftpGet: true);
+        run.WriteBank(Bank(Plain1));
+
+        var exit = run.Start(out _, out var stderr, "--first-publish");
+
+        Assert.NotEqual(0, exit);
+        Assert.Contains("Cannot use --first-publish", stderr);
+        Assert.Equal(Bank(Q1, Q2), run.Live("teasers.json"));
+        Assert.Empty(run.PutCalls());
+    }
+
+    [Fact]
+    public void Publish_bank_supports_dry_run_without_lock_no_restart_and_rejects_unknown_flags()
     {
         using var run = new PublishRun(liveBank: Bank(Plain1));
         run.WriteBank(Bank(Plain1));
+        // Dry run is offline/read-only and must succeed even while another publish holds the lock.
+        run.HoldLock(Path.Combine("OneADay", "App_Data", ".publish-bank.lock"));
 
         Assert.Equal(0, run.Start(out var dryOut, out _, "--dry-run"));
-        Assert.Contains("Dry run OK: 1 teasers", dryOut);
+        Assert.Contains("Dry run OK: 1 teaser, 0 referenced pictures", dryOut);
         Assert.Empty(run.AllCalls());
 
         Assert.NotEqual(0, run.Start(out _, out var badErr, "--bogus"));
         Assert.Contains("Unknown option: --bogus", badErr);
         Assert.Empty(run.AllCalls());
 
+        run.ReleaseLock(Path.Combine("OneADay", "App_Data", ".publish-bank.lock"));
         Assert.Equal(0, run.Start(out var noRestartOut, out _, "--no-restart"));
         Assert.Contains("Restart skipped (--no-restart)", noRestartOut);
         Assert.DoesNotContain("apps restart", run.AllCalls());
@@ -365,13 +414,39 @@ public class DeployFilesTests
         Assert.Contains("The live bank changed while this was publishing", stderr);
         Assert.Equal(PublishRun.OtherPublish, run.Live("teasers.json"));
         Assert.DoesNotContain("apps restart", run.AllCalls());
+        Assert.Empty(run.OrphanUploads());
+    }
+
+    [Fact]
+    public void Publish_bank_aborts_swap_and_cleans_up_when_backup_copy_fails()
+    {
+        using var run = new PublishRun(liveBank: Bank(Plain1), failBackupCopy: true);
+        run.WriteBank(Bank(Plain1, Q2.Replace(", \"ImageFileName\": \"fresh.png\"", "")));
+
+        var exit = run.Start(out _, out var stderr);
+
+        Assert.NotEqual(0, exit);
+        Assert.Contains("Backup or swap failed", stderr);
+        Assert.Equal(Bank(Plain1), run.Live("teasers.json"));
+        Assert.DoesNotContain("apps restart", run.AllCalls());
+        Assert.Empty(run.OrphanUploads());
     }
 
     [Theory]
     [InlineData("[]", "non-empty JSON array")]
     [InlineData("[{\"Id\":\"not-a-guid\",\"Date\":\"2026-10-06\",\"Question\":\"Q?\",\"Answer\":\"A\"}]", "invalid Guid")]
+    [InlineData("[{\"Id\":\"11111111111111111111111111111111\",\"Date\":\"2026-10-06\",\"Question\":\"Q?\",\"Answer\":\"A\"}]", "invalid Guid")]
+    [InlineData("[{\"Id\":\"{11111111-1111-1111-1111-111111111111}\",\"Date\":\"2026-10-06\",\"Question\":\"Q?\",\"Answer\":\"A\"}]", "invalid Guid")]
     [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"10/06/2026\",\"Question\":\"Q?\",\"Answer\":\"A\"}]", "invalid Date")]
+    [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"20300101\",\"Question\":\"Q?\",\"Answer\":\"A\"}]", "invalid Date")]
+    [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-W41-2\",\"Question\":\"Q?\",\"Answer\":\"A\"}]", "invalid Date")]
     [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Difficulty\":\"Impossible\",\"Question\":\"Q?\",\"Answer\":\"A\"}]", "invalid Difficulty")]
+    [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Difficulty\":null,\"Question\":\"Q?\",\"Answer\":\"A\"}]", "invalid Difficulty")]
+    [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Difficulty\":\"\",\"Question\":\"Q?\",\"Answer\":\"A\"}]", "invalid Difficulty")]
+    [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Pinned\":null,\"Question\":\"Q?\",\"Answer\":\"A\"}]", "Pinned must be true or false")]
+    [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Tags\":null,\"Question\":\"Q?\",\"Answer\":\"A\"}]", "Tags must be a list of strings")]
+    [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Hint\":42,\"Question\":\"Q?\",\"Answer\":\"A\"}]", "Hint must be a string or null")]
+    [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"NotAccepted\":[\"a\",\"b\"],\"Question\":\"Q?\",\"Answer\":\"A\"}]", "NotAccepted must be a string or null")]
     [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Question\":\"Q1?\",\"Answer\":\"A\"},{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-07\",\"Question\":\"Q2?\",\"Answer\":\"A\"}]", "duplicate Id")]
     [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Question\":\"Q?\",\"Answer\":\"A\",\"ImageFileName\":\"-dash.png\"}]", "unsafe ImageFileName")]
     [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Question\":\"Q?\",\"Answer\":\"A\",\"ImageFileName\":\"../escape.png\"}]", "unsafe ImageFileName")]
@@ -464,13 +539,14 @@ public class DeployFilesTests
         using var run = new PublishRun(liveBank: Bank(Plain1), inWorktree: true, slowFly: true);
         run.WriteBank(Bank(Plain1));
 
-        run.StartAndTerminateOnLock();
+        var exitCode = run.StartAndTerminateInFlightFly();
 
+        Assert.Equal(143, exitCode);
         Assert.False(run.MainCheckoutLockExists, "SIGTERM left the shared publish lock behind.");
     }
 
     [Fact]
-    public void Publish_bank_aborts_swap_on_checksum_mismatch()
+    public void Publish_bank_aborts_swap_and_cleans_up_on_checksum_mismatch()
     {
         using var run = new PublishRun(liveBank: Bank(Plain1), corruptUpload: true);
         run.WriteBank(Bank(Plain1, Q2.Replace(", \"ImageFileName\": \"fresh.png\"", "")));
@@ -482,6 +558,23 @@ public class DeployFilesTests
         Assert.DoesNotContain(run.AllCalls(), line => line.Contains("mv /app/App_Data/teasers.json.uploading."));
         Assert.DoesNotContain("apps restart", run.AllCalls());
         Assert.Equal(Bank(Plain1), run.Live("teasers.json"));
+        Assert.Empty(run.OrphanUploads());
+    }
+
+    [Fact]
+    public void Publish_bank_aborts_and_cleans_up_on_picture_checksum_mismatch()
+    {
+        using var run = new PublishRun(liveBank: Bank(Q1), liveImages: new() { ["existing.png"] = "old-bytes" }, corruptImageUpload: true);
+        run.WriteImage("existing.png", "old-bytes");
+        run.WriteImage("fresh.png", "new-bytes");
+        run.WriteBank(Bank(Q1, Q2));
+
+        var exit = run.Start(out _, out var stderr);
+
+        Assert.NotEqual(0, exit);
+        Assert.Contains("Checksum mismatch after uploading picture fresh.png", stderr);
+        Assert.Equal(Bank(Q1), run.Live("teasers.json"));
+        Assert.Empty(run.OrphanUploads());
     }
 
     /// <summary>
@@ -501,13 +594,16 @@ public class DeployFilesTests
         private string Log => Path.Combine(_root, "fly-calls.log");
         private string PutLog => Path.Combine(_root, "fly-puts.log");
         private string LockSeen => Path.Combine(_root, "lock-seen");
+        private string FlyStarted => Path.Combine(_root, "fly-started");
         private string MainLock => Path.Combine(_root, "main", ".git", "publish-bank.lock");
         private string AppData => Path.Combine(_folder, "OneADay", "App_Data");
         private string ImagesDir => Path.Combine(AppData, "teaser-images");
 
         public PublishRun(string? liveBank, Dictionary<string, string>? liveImages = null, bool corruptUpload = false,
-                          bool liveChangesDuringUpload = false, bool inWorktree = false, bool recordLock = false,
-                          bool extraConsoleBanner = false, bool failConsole = false, bool slowFly = false)
+                          bool corruptImageUpload = false, bool liveChangesDuringUpload = false, bool inWorktree = false,
+                          bool recordLock = false, bool extraConsoleBanner = false, bool failConsole = false,
+                          bool failSftpGet = false, bool failBackupCopy = false, bool drainStdin = false,
+                          bool slowFly = false)
         {
             Directory.CreateDirectory(Bin);
             Directory.CreateDirectory(Path.Combine(LiveDir, "teaser-images"));
@@ -528,7 +624,7 @@ public class DeployFilesTests
                 Git(main, "init", "-q");
                 File.WriteAllText(Path.Combine(main, "README.md"), "scratch\n");
                 Git(main, "add", "README.md");
-                Git(main, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "scratch");
+                Git(main, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "scratch");
                 _folder = Path.Combine(_root, "wt");
                 Git(main, "worktree", "add", "-q", _folder);
             }
@@ -547,7 +643,8 @@ public class DeployFilesTests
             var flyScript =
                 "#!/bin/sh\n" +
                 $"echo \"$*\" >> '{Log}'\n" +
-                (slowFly ? "sleep 10\n" : "") +
+                (drainStdin ? "cat >/dev/null\n" : "") +
+                (slowFly ? $"touch '{FlyStarted}'\nexec sleep 10\n" : "") +
                 $"live='{LiveDir}'\n" +
                 "map() { printf '%s' \"$1\" | sed \"s#/app/App_Data#$live#g\"; }\n" +
                 "if [ \"$1 $2 $3\" = \"ssh sftp put\" ]; then\n" +
@@ -560,11 +657,15 @@ public class DeployFilesTests
                 (corruptUpload ? "      printf 'corrupted' > \"$dst\"\n" : "      cp \"$4\" \"$dst\"\n") +
                 (liveChangesDuringUpload ? $"      printf '%s\\n' '{OtherPublish.TrimEnd()}' > \"$live/teasers.json\"\n" : "") +
                 "      ;;\n" +
+                "    */teaser-images/*.uploading.*)\n" +
+                (corruptImageUpload ? "      printf 'corrupted-img' > \"$dst\"\n" : "      cp \"$4\" \"$dst\"\n") +
+                "      ;;\n" +
                 "    *) cp \"$4\" \"$dst\" ;;\n" +
                 "  esac\n" +
                 "  exit 0\n" +
                 "fi\n" +
                 "if [ \"$1 $2 $3\" = \"ssh sftp get\" ]; then\n" +
+                (failSftpGet ? "  echo \"Error: transient wireguard timeout\" >&2; exit 1\n" : "") +
                 "  src=$(map \"$4\")\n" +
                 "  [ -f \"$src\" ] || { echo \"Error: file does not exist\" >&2; exit 1; }\n" +
                 "  [ ! -e \"$5\" ] || { echo \"Error: local file exists\" >&2; exit 1; }\n" +
@@ -573,6 +674,7 @@ public class DeployFilesTests
                 "fi\n" +
                 "if [ \"$1 $2 $3\" = \"ssh console -C\" ]; then\n" +
                 (failConsole ? "  echo \"Error: ssh failed\" >&2; exit 1\n" : "") +
+                (failBackupCopy ? "  case \"$4\" in *'teasers.json.prev'*) echo \"cp: No space left on device\" >&2; exit 1 ;; esac\n" : "") +
                 (extraConsoleBanner ? "  echo 'Update available 0.3.99 -> 0.3.100'\n" : "") +
                 "  out=$(mktemp)\n" +
                 "  set +e\n" +
@@ -590,27 +692,48 @@ public class DeployFilesTests
                 "python3 -c 'import hashlib,sys\nfor p in sys.argv[1:]:\n  print(hashlib.sha256(open(p,\"rb\").read()).hexdigest() + \"  \" + p)' \"$@\"\n");
         }
 
-        public void StartAndTerminateOnLock()
+        public int StartAndTerminateInFlightFly()
         {
-            var start = new System.Diagnostics.ProcessStartInfo("/bin/sh", "deploy/publish-bank.sh")
+            // Run `/bin/sh deploy/publish-bank.sh` as leader of its own process group so `kill -TERM -pgid`
+            // delivers SIGTERM to both the shell and the foreground `fly` child, matching real Ctrl-C/TERM.
+            var start = new System.Diagnostics.ProcessStartInfo("python3")
             {
                 WorkingDirectory = _folder,
                 RedirectStandardError = true,
                 RedirectStandardOutput = true,
             };
+            start.ArgumentList.Add("-c");
+            start.ArgumentList.Add("import os,sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])");
+            start.ArgumentList.Add("/bin/sh");
+            start.ArgumentList.Add("deploy/publish-bank.sh");
             start.Environment["PATH"] = $"{Bin}:/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin";
             start.Environment.Remove("PUBLISH_BANK_LOCK");
+
             using var process = System.Diagnostics.Process.Start(start)!;
+            var outRead = process.StandardOutput.ReadToEndAsync();
+            var errRead = process.StandardError.ReadToEndAsync();
+
             var deadline = DateTime.UtcNow.AddSeconds(5);
-            while (!Directory.Exists(MainLock) && DateTime.UtcNow < deadline)
+            while (!File.Exists(FlyStarted) && DateTime.UtcNow < deadline)
             {
                 Thread.Sleep(20);
             }
-            Assert.True(Directory.Exists(MainLock), "Expected the shared lock to be created before sending SIGTERM.");
-            using var kill = System.Diagnostics.Process.Start("kill", $"-TERM {process.Id}")!;
+            Assert.True(File.Exists(FlyStarted), "Expected fly to start before sending SIGTERM.");
+            Assert.True(Directory.Exists(MainLock), "Expected the shared lock to be held while fly is running.");
+
+            using var kill = System.Diagnostics.Process.Start("kill", $"-TERM -{process.Id}")!;
             kill.WaitForExit(5_000);
-            Assert.True(process.WaitForExit(5_000), "publish-bank.sh did not exit after SIGTERM.");
+            Assert.True(process.WaitForExit(5_000), "publish-bank.sh did not exit promptly after process-group SIGTERM.");
+            _ = outRead.Result;
+            _ = errRead.Result;
+            return process.ExitCode;
         }
+
+        public void ReleaseLock(string relative) => Directory.Delete(Path.Combine(_folder, relative));
+
+        public string[] OrphanUploads() => Directory
+            .EnumerateFiles(LiveDir, "*.uploading.*", SearchOption.AllDirectories)
+            .ToArray();
 
         private void WriteTool(string name, string script)
         {

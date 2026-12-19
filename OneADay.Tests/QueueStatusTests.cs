@@ -103,6 +103,37 @@ public class QueueStatusTests
     }
 
     [Fact]
+    public void Exact_threshold_boundaries_pin_admin_at_five_and_weekly_email_at_eight()
+    {
+        // Admin default threshold is 5: 4 warns, 5 is healthy.
+        var four = Enumerable.Range(1, 4)
+            .Select(offset => (Today.AddDays(offset), Regular(Today.AddDays(offset))))
+            .ToList();
+        var five = Enumerable.Range(1, 5)
+            .Select(offset => (Today.AddDays(offset), Regular(Today.AddDays(offset))))
+            .ToList();
+
+        Assert.True(QueueStatus.From(four, Today).IsLow);
+        Assert.False(QueueStatus.From(five, Today).IsLow);
+
+        // Weekly summary threshold is 8 (sends every 7 days): 7 warns, 8 is healthy.
+        var seven = Enumerable.Range(1, 7)
+            .Select(offset => (Today.AddDays(offset), Regular(Today.AddDays(offset))))
+            .ToList();
+        var eight = Enumerable.Range(1, 8)
+            .Select(offset => (Today.AddDays(offset), Regular(Today.AddDays(offset))))
+            .ToList();
+
+        var sevenStatus = QueueStatus.From(seven, Today, QueueStatus.WeeklyEmailLowThresholdDays);
+        var eightStatus = QueueStatus.From(eight, Today, QueueStatus.WeeklyEmailLowThresholdDays);
+
+        Assert.True(sevenStatus.IsLow);
+        Assert.Contains("7 new days left", sevenStatus.WarningDetail);
+        Assert.False(eightStatus.IsLow);
+        Assert.Null(eightStatus.WarningMessage);
+    }
+
+    [Fact]
     public void Five_or_more_fresh_days_is_healthy_with_no_warning()
     {
         var upcoming = Enumerable.Range(1, QueueStatus.LowThresholdDays)
