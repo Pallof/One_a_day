@@ -35,6 +35,8 @@ public partial class TwentyFour
 
     private readonly Random _random = new();
     private int[] _hand = [];
+    private DateTime _handDealtAt;
+    private int _wrongAttempts;
     private string _expression = string.Empty;
     private string? _message;
     private Tone _tone;
@@ -516,6 +518,8 @@ public partial class TwentyFour
     private void PutOnTable(int[] hand)
     {
         _hand = hand;
+        _handDealtAt = Now;
+        _wrongAttempts = 0;
         // Let "Report an issue" name the hand on screen — this one, not the first dealt.
         OnScreen.SetHand(_hand);
         _expression = string.Empty;
@@ -544,6 +548,13 @@ public partial class TwentyFour
     /// </summary>
     private async Task JudgeAsync(string typed, DateTime now, Fraction? lastCard = null)
     {
+        // Capture the current hand, elapsed time, and prior wrong tries before Blitz deals the next hand.
+        var hand = _hand;
+        var elapsed = now - _handDealtAt;
+        var byCards = lastCard is not null;
+        var wrongAttempts = _wrongAttempts;
+        int? run = null;
+
         var check = TwentyFourGame.Check(typed, _hand);
         _message = check.Message;
 
@@ -552,6 +563,10 @@ public partial class TwentyFour
         // nothing but the time (author's decision, 2026-11-13).
         if (!check.IsCorrect)
         {
+            if (!string.IsNullOrWhiteSpace(typed))
+            {
+                _wrongAttempts++;
+            }
             _state = RoundState.Wrong;
             _tone = Tone.Wrong;
             // The last card shows its value exactly, so the message does too: 8/3, not 2.667.
@@ -573,13 +588,15 @@ public partial class TwentyFour
         {
             _state = RoundState.Solved;
             _tone = Tone.Correct;
-            _message = $"{check.Message} {await ExtendRunAsync()}";
+            var (runMessage, reached) = await ExtendRunAsync();
+            _message = $"{check.Message} {runMessage}";
+            run = reached;
         }
 
         // Submitting is what makes a Twenty Four visitor count; opening the page isn't.
         if (!string.IsNullOrWhiteSpace(typed))
         {
-            await Metrics.TwentyFourAnswerAsync(check.IsCorrect);
+            await Metrics.TwentyFourAnswerAsync(check.IsCorrect, Blitz, elapsed, hand, run, byCards, wrongAttempts);
         }
 
         // Blitz too, each hand (author's request, 2026-12-09; until then only at the end, as it falls
@@ -600,6 +617,8 @@ public partial class TwentyFour
         {
             return;   // disabled in the browser; see Submit
         }
+        var hand = _hand;
+        var elapsed = now - _handDealtAt;
         if (Blitz)
         {
             // Three a game, and once they're gone the button goes out; a pass sent anyway counts
@@ -622,7 +641,7 @@ public partial class TwentyFour
                 ? "Passed. Here's a fresh hand."
                 : $"Passed, ending your run of {ended}. Here's a fresh hand.");
         }
-        await Metrics.TwentyFourPassAsync();
+        await Metrics.TwentyFourPassAsync(Blitz, elapsed, hand);
     }
 
     /// <summary>
@@ -637,6 +656,9 @@ public partial class TwentyFour
         {
             return;   // disabled in the browser; see Submit
         }
+        var hand = _hand;
+        var elapsed = now - _handDealtAt;
+        int? run = null;
 
         var right = !TwentyFourGame.HasSolution(_hand);
         if (Blitz)
@@ -656,7 +678,9 @@ public partial class TwentyFour
             ShowDealtCards();
             _state = RoundState.CalledRight;
             _tone = Tone.Correct;
-            _message = $"Right, these four can't make 24. {await ExtendRunAsync()}";
+            var (runMessage, reached) = await ExtendRunAsync();
+            _message = $"Right, these four can't make 24. {runMessage}";
+            run = reached;
         }
         else
         {
@@ -667,7 +691,7 @@ public partial class TwentyFour
             _message = ended == 0 ? "It could be done." : $"It could be done. Your run of {ended} ends here.";
         }
 
-        await Metrics.TwentyFourImpossibleAsync(right);
+        await Metrics.TwentyFourImpossibleAsync(right, Blitz, elapsed, run, hand);
 
         if (right)
         {
@@ -724,7 +748,7 @@ public partial class TwentyFour
         // playing: that wins nothing that sitting out the clock wouldn't.
         if (BlitzInPlay)
         {
-            EndGame();
+            EndGame(_game!.IsOver(Now) ? BlitzOutcome.TimeUp : BlitzOutcome.Abandoned);
         }
         // A tick already on its way when the page goes would otherwise start the counted-down game,
         // naming a hand nobody can see in reports (cold review, 2026-12-06).

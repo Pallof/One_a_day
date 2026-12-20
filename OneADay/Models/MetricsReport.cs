@@ -49,6 +49,38 @@ public sealed record FunnelRow(
 /// <param name="WithinWeek">Of this day's visitors, the share who had visited in the previous 7 days.</param>
 public sealed record HabitRow(DateOnly Day, VisitorCounts Visitors, Share? NextDayReturn, Share WithinWeek);
 
+/// <summary>One fastest Twenty Four solve in the range: time in ms, the four cards dealt, and the day.</summary>
+public sealed record FastestSolveRow(int Ms, IReadOnlyList<int> Hand, DateOnly Day);
+
+/// <summary>One canonical sorted 4-card hand and how often it was passed or wrongly called impossible.</summary>
+public sealed record HardHandRow(IReadOnlyList<int> Hand, int Passed, int ImpossibleWrong)
+{
+    public int Total => Passed + ImpossibleWrong;
+}
+
+/// <summary>Timing averages, accuracy, input split, attempts, and top fastest solves for one mode of Twenty Four.</summary>
+public sealed record TwentyFourModeReport(
+    int SolvedTimed,
+    double? AverageSolveSeconds,
+    int PassedTimed,
+    double? AveragePassSeconds,
+    int ImpossibleRightTimed,
+    double? AverageImpossibleRightSeconds,
+    int ImpossibleWrongTimed,
+    double? AverageImpossibleWrongSeconds,
+    int ImpossibleTimed,
+    double? AverageImpossibleSeconds,
+    Share SolvedByCards,
+    Share ImpossibleAccuracy,
+    Share FirstTrySolves,
+    double? AverageWrongAttempts,
+    IReadOnlyList<FastestSolveRow> FastestSolves)
+{
+    public static readonly TwentyFourModeReport Empty = new(
+        0, null, 0, null, 0, null, 0, null, 0, null,
+        new Share(0, 0), new Share(0, 0), new Share(0, 0), null, []);
+}
+
 /// <summary>
 /// Admin's Metrics section, worked out from the downloaded totals and the rotation history.
 /// Pure: nothing here reads a file or the clock, so every figure is tested directly.
@@ -69,6 +101,9 @@ public sealed class MetricsReport
     public required Share NextDayReturn { get; init; }
     public required Share WithinWeek { get; init; }
 
+    /// <summary>Browsers that opened Yesterday's solution, per day, added up across the range.</summary>
+    public int YesterdayViews { get; init; }
+
     /// <summary>The list's size at the latest day it was recorded, if ever.</summary>
     public (int Confirmed, int Pending, DateOnly Day)? Subscribers { get; init; }
     public required int Confirmations { get; init; }
@@ -87,6 +122,21 @@ public sealed class MetricsReport
     public int BlitzGames { get; init; }
     public int BlitzPoints { get; init; }
     public int? BlitzBest { get; init; }
+    public int BlitzHands { get; init; }
+    public int BlitzGamesWithHands { get; init; }
+    public int BlitzCompleted { get; init; }
+    public int BlitzEndedEarly { get; init; }
+    public int BlitzAbandoned { get; init; }
+    public int BlitzRestarts { get; init; }
+
+    /// <summary>The longest normal-24 run reached in the range, or null when none was recorded.</summary>
+    public int? LongestRun { get; init; }
+
+    public TwentyFourModeReport NormalTwentyFour { get; init; } = TwentyFourModeReport.Empty;
+    public TwentyFourModeReport BlitzTwentyFour { get; init; } = TwentyFourModeReport.Empty;
+
+    /// <summary>Top hardest canonical 4-card hands across both modes (most passed or wrongly called impossible).</summary>
+    public IReadOnlyList<HardHandRow> HardestHands { get; init; } = [];
 
     /// <summary>
     /// The range's average Blitz score, to one decimal place; null with no game. Rounded first and
@@ -97,6 +147,25 @@ public sealed class MetricsReport
         ? null
         : (Math.Round((double)BlitzPoints / BlitzGames, 1, MidpointRounding.AwayFromZero) + 0.0)
             .ToString("0.#", CultureInfo.InvariantCulture);
+
+    /// <summary>Average hands completed per ended Blitz game (counting only games that recorded hands).</summary>
+    public string? BlitzAverageHands => BlitzGamesWithHands == 0
+        ? null
+        : Math.Round((double)BlitzHands / BlitzGamesWithHands, 1, MidpointRounding.AwayFromZero)
+            .ToString("0.#", CultureInfo.InvariantCulture);
+
+    /// <summary>Formats a duration in seconds as "12.4s" under a minute or "1m 12s" from a minute up.</summary>
+    public static string FormatDuration(double seconds)
+    {
+        var clamped = Math.Max(0, seconds);
+        var tenths = Math.Round(clamped, 1, MidpointRounding.AwayFromZero);
+        if (tenths >= 60)
+        {
+            var whole = (int)Math.Round(clamped, MidpointRounding.AwayFromZero);
+            return string.Create(CultureInfo.InvariantCulture, $"{whole / 60}m {whole % 60:00}s");
+        }
+        return $"{tenths.ToString("0.0", CultureInfo.InvariantCulture)}s";
+    }
 
     public bool IsEmpty => SavedAtUtc is null && Habit.Count == 0;
 
@@ -240,6 +309,7 @@ public sealed class MetricsReport
             VisitorDays = habit.Sum(r => r.Visitors.Total),
             NextDayReturn = new Share(settled.Sum(r => r.NextDayReturn!.Part), settled.Sum(r => r.NextDayReturn!.Whole)),
             WithinWeek = new Share(habit.Sum(r => r.WithinWeek.Part), habit.Sum(r => r.WithinWeek.Whole)),
+            YesterdayViews = inRange.Sum(d => d.Metrics.YesterdayViews),
             Subscribers = latestList,
             Confirmations = inRange.Sum(d => d.Metrics.Subscribers.Confirmations),
             Unsubscribes = inRange.Sum(d => d.Metrics.Subscribers.Unsubscribes),
@@ -251,6 +321,121 @@ public sealed class MetricsReport
             BlitzGames = inRange.Sum(d => d.Metrics.TwentyFour.BlitzGames),
             BlitzPoints = inRange.Sum(d => d.Metrics.TwentyFour.BlitzPoints),
             BlitzBest = inRange.Max(d => d.Metrics.TwentyFour.BlitzBest),
+            BlitzHands = inRange.Sum(d => d.Metrics.TwentyFour.BlitzHands),
+            BlitzGamesWithHands = inRange.Sum(d => d.Metrics.TwentyFour.BlitzGamesWithHands),
+            BlitzCompleted = inRange.Sum(d => d.Metrics.TwentyFour.BlitzCompleted),
+            BlitzEndedEarly = inRange.Sum(d => d.Metrics.TwentyFour.BlitzEndedEarly),
+            BlitzAbandoned = inRange.Sum(d => d.Metrics.TwentyFour.BlitzAbandoned),
+            BlitzRestarts = inRange.Sum(d => d.Metrics.TwentyFour.BlitzRestarts),
+            LongestRun = inRange.Max(d => d.Metrics.TwentyFour.BestRun),
+            NormalTwentyFour = BuildTwentyFourMode(inRange, d => d.TwentyFour.Normal),
+            BlitzTwentyFour = BuildTwentyFourMode(inRange, d => d.TwentyFour.Blitz),
+            HardestHands = BuildHardestHands(inRange),
         };
+    }
+
+    private static TwentyFourModeReport BuildTwentyFourMode(
+        IReadOnlyList<(DateOnly Day, DayMetrics Metrics)> inRange,
+        Func<DayMetrics, TwentyFourTiming?> select)
+    {
+        int solvedTimed = 0, passedTimed = 0, impRightTimed = 0, impWrongTimed = 0;
+        int byCards = 0, byTyping = 0, impRight = 0, impWrong = 0;
+        int solvedWithAttempts = 0, firstTrySolves = 0, wrongAttemptsBeforeSolve = 0;
+        long solveMs = 0, passMs = 0, impRightMs = 0, impWrongMs = 0;
+        var fastest = new List<FastestSolveRow>();
+
+        foreach (var (day, metrics) in inRange)
+        {
+            if (select(metrics) is not { } timing)
+            {
+                continue;
+            }
+            solvedTimed += timing.SolvedTimed;
+            solveMs += timing.SolveTimeMs;
+            passedTimed += timing.PassedTimed;
+            passMs += timing.PassTimeMs;
+            impRightTimed += timing.ImpossibleRightTimed;
+            impRightMs += timing.ImpossibleRightTimeMs;
+            impWrongTimed += timing.ImpossibleWrongTimed;
+            impWrongMs += timing.ImpossibleWrongTimeMs;
+            byCards += timing.SolvedByCards;
+            byTyping += timing.SolvedByTyping;
+            impRight += timing.ImpossibleRight;
+            impWrong += timing.ImpossibleWrong;
+            solvedWithAttempts += timing.SolvedWithAttempts;
+            firstTrySolves += timing.FirstTrySolves;
+            wrongAttemptsBeforeSolve += timing.WrongAttemptsBeforeSolve;
+
+            if (timing.FastestSolves is not null)
+            {
+                foreach (var entry in timing.FastestSolves)
+                {
+                    if (entry.Ms > 0 && entry.Hand is { Length: TwentyFourGame.HandSize })
+                    {
+                        fastest.Add(new FastestSolveRow(entry.Ms, entry.Hand, day));
+                    }
+                }
+            }
+        }
+
+        static double? AverageSeconds(long totalMs, int count) => count == 0 ? null : totalMs / 1000.0 / count;
+
+        var impTimed = impRightTimed + impWrongTimed;
+        var impMs = impRightMs + impWrongMs;
+        var topFastest = fastest
+            .OrderBy(f => f.Ms)
+            .ThenBy(f => f.Day)
+            .Take(MetricsStore.FastestHandsCount)
+            .ToList();
+
+        return new TwentyFourModeReport(
+            SolvedTimed: solvedTimed,
+            AverageSolveSeconds: AverageSeconds(solveMs, solvedTimed),
+            PassedTimed: passedTimed,
+            AveragePassSeconds: AverageSeconds(passMs, passedTimed),
+            ImpossibleRightTimed: impRightTimed,
+            AverageImpossibleRightSeconds: AverageSeconds(impRightMs, impRightTimed),
+            ImpossibleWrongTimed: impWrongTimed,
+            AverageImpossibleWrongSeconds: AverageSeconds(impWrongMs, impWrongTimed),
+            ImpossibleTimed: impTimed,
+            AverageImpossibleSeconds: AverageSeconds(impMs, impTimed),
+            SolvedByCards: new Share(byCards, byCards + byTyping),
+            ImpossibleAccuracy: new Share(impRight, impRight + impWrong),
+            FirstTrySolves: new Share(firstTrySolves, solvedWithAttempts),
+            AverageWrongAttempts: solvedWithAttempts == 0 ? null : (double)wrongAttemptsBeforeSolve / solvedWithAttempts,
+            FastestSolves: topFastest);
+    }
+
+    private static List<HardHandRow> BuildHardestHands(IReadOnlyList<(DateOnly Day, DayMetrics Metrics)> inRange)
+    {
+        var totals = new Dictionary<(int, int, int, int), (int Passed, int Wrong)>();
+        foreach (var (_, metrics) in inRange)
+        {
+            if (metrics.TwentyFour.HardHands is null)
+            {
+                continue;
+            }
+            foreach (var entry in metrics.TwentyFour.HardHands)
+            {
+                if (entry.Hand is not { Length: TwentyFourGame.HandSize } || (entry.Passed <= 0 && entry.ImpossibleWrong <= 0))
+                {
+                    continue;
+                }
+                var sorted = (int[])entry.Hand.Clone();
+                Array.Sort(sorted);
+                var key = (sorted[0], sorted[1], sorted[2], sorted[3]);
+                var current = totals.GetValueOrDefault(key);
+                totals[key] = (current.Passed + Math.Max(0, entry.Passed),
+                               current.Wrong + Math.Max(0, entry.ImpossibleWrong));
+            }
+        }
+
+        return totals
+            .Select(kv => new HardHandRow([kv.Key.Item1, kv.Key.Item2, kv.Key.Item3, kv.Key.Item4], kv.Value.Passed, kv.Value.Wrong))
+            .OrderByDescending(h => h.Total)
+            .ThenByDescending(h => h.ImpossibleWrong)
+            .ThenBy(h => h.Hand[0]).ThenBy(h => h.Hand[1]).ThenBy(h => h.Hand[2]).ThenBy(h => h.Hand[3])
+            .Take(MetricsStore.FastestHandsCount)
+            .ToList();
     }
 }

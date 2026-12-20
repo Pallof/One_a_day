@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using OneADay.Models;
+using OneADay.Services;
 
 namespace OneADay.Components.Pages;
 
@@ -111,6 +112,7 @@ public partial class TwentyFour
             return;
         }
         StopGame();
+        Metrics.BlitzRestart();
         _game = null;
         _gameEnded = false;
         StartCountdown();
@@ -127,7 +129,7 @@ public partial class TwentyFour
             return;
         }
         _endedEarly = true;
-        await FinishGameAsync();
+        await FinishGameAsync(BlitzOutcome.EndedEarly);
         _focusGo = true;   // End game has gone with the game: Play again, where it was pressed
     }
 
@@ -190,15 +192,15 @@ public partial class TwentyFour
         }
         if (!_gameEnded)
         {
-            await FinishGameAsync();
+            await FinishGameAsync(BlitzOutcome.TimeUp);
         }
         return true;
     }
 
     /// <summary>The game ends, by the clock or End game: the score shown, then confetti for one above zero.</summary>
-    private async Task FinishGameAsync()
+    private async Task FinishGameAsync(BlitzOutcome outcome)
     {
-        EndGame();
+        EndGame(outcome);
         // The score first: from the ticker nothing redraws until this returns, and the confetti
         // waits on the browser (cold review, 2026-11-16).
         StateHasChanged();
@@ -212,13 +214,13 @@ public partial class TwentyFour
     /// The Blitz game is over: the clock stops, the hand leaves the table, and the score goes on
     /// the board, if this browser has a player and the score is 1 or more.
     /// </summary>
-    private void EndGame()
+    private void EndGame(BlitzOutcome outcome)
     {
         _gameEnded = true;
         // Every game that ends ends here exactly once, so this is where it's counted for admin and
         // the weekly summary (PRD 16), whatever the score and whether or not it makes the board.
         // A restarted game doesn't end; it's thrown away (see Restart).
-        Metrics.BlitzGame(_game!.Score);
+        Metrics.BlitzGame(_game!.Score, _game.HandsPlayed, outcome);
         StopGame();
         if (_player is { } player)
         {

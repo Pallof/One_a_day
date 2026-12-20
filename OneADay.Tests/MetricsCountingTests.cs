@@ -233,4 +233,41 @@ public class MetricsCountingTests : IDisposable
         Assert.Equal((1, 2), (On(Day).TwentyFour.ImpossibleRight, On(Day).TwentyFour.ImpossibleWrong));
         Assert.Equal((0, 0), (On(Day).TwentyFour.HandsSolved, On(Day).TwentyFour.HandsPassed));
     }
+
+    [Fact]
+    public async Task Yesterday_solution_views_count_once_per_browser_per_day_without_counting_as_a_visitor()
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            await Visit(Day).YesterdaySeenAsync();
+        }
+        await Visit(Day.AddDays(1)).YesterdaySeenAsync();
+
+        Assert.Equal(1, On(Day).YesterdayViews);
+        Assert.Equal(0, On(Day).Visitors.Total);
+        Assert.Equal(1, On(Day.AddDays(1)).YesterdayViews);
+        Assert.Equal(0, On(Day.AddDays(1)).Visitors.Total);
+    }
+
+    [Fact]
+    public async Task Yesterday_solution_with_no_live_connection_counts_nothing()
+    {
+        _browser.FailWith = new InvalidOperationException("JavaScript interop calls cannot be issued at this time.");
+
+        await Visit(Day).YesterdaySeenAsync();
+
+        Assert.Empty(_store.Read().Days);
+    }
+
+    [Fact]
+    public void Yesterday_note_dated_after_today_does_not_recount_or_regress()
+    {
+        var future = Day.AddDays(1);
+        var note = new BrowserNote { SawYesterday = future };
+
+        var (next, counted) = note.SeeYesterday(Day);
+
+        Assert.False(counted);
+        Assert.Equal(future, next.SawYesterday);
+    }
 }

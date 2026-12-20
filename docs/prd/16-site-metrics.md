@@ -127,10 +127,24 @@ its data is. For the headline numbers, the Monday email (requirements 22–29) n
     one answer, or called a hand impossible, that day), **hands solved**, **hands passed**, and hands
     **called impossible**, rightly and wrongly apart (from 2026-10-29). Passing is a hand but not a
     submission, so it makes no player and no visitor. A right call isn't counted as a hand solved.
-    24 Blitz hands count here with the normal game's. **24 Blitz games** are counted too *(from
-    2026-12-05, the author's request)*: each game once, when it ends, at 5:00 or when its page goes,
-    with its score added to the day's points and kept as the day's best if it beats it. A score below
-    zero counts like any other. No browser note is needed: a game starts with Go, in a live page.
+    24 Blitz hands count in those combined totals with the normal game's. **24 Blitz games** are
+    counted too *(from 2026-12-05, the author's request)*: each game once, when it ends, at 5:00 or
+    when its page goes, with its score added to the day's points, kept as the day's best if it beats
+    it, its completed hand count added for average hands per game, and its outcome tracked (full
+    5:00, ended early, or left tab mid-game), alongside mid-game restarts *(from 2026-12-19)*. A
+    score below zero counts like any other. No browser note is needed: a game starts with Go, in a
+    live page. **Per-mode detail, timings, and fastest hands** *(from 2026-12-19, the author's
+    request)* are kept separately for **Normal 24** and **24 Blitz**: elapsed time from deal to
+    solve, to Pass, and to Impossible (rightly and wrongly apart), the day's top 5 fastest
+    individual solves with their four dealt cards, the day's longest normal-24 run, solves by
+    combining cards vs typing, first-try solve rate and wrong attempts before solving, and per-mode
+    Impossible accuracy. **Hardest hands** are tracked across both modes combined as canonical
+    sorted four-card hands passed or wrongly called impossible (capped at the top 25 per day so
+    Pass spam cannot bloat `metrics.json`). Hands over 5 minutes are excluded from timing averages
+    and fastest solves so idle tabs do not skew them.
+10a. **Yesterday's solution views** *(from 2026-12-19)* — live browsers that opened `/yesterday`
+     when a previous challenge exists, counted once per browser per Pacific day via the browser note.
+     Opening `/yesterday` alone does not count as a daily visitor (requirement 6).
 
 The existing per-puzzle stats (every answer submitted, and how many were right) stay as they are.
 
@@ -155,9 +169,18 @@ The existing per-puzzle stats (every answer submitted, and how many were right) 
     next-day rate is exact because "back from yesterday" can only mean yesterday's visitors.
 15. **Subscribers**: the latest list size and its date, and confirmations and unsubscribes in the
     range.
-16. **Twenty Four**: players (per day, added up), hands solved and passed, and hands called
-    impossible rightly and wrongly, in the range; then 24 Blitz games, the best score and the
-    average score, or "None yet" with no game.
+16. **Twenty Four**: players (per day, added up), hands solved and passed, hands called impossible
+    rightly and wrongly, and longest normal run in the range; then **Normal 24** and **24 Blitz**
+    side by side, each with card-combining vs typing solve share, first-try solve rate and average
+    wrong attempts before solving, Impossible accuracy, average solve time, average time to
+    Impossible (overall, rightly, and wrongly), average time to Pass, and the top 5 fastest
+    individual solves with their four cards and day, plus 24 Blitz games, outcomes (full 5:00,
+    ended early, left tab, restarts), best score, average score, and average hands per game (or
+    "None yet" where nothing is recorded), followed by the top 5 hardest canonical four-card hands
+    (most passed or wrongly called impossible). Averages and shares from fewer than 20 hands carry
+    the "too few to judge" tag. Yesterday's solution views appear in the Visitors tiles. These
+    detailed 24 metrics and Yesterday views stay in admin only so the Monday summary email stays
+    concise.
 17. **Every percentage shows its count beside it** (*"58% · 7 of 12"*). Below 20 browsers, a
     figure is marked **too few to judge** — at that size, one browser moves it by five points.
 18. Plain bars drawn with CSS, no chart library — the project keeps its no-packages rule.

@@ -182,12 +182,14 @@ public class MetricsStoreTests : IDisposable
         store.RecordVisit(Day, VisitKind.BackWithinWeek);
         store.RecordPuzzleSeen(Day, puzzle);
         store.RecordAnswer(Day, puzzle, new AnswerCounts(true, true, 4));
+        store.RecordYesterdayView(Day);
         store.RecordTwentyFourPlayer(Day);
-        store.RecordTwentyFourHand(Day, solved: true);
-        store.RecordTwentyFourHand(Day, solved: false);
-        store.RecordImpossibleCall(Day, right: true);
-        store.RecordImpossibleCall(Day, right: false);
-        store.RecordBlitzGame(Day, 4);
+        store.RecordTwentyFourHand(Day, solved: true, blitz: false, elapsed: TimeSpan.FromSeconds(4.2), hand: [6, 4, 1, 1], run: 3, byCards: true, wrongAttempts: 1);
+        store.RecordTwentyFourHand(Day, solved: false, blitz: true, elapsed: TimeSpan.FromSeconds(12), hand: [8, 3, 8, 3]);
+        store.RecordImpossibleCall(Day, right: true, blitz: false, elapsed: TimeSpan.FromSeconds(18), run: 4, hand: [1, 1, 1, 1]);
+        store.RecordImpossibleCall(Day, right: false, blitz: true, elapsed: TimeSpan.FromSeconds(9), hand: [3, 8, 3, 8]);
+        store.RecordBlitzGame(Day, 4, handsPlayed: 7, outcome: BlitzOutcome.TimeUp);
+        store.RecordBlitzRestart(Day);
         store.RecordConfirmation(Day);
         store.RecordUnsubscribe(Day);
         store.SetSubscriberTotals(Day, 5, 2);
@@ -196,9 +198,14 @@ public class MetricsStoreTests : IDisposable
         var known = new HashSet<string>
         {
             "SavedAtUtc", "Days", "Visitors", "New", "BackFromYesterday", "BackWithinWeek",
-            "BackAfterLonger", "Puzzles", "Saw", "Tried", "Solved", "SolvedIn", "SolveAttempts",
+            "BackAfterLonger", "YesterdayViews", "Puzzles", "Saw", "Tried", "Solved", "SolvedIn", "SolveAttempts",
             "TwentyFour", "Players", "HandsSolved", "HandsPassed", "ImpossibleRight", "ImpossibleWrong",
-            "BlitzGames", "BlitzPoints", "BlitzBest",
+            "BlitzGames", "BlitzPoints", "BlitzBest", "BlitzHands", "BlitzGamesWithHands",
+            "BlitzCompleted", "BlitzEndedEarly", "BlitzAbandoned", "BlitzRestarts", "BestRun",
+            "Normal", "Blitz", "SolvedTimed", "SolveTimeMs", "PassedTimed", "PassTimeMs",
+            "ImpossibleRightTimed", "ImpossibleRightTimeMs", "ImpossibleWrongTimed", "ImpossibleWrongTimeMs",
+            "SolvedByCards", "SolvedByTyping", "SolvedWithAttempts", "FirstTrySolves", "WrongAttemptsBeforeSolve",
+            "FastestSolves", "Ms", "Hand", "HardHands", "Passed",
             "Subscribers", "Confirmed",
             "Pending", "Confirmations", "Unsubscribes",
         };
@@ -233,6 +240,188 @@ public class MetricsStoreTests : IDisposable
 
         using var json = JsonDocument.Parse(File.ReadAllText(MetricsFile));
         Check(json.RootElement);
+    }
+
+    [Fact]
+    public void Twenty_four_timings_split_modes_keep_top_five_fastest_and_ignore_afk_outliers()
+    {
+        using (var store = _env.NewMetricsStore())
+        {
+            var hand = new[] { 6, 4, 1, 1 };
+            store.RecordTwentyFourHand(Day, solved: true, blitz: false, TimeSpan.FromSeconds(12), hand, run: 2);
+            hand[0] = 9;   // mutating caller's array must not alter the saved fastest hand
+            store.RecordTwentyFourHand(Day, solved: true, blitz: false, TimeSpan.FromSeconds(2.5), [3, 3, 8, 8], run: 3);
+            store.RecordTwentyFourHand(Day, solved: true, blitz: false, TimeSpan.FromSeconds(8), [4, 6, 1, 1], run: 4);
+            store.RecordTwentyFourHand(Day, solved: true, blitz: false, TimeSpan.FromSeconds(5), [2, 3, 4, 1], run: 5);
+            store.RecordTwentyFourHand(Day, solved: true, blitz: false, TimeSpan.FromSeconds(19), [8, 3, 1, 1], run: 6);
+            store.RecordTwentyFourHand(Day, solved: true, blitz: false, TimeSpan.FromMinutes(5), [1, 2, 3, 4], run: 7);   // exact 5m boundary counts
+            store.RecordTwentyFourHand(Day, solved: true, blitz: false, TimeSpan.FromMinutes(5).Add(TimeSpan.FromMilliseconds(1)), [5, 5, 5, 1], run: 8);   // AFK excluded from timing
+            store.RecordTwentyFourHand(Day, solved: true, blitz: false, TimeSpan.Zero, [6, 6, 6, 6], run: 1);   // zero elapsed excluded from timing
+
+            store.RecordTwentyFourHand(Day, solved: true, blitz: true, TimeSpan.FromSeconds(1.8), [6, 6, 6, 6], run: 99);   // blitz must not change BestRun
+            store.RecordTwentyFourHand(Day, solved: false, blitz: false, TimeSpan.FromSeconds(25));
+            store.RecordTwentyFourHand(Day, solved: false, blitz: false, TimeSpan.FromMinutes(8));   // AFK pass excluded
+            store.RecordImpossibleCall(Day, right: true, blitz: false, TimeSpan.FromSeconds(20), run: 9);
+            store.RecordImpossibleCall(Day, right: false, blitz: true, TimeSpan.FromSeconds(7));
+            store.RecordBlitzGame(Day, score: 5, handsPlayed: 9);
+        }
+
+        var tf = _env.NewMetricsStore().Read().Days[MetricsData.Key(Day)].TwentyFour;
+
+        Assert.Equal(9, tf.HandsSolved);
+        Assert.Equal(2, tf.HandsPassed);
+        Assert.Equal(9, tf.BestRun);   // right impossible call extended normal run; blitz run 99 ignored
+        Assert.Equal((1, 1, 9), (tf.BlitzGames, tf.BlitzGamesWithHands, tf.BlitzHands));
+
+        Assert.Equal(6, tf.Normal.SolvedTimed);
+        Assert.Equal(12_000 + 2_500 + 8_000 + 5_000 + 19_000 + 300_000, tf.Normal.SolveTimeMs);
+        Assert.Equal(1, tf.Normal.PassedTimed);
+        Assert.Equal(25_000, tf.Normal.PassTimeMs);
+        Assert.Equal((1, 20_000L, 0, 0L), (tf.Normal.ImpossibleRightTimed, tf.Normal.ImpossibleRightTimeMs,
+            tf.Normal.ImpossibleWrongTimed, tf.Normal.ImpossibleWrongTimeMs));
+
+        Assert.Equal(new[] { 2_500, 5_000, 8_000, 12_000, 19_000 }, tf.Normal.FastestSolves.Select(f => f.Ms));
+        Assert.Equal(new[] { 6, 4, 1, 1 }, tf.Normal.FastestSolves[3].Hand);
+
+        Assert.Equal(1, tf.Blitz.SolvedTimed);
+        Assert.Equal(1_800, tf.Blitz.SolveTimeMs);
+        Assert.Equal(new[] { 1_800 }, tf.Blitz.FastestSolves.Select(f => f.Ms));
+        Assert.Equal((0, 0L, 1, 7_000L), (tf.Blitz.ImpossibleRightTimed, tf.Blitz.ImpossibleRightTimeMs,
+            tf.Blitz.ImpossibleWrongTimed, tf.Blitz.ImpossibleWrongTimeMs));
+    }
+
+    [Fact]
+    public void Legacy_metrics_json_without_twenty_four_timings_loads_cleanly()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(MetricsFile)!);
+        File.WriteAllText(MetricsFile, """
+            {
+              "Days": {
+                "2026-12-10": {
+                  "TwentyFour": {
+                    "Players": 3,
+                    "HandsSolved": 12,
+                    "HandsPassed": 2,
+                    "ImpossibleRight": 1,
+                    "ImpossibleWrong": 1,
+                    "BlitzGames": 2,
+                    "BlitzPoints": 9,
+                    "BlitzBest": 6
+                  }
+                }
+              }
+            }
+            """);
+
+        var tf = _env.NewMetricsStore().Read().Days["2026-12-10"].TwentyFour;
+
+        Assert.Equal((2, 9, (int?)6, 0, 0), (tf.BlitzGames, tf.BlitzPoints, tf.BlitzBest, tf.BlitzHands, tf.BlitzGamesWithHands));
+        Assert.Null(tf.BestRun);
+        Assert.NotNull(tf.Normal);
+        Assert.NotNull(tf.Blitz);
+        Assert.Empty(tf.Normal.FastestSolves);
+    }
+
+    [Fact]
+    public void Hard_hands_canonicalize_card_order_and_non_timing_details_still_count_on_afk_solves()
+    {
+        using (var store = _env.NewMetricsStore())
+        {
+            // Permutations of the same hand merge into one canonical sorted entry.
+            store.RecordTwentyFourHand(Day, solved: false, blitz: false, TimeSpan.FromSeconds(20), [8, 3, 8, 3]);
+            store.RecordImpossibleCall(Day, right: false, blitz: true, TimeSpan.FromSeconds(9), hand: [3, 8, 3, 8]);
+            store.RecordImpossibleCall(Day, right: true, blitz: false, TimeSpan.FromSeconds(15), hand: [1, 1, 1, 1]);
+
+            // AFK solve (>5m) still records card-combining and attempt counts, just not timing/fastest.
+            store.RecordTwentyFourHand(Day, solved: true, blitz: false, TimeSpan.FromMinutes(10), [6, 4, 1, 1],
+                byCards: true, wrongAttempts: 2);
+            store.RecordTwentyFourHand(Day, solved: true, blitz: false, TimeSpan.FromSeconds(4), [6, 6, 6, 6],
+                byCards: false, wrongAttempts: 0);
+
+            // Blitz outcomes and restarts stay cleanly separated.
+            store.RecordBlitzGame(Day, score: 6, handsPlayed: 8, outcome: BlitzOutcome.TimeUp);
+            store.RecordBlitzGame(Day, score: 3, handsPlayed: 4, outcome: BlitzOutcome.EndedEarly);
+            store.RecordBlitzGame(Day, score: 1, handsPlayed: 2, outcome: BlitzOutcome.Abandoned);
+            store.RecordBlitzRestart(Day);
+            store.RecordBlitzRestart(Day);
+        }
+
+        var tf = _env.NewMetricsStore().Read().Days[MetricsData.Key(Day)].TwentyFour;
+
+        var hard = Assert.Single(tf.HardHands);
+        Assert.Equal(new[] { 3, 3, 8, 8 }, hard.Hand);
+        Assert.Equal((1, 1), (hard.Passed, hard.ImpossibleWrong));
+
+        Assert.Equal((1, 1), (tf.Normal.SolvedByCards, tf.Normal.SolvedByTyping));
+        Assert.Equal((2, 1, 2), (tf.Normal.SolvedWithAttempts, tf.Normal.FirstTrySolves, tf.Normal.WrongAttemptsBeforeSolve));
+        Assert.Equal(1, tf.Normal.SolvedTimed);   // AFK solve excluded from timing only
+        Assert.Equal((1, 0), (tf.Normal.ImpossibleRight, tf.Normal.ImpossibleWrong));
+        Assert.Equal((0, 1), (tf.Blitz.ImpossibleRight, tf.Blitz.ImpossibleWrong));
+
+        Assert.Equal((3, 1, 1, 1, 2), (tf.BlitzGames, tf.BlitzCompleted, tf.BlitzEndedEarly, tf.BlitzAbandoned, tf.BlitzRestarts));
+    }
+
+    [Fact]
+    public void Hard_hands_are_capped_per_day_and_fastest_ties_keep_earlier_solves()
+    {
+        var store = _env.NewMetricsStore();
+
+        // Repeatedly pass one genuinely hard hand, then pass 30 other distinct hands once each.
+        for (var i = 0; i < 3; i++)
+        {
+            store.RecordTwentyFourHand(Day, solved: false, blitz: false, TimeSpan.FromSeconds(10), [8, 3, 8, 3]);
+        }
+        var added = 0;
+        for (var a = 1; a <= 10 && added < 30; a++)
+        {
+            for (var b = a; b <= 10 && added < 30; b++)
+            {
+                if (a == 3 && b == 8) continue;
+                store.RecordTwentyFourHand(Day, solved: false, blitz: false, TimeSpan.FromSeconds(10), [a, b, 1, 1]);
+                added++;
+            }
+        }
+
+        // Six solves with identical 2s time: deterministic tie-breaking keeps the first five.
+        for (var c = 1; c <= 6; c++)
+        {
+            store.RecordTwentyFourHand(Day, solved: true, blitz: false, TimeSpan.FromSeconds(2), [c, 6, 6, 6]);
+        }
+
+        var tf = store.Read().Days[MetricsData.Key(Day)].TwentyFour;
+        Assert.Equal(MetricsStore.MaxHardHandsPerDay, tf.HardHands.Count);
+        Assert.Equal(new[] { 3, 3, 8, 8 }, tf.HardHands[0].Hand);
+        Assert.Equal(3, tf.HardHands[0].Passed);
+        Assert.Equal(new[] { 1, 2, 3, 4, 5 }, tf.Normal.FastestSolves.Select(f => f.Hand[0]));
+    }
+
+    [Fact]
+    public void Explicit_null_nested_twenty_four_fields_in_json_are_handled_safely()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(MetricsFile)!);
+        File.WriteAllText(MetricsFile, """
+            {
+              "Days": {
+                "2026-10-06": {
+                  "TwentyFour": {
+                    "Normal": null,
+                    "Blitz": { "FastestSolves": null },
+                    "HardHands": [{ "Hand": null, "Passed": 1 }]
+                  }
+                }
+              }
+            }
+            """);
+
+        var store = _env.NewMetricsStore();
+        store.RecordTwentyFourHand(Day, solved: true, blitz: false, TimeSpan.FromSeconds(5), [6, 6, 6, 6], byCards: true, wrongAttempts: 0);
+        store.RecordTwentyFourHand(Day, solved: true, blitz: true, TimeSpan.FromSeconds(4), [6, 4, 1, 1], byCards: false, wrongAttempts: 0);
+        store.RecordTwentyFourHand(Day, solved: false, blitz: false, TimeSpan.FromSeconds(9), [8, 3, 8, 3]);
+
+        var tf = store.Read().Days[MetricsData.Key(Day)].TwentyFour;
+        Assert.Equal(1, tf.Normal.SolvedTimed);
+        Assert.Equal(1, tf.Blitz.SolvedTimed);
+        Assert.Contains(tf.HardHands, h => h.Hand is [3, 3, 8, 8] && h.Passed == 1);
     }
 
     private string MetricsFile => Path.Combine(_env.ContentRootPath, "App_Data", "metrics.json");

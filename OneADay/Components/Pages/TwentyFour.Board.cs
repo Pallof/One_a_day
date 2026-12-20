@@ -234,18 +234,18 @@ public partial class TwentyFour
     }
 
     /// <summary>One more hand in a row, onto the board if it earns a place.</summary>
-    private async Task<string> ExtendRunAsync()
+    private async Task<(string Message, int Run)> ExtendRunAsync()
     {
-        _run++;
+        var run = ++_run;
         if (_player is null)
         {
             await JoinAsync();
         }
         if (_player is { } player)
         {
-            Board.Record(player, _run);
+            Board.Record(player, run);
         }
-        return _run == 1 ? "That starts a run." : $"That's {_run} in a row.";
+        return (run == 1 ? "That starts a run." : $"That's {run} in a row.", run);
     }
 
     /// <summary>The run is over. Returns how long it was, 0 when there was none.</summary>

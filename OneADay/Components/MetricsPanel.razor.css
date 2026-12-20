@@ -211,8 +211,32 @@
 
 .mx-pair {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-    gap: 1.25rem;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 1rem;
+}
+
+.mx-card {
+    display: grid;
+    gap: 0.75rem;
+    align-content: start;
+    min-width: 0;
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+}
+
+.mx-card h4,
+.mx-card h5 {
+    margin: 0;
+}
+
+.mx-card h4 {
+    font-size: 1rem;
+}
+
+.mx-card h5 {
+    font-size: 0.85rem;
+    color: var(--ink-soft);
 }
 
 .mx-facts {
@@ -223,8 +247,60 @@
     margin: 0;
 }
 
+.mx-card .mx-facts {
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+    justify-content: stretch;
+    gap: 0.35rem 1rem;
+}
+
+.mx-card .mx-share {
+    white-space: normal;
+}
+
 .mx-facts dt { color: var(--ink-soft); }
-.mx-facts dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mx-facts dt.mx-indent { padding-left: 0.9rem; font-size: 0.9em; }
+.mx-facts dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 0; }
+
+@media (max-width: 520px) {
+    .mx-card .mx-facts {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.1rem;
+    }
+
+    .mx-card .mx-facts dd {
+        margin-bottom: 0.45rem;
+    }
+}
+
+.mx-fastest {
+    margin: 0;
+    padding-left: 1.25rem;
+    display: grid;
+    gap: 0.35rem;
+    font-size: 0.92rem;
+}
+
+.mx-fastest-row {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem;
+}
+
+.mx-fastest-time {
+    font-variant-numeric: tabular-nums;
+    min-width: 3.4rem;
+}
+
+.mx-cards-hand {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.85em;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: 0.05rem 0.4rem;
+    font-variant-numeric: tabular-nums;
+}
 
 .mx-empty {
     margin: 0;
