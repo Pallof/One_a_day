@@ -654,11 +654,67 @@ public class AnswerValidationTests
     [InlineData("a teapot", "I guess a teapot")]
     [InlineData("9; nine", "I guess that it's nine")]
     [InlineData("a teapot", "could be a teapot")]
+    [InlineData("a teapot", "it could be a teapot")]
+    [InlineData("9", "It might be 9")]
+    [InlineData("9", "it may be 9")]
+    [InlineData("a teapot", "perhaps a teapot")]
+    [InlineData("9", "Possibly 9")]
+    // Nor does thinking aloud first
+    [InlineData("a teapot", "hmm, is it a teapot?")]
+    [InlineData("9", "Ummm 9")]
+    [InlineData("9", "so it's 9")]
+    [InlineData("9", "wait, is it 9?")]
     [InlineData("a teapot", "I'm not sure, a teapot")]
     [InlineData("a teapot", "Im not sure that its a teapot")]
     [InlineData("a teapot", "I’m not sure, maybe it’s a teapot")]   // three lead-ins, one at a time
     public void Accepts_answers_after_a_guess(string storedAnswer, string submission) =>
         Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // Nor does asking it: "is it a teapot?" gives the same answer as "a teapot". Left on, it went
+    // to Jev, who failed right answers as guesses (the author, 2026-12-19)
+    [InlineData("a teapot", "Is it a teapot?")]
+    [InlineData("a teapot", "is it a teapot")]
+    [InlineData("9; nine", "Is it nine?")]
+    [InlineData("2 and 7", "Is it 2 and 7?")]
+    [InlineData("2 and 7", "are they 2 and 7?")]
+    [InlineData("9", "Is the answer 9?")]
+    [InlineData("a teapot", "could it be a teapot?")]
+    [InlineData("9", "Would it be 9?")]
+    [InlineData("9", "might it be 9?")]
+    [InlineData("a teapot", "What about a teapot?")]
+    [InlineData("9", "what is 9?")]
+    [InlineData("a teapot", "What's a teapot?")]
+    [InlineData("a teapot", "I'm not sure, is it maybe a teapot?")]   // three lead-ins, one at a time
+    public void Accepts_answers_asked_as_a_question(string storedAnswer, string submission) =>
+        Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // Punctuation at the end isn't part of the answer. Left on, a ratio or a sum was refused for it...
+    [InlineData("2:1", "2:1?")]
+    [InlineData("2:1", "Is it 2:1?")]
+    [InlineData(Formula24, "is it (5-1/5)*5 ?")]
+    [InlineData("2.67", "8/3!")]
+    [InlineData("2:1", "2:1.")]
+    [InlineData("2:1", "2:1, ")]
+    [InlineData("2.67", "8/3…")]
+    public void Accepts_answers_with_punctuation_after_them(string storedAnswer, string submission) =>
+        Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
+
+    [Theory]
+    // ...and a wrong number lost its point or sign and passed for another (found 2026-12-19)
+    [InlineData("83", "8.3?")]
+    [InlineData("83", "Is it 8.3?")]
+    [InlineData("83", "8.3!")]
+    [InlineData("83", "8.3…")]
+    [InlineData("7 kg; 7.0", "is it 70?")]
+    [InlineData("21", "2:1?")]
+    [InlineData("21", "2:1.")]
+    [InlineData("21", "2:1,")]
+    [InlineData("21", "is it 2-1 ?")]
+    [InlineData("9", "?")]
+    public void Punctuation_after_a_wrong_answer_never_makes_it_right(string storedAnswer, string submission) =>
+        Assert.False(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
 
     [Theory]
     // The rest still has to be an accepted answer on its own...
@@ -671,8 +727,21 @@ public class AnswerValidationTests
     [InlineData("9", "I guess 8")]
     [InlineData("a teapot", "could be a violin")]
     [InlineData("a teapot", "I'm not sure, a teapot or a violin")]
-    // ...and only whole words come off: "surefire" keeps its "sure"
+    [InlineData("9", "Is it 8?")]
+    [InlineData("9", "is it 9 or 10?")]
+    [InlineData("2 and 7", "Are they 3 and 6?")]
+    [InlineData("a teapot", "is it not a teapot?")]
+    [InlineData("a teapot", "Is the answer a violin?")]
+    [InlineData("a teapot", "could it be a violin?")]
+    [InlineData("9", "it might be 8")]
+    [InlineData("9", "what is the answer?")]
+    [InlineData("a teapot", "perhaps not a teapot")]
+    [InlineData("9", "hmm, 8 or 9")]
+    // ...and only whole words come off: "surefire" keeps its "sure", "item" its
+    // "it" and "soap" its "so"
     [InlineData("fire", "pretty surefire")]
+    [InlineData("em", "is item")]
+    [InlineData("ap", "soap")]
     public void A_lead_in_never_makes_a_wrong_answer_right(string storedAnswer, string submission) =>
         Assert.False(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
 

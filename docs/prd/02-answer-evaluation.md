@@ -156,8 +156,11 @@ One line of text. **Alternative accepted answers are separated by `;`** — e.g.
     again without a lead-in at its start, one at a time: "the answer is", "my answer is",
     "answer:", "I think (that)", "I believe (that)", "I'd say", "it's", "it is", the sure ones,
     "I'm sure (that)", "I'm pretty sure (that)", "I'm fairly sure (that)", "pretty sure (that)",
-    "I'm certain (that)", and the guesses, "maybe", "probably", "I guess (that)", "could be",
-    "I'm not sure (that)". So `I think it's 9`, `I'm pretty sure it's 9` and `maybe 9` all pass
+    "I'm certain (that)", the guesses, "maybe", "probably", "perhaps", "possibly", "I guess
+    (that)", "(it) could be", "(it) might be", "(it) may be", "I'm not sure (that)", the questions,
+    "is it", "are they", "is the answer", "could it be", "would it be", "might it be", "what
+    about", "what is", "what's", and thinking aloud, "hmm", "um", "so", "wait". So
+    `I think it's 9`, `I'm pretty sure it's 9`, `is it 9?` and `maybe 9` all pass
     for `9`, with a straight, curly or no apostrophe. How sure an answer sounds doesn't change it:
     a bare `9` is as much a guess as `maybe 9`. The rest still has to be an accepted answer on its
     own, so a lead-in never makes a wrong answer right (`maybe not a teapot`, `probably 9 or 10`
@@ -166,7 +169,13 @@ One line of text. **Alternative accepted answers are separated by `;`** — e.g.
     `a teapot, I'm sure` is left as typed. The sure ones and the guesses were added when right
     answers starting "I'm pretty sure it's" went to Jev, who read them as guesses and scored them
     0.66 to 0.73, either side of the 0.70 bar *(found 2026-12-10; guesses added at the author's
-    word, 2026-12-11)*.
+    word, 2026-12-11)*. The questions and the rest were added when the author's own right answer,
+    typed as `is it ...?`, was marked wrong: Jev failed 28 of 72 right answers typed that way, as
+    guesses *(found 2026-12-19)*. A clearer instruction for Jev was tried the same day and left
+    out: it passed every "is it ...?", but failed more hedged right answers ("I'm guessing ...").
+    **Punctuation at the end comes off first** (`?`, `!`, `.`, `…`, `,`): left on, `8.3?` passed
+    for `83`, its point lost with the question mark, and `2:1?` was refused for `2:1` *(found
+    2026-12-19)*.
 
 > **Authoring guidance.** Store a **formula** only when the formula *is* the puzzle ("make 24 from
 > these numbers"). When the answer is a value, store the **number** — `0.333`, not `1/3` — or
@@ -557,7 +566,8 @@ cases:
       (23 breaks, all caught): `AnswerValidationTests.cs` (each one before a right answer, with
       and without "that", straight, curly or no apostrophe, three in a row; a wrong answer or two
       answers after one; `surefire`; the words after the answer) and `AnswerGraderTests.cs` (Jev
-      isn't asked, and the author's ruling looks past one too)
+      isn't asked, and the author's ruling looks past one too). The questions, hedges and thinking
+      aloud, 2026-12-19, the same way (each lead-in taken out in turn, all caught)
 - [x] **The letter x and a written total on a formula** (rule 7), each case mutation-verified on
       2026-12-12 (27 breaks, all caught): `AnswerValidationTests.cs` (x and X between numbers and
       brackets, spaced or not; the right total in digits or words, with a lead-in before it; a wrong

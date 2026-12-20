@@ -105,7 +105,7 @@ public partial class BrainTeaser
             .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .SelectMany(Variants)
             .ToList();
-        return WithoutLeadIns(WithStandardSigns(submission)).Any(typed => accepted.Any(answer => Matches(answer, typed, questionUnits, symbolsCount, symbolOnOneSide)));
+        return WithoutLeadIns(WithoutEnding(WithStandardSigns(submission))).Any(typed => accepted.Any(answer => Matches(answer, typed, questionUnits, symbolsCount, symbolOnOneSide)));
     }
 
     /// <summary>
@@ -138,16 +138,27 @@ public partial class BrainTeaser
         text.Replace('˚', '°').Replace('º', '°').Replace('％', '%').Replace("℃", "°C").Replace("℉", "°F");
 
     /// <summary>
+    /// <paramref name="text"/> without the punctuation that ends it: "is it 8.3?" is 8.3. Left on,
+    /// "8.3?" wasn't read as a number, lost its point in the text check and passed for "83", and
+    /// "2:1?" was refused for "2:1" (found 2026-12-19).
+    /// </summary>
+    private static string WithoutEnding(string text) => text.TrimEnd(' ', '?', '!', '.', '…', ',');
+
+    /// <summary>
     /// Words people type before the answer itself: "the answer is", "I think", "I'm pretty sure",
-    /// "maybe", "it's". Only at the start, and as whole words, so "itself" keeps its "its". How
-    /// sure they sound doesn't change the answer: a bare "a teapot" is as much a guess as
-    /// "maybe a teapot". Left on, "I'm pretty sure it's" sent right answers to Jev, who read it
-    /// as a guess and put them either side of the bar (found 2026-12-10).
+    /// "maybe", "it's", and the same asked as a question: "is it", "could it be". Only at the
+    /// start, and as whole words, so "itself" keeps its "its". How sure they sound doesn't change
+    /// the answer: a bare "a teapot" is as much a guess as "maybe a teapot" or "is it a teapot?".
+    /// Left on, "I'm pretty sure it's" sent right answers to Jev, who read it as a guess and put
+    /// them either side of the bar (found 2026-12-10). So did the questions, the hedges and a "hmm"
+    /// before them: he failed 28 of 72 right answers typed as "is it ...?" (found 2026-12-19).
     /// </summary>
     [GeneratedRegex(
         @"^\s*(?:(?:the|my)\s+answer\s+is|answer\s+is|answer|i\s+think(?:\s+that)?|i\s+believe(?:\s+that)?|i[’']?d\s+say|" +
         @"(?:i[’']?m\s+(?:(?:pretty|fairly|not)\s+)?|pretty\s+)sure(?:\s+that)?|i[’']?m\s+certain(?:\s+that)?|" +
-        @"maybe|probably|i\s+guess(?:\s+that)?|could\s+be|" +
+        @"maybe|probably|perhaps|possibly|i\s+guess(?:\s+that)?|(?:it\s+)?(?:could|might|may)\s+be|" +
+        @"is\s+it|are\s+they|is\s+the\s+answer|(?:could|would|might)\s+it\s+be|what\s+about|what\s+is|what[’']?s|" +
+        @"h+m+|u+m+|so|wait|" +
         @"it[’']?s|it\s+is)\b\s*[:=,]?\s*",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         matchTimeoutMilliseconds: 1000)]
