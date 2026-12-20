@@ -16,8 +16,8 @@ public sealed record QueueStatus(
 
     /// <summary>
     /// Warn in Monday's weekly summary when fewer than this many fresh days remain ahead.
-    /// The email only goes out every 7 days, so 5 to 7 days queued would run dry before the
-    /// next Monday's summary arrives.
+    /// The email only goes out every 7 days: 5 or 6 days run dry before the next email, and
+    /// 7 days lasts only through that Monday, when the email arrives with nothing left.
     /// </summary>
     public const int WeeklyEmailLowThresholdDays = 8;
 

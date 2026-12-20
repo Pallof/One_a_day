@@ -76,10 +76,13 @@ import datetime, hashlib, json, os, re, sys
 
 bank_path, img_dir, images_out, meta_out = sys.argv[1:5]
 
+def reject_constant(value):
+    raise ValueError(f"Invalid JSON constant: {value}")
+
 try:
     with open(bank_path, "rb") as f:
         raw = f.read()
-    data = json.loads(raw.decode("utf-8"))
+    data = json.loads(raw.decode("utf-8"), parse_constant=reject_constant)
 except Exception as e:
     sys.stderr.write(f"Invalid JSON in {bank_path}: {e}\n")
     sys.exit(1)
@@ -88,9 +91,9 @@ if not isinstance(data, list) or len(data) == 0:
     sys.stderr.write(f"{bank_path} must be a non-empty JSON array of teasers.\n")
     sys.exit(1)
 
-guid_re = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
-date_re = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-safe_name = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+guid_re = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\Z")
+date_re = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
+safe_name = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 valid_difficulties = {"easy", "medium", "hard", "diabolical"}
 optional_string_fields = ("ImageAlt", "Hint", "Solution", "NotAccepted", "SuggestedBy")
 seen_ids = set()
@@ -109,6 +112,14 @@ for idx, item in enumerate(data):
     if not isinstance(item, dict):
         errors.append(f"{label}: expected an object.")
         continue
+
+    seen_keys = set()
+    for k in item:
+        kl = k.lower()
+        if kl in seen_keys:
+            errors.append(f"{label}: duplicate key '{k}' (differs only by case).")
+        else:
+            seen_keys.add(kl)
 
     _, tid = get_ci(item, "Id")
     norm_id = None
@@ -218,7 +229,7 @@ fi
 # back to this folder's App_Data.
 if [ -n "${PUBLISH_BANK_LOCK:-}" ]; then
     LOCK_DIR="$PUBLISH_BANK_LOCK"
-elif GIT_COMMON=$(git rev-parse --git-common-dir 2>/dev/null) && GIT_COMMON=$(cd "$GIT_COMMON" && pwd); then
+elif GIT_COMMON=$(git rev-parse --git-common-dir 2>/dev/null) && GIT_COMMON=$(CDPATH= cd -- "$GIT_COMMON" >/dev/null && pwd); then
     LOCK_DIR="$GIT_COMMON/publish-bank.lock"
 else
     LOCK_DIR="OneADay/App_Data/.publish-bank.lock"
@@ -352,7 +363,11 @@ while IFS=' ' read -r img_sha img <&3; do
         continue
     fi
     remote_tmp="/app/App_Data/teaser-images/$img.uploading.$TAG"
-    fly ssh sftp put "$IMG_DIR/$img" "$remote_tmp" </dev/null
+    if ! fly ssh sftp put "$IMG_DIR/$img" "$remote_tmp" </dev/null; then
+        fly ssh console -C "sh -c 'rm -f $remote_tmp'" </dev/null || true
+        exec 3<&-
+        exit 1
+    fi
     uploaded_sha=$(remote_sha256 "$remote_tmp" || true)
     if [ "$uploaded_sha" != "$img_sha" ]; then
         echo "Checksum mismatch after uploading picture $img (local $img_sha, remote ${uploaded_sha:-empty}). Aborting." >&2
@@ -370,7 +385,10 @@ done
 exec 3<&-
 
 REMOTE_BANK_TMP="/app/App_Data/teasers.json.uploading.$TAG"
-fly ssh sftp put "$BANK" "$REMOTE_BANK_TMP" </dev/null
+if ! fly ssh sftp put "$BANK" "$REMOTE_BANK_TMP" </dev/null; then
+    fly ssh console -C "sh -c 'rm -f $REMOTE_BANK_TMP'" </dev/null || true
+    exit 1
+fi
 
 REMOTE_SHA=$(remote_sha256 "$REMOTE_BANK_TMP" || true)
 if [ "$REMOTE_SHA" != "$LOCAL_SHA" ]; then
@@ -383,23 +401,33 @@ fi
 # bank was checked against an old one.
 if [ -n "$LIVE_SHA" ]; then
     NOW_SHA=$(remote_sha256 "/app/App_Data/teasers.json" || true)
-    if [ "$NOW_SHA" != "$LIVE_SHA" ]; then
+    if [ -z "$NOW_SHA" ]; then
+        echo "Couldn't read the live bank before swapping, so nothing was swapped." >&2
+        fly ssh console -C "sh -c 'rm -f $REMOTE_BANK_TMP'" </dev/null || true
+        exit 1
+    elif [ "$NOW_SHA" != "$LIVE_SHA" ]; then
         echo "The live bank changed while this was publishing, so nothing was swapped." >&2
         echo "Run it again to check against the new live bank." >&2
         fly ssh console -C "sh -c 'rm -f $REMOTE_BANK_TMP'" </dev/null || true
         exit 1
     fi
-    if ! fly ssh console -C "sh -c '([ ! -f /app/App_Data/teasers.json ] || cp -p /app/App_Data/teasers.json /app/App_Data/teasers.json.prev) && mv $REMOTE_BANK_TMP /app/App_Data/teasers.json'" </dev/null; then
-        echo "Backup or swap failed; live bank was not replaced." >&2
-        fly ssh console -C "sh -c 'rm -f $REMOTE_BANK_TMP'" </dev/null || true
-        exit 1
-    fi
+    fly ssh console -C "sh -c '([ ! -f /app/App_Data/teasers.json ] || cp -p /app/App_Data/teasers.json /app/App_Data/teasers.json.prev) && mv $REMOTE_BANK_TMP /app/App_Data/teasers.json'" </dev/null || true
 else
-    if ! fly ssh console -C "sh -c '[ ! -e /app/App_Data/teasers.json ] && mv $REMOTE_BANK_TMP /app/App_Data/teasers.json'" </dev/null; then
-        echo "Cannot complete --first-publish: /app/App_Data/teasers.json appeared on the live disk." >&2
-        fly ssh console -C "sh -c 'rm -f $REMOTE_BANK_TMP'" </dev/null || true
-        exit 1
-    fi
+    fly ssh console -C "sh -c '[ ! -e /app/App_Data/teasers.json ] && mv $REMOTE_BANK_TMP /app/App_Data/teasers.json'" </dev/null || true
+fi
+
+# Confirm the swap directly from the live file's SHA-256 rather than trusting fly ssh's exit code:
+# a dropped connection can exit 1 after mv already succeeded, or exit 0 (io.EOF) without running mv.
+AFTER_SHA=$(remote_sha256 "/app/App_Data/teasers.json" || true)
+if [ "$AFTER_SHA" = "$LOCAL_SHA" ]; then
+    :
+elif [ -z "$AFTER_SHA" ]; then
+    echo "Swap result couldn't be confirmed (couldn't read /app/App_Data/teasers.json); the new bank may already be live." >&2
+    exit 1
+else
+    echo "Backup or swap failed; live bank was not replaced." >&2
+    fly ssh console -C "sh -c 'rm -f $REMOTE_BANK_TMP'" </dev/null || true
+    exit 1
 fi
 
 PIC_WORD="pictures"

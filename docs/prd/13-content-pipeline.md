@@ -1,10 +1,11 @@
 # PRD 13 — Content pipeline
 
-**Status:** Proposed · **Priority: P2 — author quality of life**
+**Status:** Partially built (running-dry warning built; bulk import and duplicate detection proposed) · **Priority: P2 — author quality of life**
 
 ## In plain terms
 
-**Not built yet — this is a proposal.** The site promises a puzzle every day and one person
+**The running-dry warning is built** (5 days in `/admin`, 8 days in Monday's weekly summary email);
+bulk import and duplicate detection are still proposed. The site promises a puzzle every day and one person
 supplies them by hand, so the likeliest failure isn't a crash — it's the author not getting to it
 on a busy Thursday. Three conveniences would help:
 
@@ -30,10 +31,11 @@ on a busy Thursday. Three conveniences would help:
 
 ## Requirements
 
-### Running-dry warning
+### Running-dry warning (built)
 
-1. Admin shows a prominent warning when fewer than **N days** (default 3) of *upcoming* teasers are
-   scheduled, naming the last scheduled date.
+1. Admin shows a prominent warning when fewer than **5 days** of *upcoming* teasers are
+   scheduled, naming the last scheduled date. Monday's weekly summary email warns at fewer than
+   **8 days** (since it only goes out every 7 days).
 2. It states the gap — e.g. *"Nothing scheduled after Mon 3 Aug. Tomorrow is empty."*
 3. It tells **"tomorrow is empty"** (urgent) apart from **"running low"** (soon).
 4. ~~A **gap mid-schedule** (a skipped date between two scheduled ones) is flagged too, since
@@ -58,8 +60,8 @@ on a busy Thursday. Three conveniences would help:
 
 ## Acceptance criteria
 
-- [ ] Admin warns when tomorrow has no teaser, and when the queue is under N days
-- [ ] Mid-schedule gaps are reported
+- [x] Admin warns when tomorrow has no teaser, and when the queue is under 5 days (and Monday's weekly summary email warns under 8 days)
+- [ ] ~~Mid-schedule gaps are reported~~ *(dropped 2026-11-04)*
 - [ ] Pasting a multi-teaser block previews all rows before writing
 - [ ] Import assigns sequential free dates and never double-books
 - [ ] A malformed row aborts the whole import with a clear message

@@ -35,6 +35,7 @@ public static class HealthCheck
         && !request.Headers.ContainsKey(CloudflareLock.HeaderName)
         && !request.Headers.ContainsKey("Fly-Client-IP")
         && !request.Headers.ContainsKey("X-Forwarded-For")
+        && !request.Headers.ContainsKey("X-Forwarded-Proto")
         && !request.Headers.ContainsKey("CF-Connecting-IP");
 
     /// <summary>

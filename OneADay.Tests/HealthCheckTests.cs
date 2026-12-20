@@ -88,6 +88,7 @@ public class HealthCheckTests
     [Theory]
     [InlineData("Fly-Client-IP", "203.0.113.9")]
     [InlineData("X-Forwarded-For", "203.0.113.9")]
+    [InlineData("X-Forwarded-Proto", "https")]
     [InlineData("CF-Connecting-IP", "203.0.113.9")]
     [InlineData(CloudflareLock.HeaderName, "wrong-secret")]
     public async Task Direct_public_health_requests_with_proxy_or_wrong_secret_headers_stay_blocked_and_count_as_turned_away(

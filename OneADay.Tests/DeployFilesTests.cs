@@ -432,9 +432,140 @@ public class DeployFilesTests
         Assert.Empty(run.OrphanUploads());
     }
 
+    [Fact]
+    public void Publish_bank_succeeds_when_swap_runs_but_fly_exits_one()
+    {
+        // A dropped SSH connection after remote `mv` already succeeded can exit 1; confirming
+        // the live file's SHA-256 proves the swap landed so publish carries on to restart.
+        var updated = Bank(Plain1, Q2.Replace(", \"ImageFileName\": \"fresh.png\"", ""));
+        using var run = new PublishRun(liveBank: Bank(Plain1), swapRunsThenExitsOne: true);
+        run.WriteBank(updated);
+
+        var exit = run.Start(out var stdout, out var stderr);
+
+        Assert.Equal(0, exit);
+        Assert.Equal("", stderr);
+        Assert.Contains("Published 2 teasers", stdout);
+        Assert.Equal(updated, run.Live("teasers.json"));
+        Assert.Contains("apps restart", run.AllCalls());
+        Assert.Empty(run.OrphanUploads());
+    }
+
+    [Fact]
+    public void Publish_bank_fails_and_cleans_up_when_fly_exits_zero_without_running_swap()
+    {
+        // flyctl can exit 0 on a dropped connection (io.EOF) without running the remote command.
+        // Confirming the live file's SHA-256 catches the silent no-op instead of reporting success.
+        var updated = Bank(Plain1, Q2.Replace(", \"ImageFileName\": \"fresh.png\"", ""));
+        using var run = new PublishRun(liveBank: Bank(Plain1), swapSkipsAndExitsZero: true);
+        run.WriteBank(updated);
+
+        var exit = run.Start(out _, out var stderr);
+
+        Assert.NotEqual(0, exit);
+        Assert.Contains("live bank was not replaced", stderr);
+        Assert.Equal(Bank(Plain1), run.Live("teasers.json"));
+        Assert.DoesNotContain("apps restart", run.AllCalls());
+        Assert.Empty(run.OrphanUploads());
+    }
+
+    [Fact]
+    public void Publish_bank_reports_unconfirmed_when_post_swap_sha_cannot_be_read()
+    {
+        var updated = Bank(Plain1, Q2.Replace(", \"ImageFileName\": \"fresh.png\"", ""));
+        using var run = new PublishRun(liveBank: Bank(Plain1), failPostSwapSha: true);
+        run.WriteBank(updated);
+
+        var exit = run.Start(out _, out var stderr);
+
+        Assert.NotEqual(0, exit);
+        Assert.Contains("couldn't be confirmed", stderr);
+        Assert.Contains("may already be live", stderr);
+        Assert.DoesNotContain("apps restart", run.AllCalls());
+    }
+
+    [Fact]
+    public void Publish_bank_distinguishes_unreachable_live_bank_on_pre_swap_recheck()
+    {
+        var updated = Bank(Plain1, Q2.Replace(", \"ImageFileName\": \"fresh.png\"", ""));
+        using var run = new PublishRun(liveBank: Bank(Plain1), failPreSwapRecheck: true);
+        run.WriteBank(updated);
+
+        var exit = run.Start(out _, out var stderr);
+
+        Assert.NotEqual(0, exit);
+        Assert.Contains("Couldn't read the live bank before swapping", stderr);
+        Assert.DoesNotContain("changed while this was publishing", stderr);
+        Assert.Equal(Bank(Plain1), run.Live("teasers.json"));
+        Assert.DoesNotContain("apps restart", run.AllCalls());
+        Assert.Empty(run.OrphanUploads());
+    }
+
+    [Fact]
+    public void Publish_bank_accepts_a_real_bank_saved_by_TeaserStore()
+    {
+        // Round-trip parity check: serialize real BrainTeaser records through TeaserStore (all 14
+        // properties, every Difficulty enum, populated and null optional fields) and confirm
+        // publish-bank.sh --dry-run accepts the exact JSON format the app produces.
+        using var env = new TestEnvironment();
+        env.SeedTeasers(
+            new OneADay.Models.BrainTeaser
+            {
+                Date = new DateOnly(2026, 10, 6),
+                Pinned = true,
+                Difficulty = OneADay.Models.Difficulty.Easy,
+                Tags = ["wordplay", "short"],
+                ImageFileName = "sample.png",
+                ImageAlt = "A small diagram",
+                Question = "Q easy?",
+                Answer = "yes; y",
+                Hint = "A hint",
+                Solution = "Because yes.",
+                NotAccepted = "no",
+                SuggestedBy = "Alex",
+                NoClosenessMeter = true,
+            },
+            new OneADay.Models.BrainTeaser
+            {
+                Date = new DateOnly(2026, 10, 7),
+                Difficulty = OneADay.Models.Difficulty.Medium,
+                Question = "Q medium?",
+                Answer = "42",
+            },
+            new OneADay.Models.BrainTeaser
+            {
+                Date = new DateOnly(2026, 10, 8),
+                Difficulty = OneADay.Models.Difficulty.Hard,
+                Question = "Q hard?",
+                Answer = "7",
+            },
+            new OneADay.Models.BrainTeaser
+            {
+                Date = new DateOnly(2026, 10, 9),
+                Difficulty = OneADay.Models.Difficulty.Diabolical,
+                Question = "Q diabolical?",
+                Answer = "99",
+            });
+        // Re-save through TeaserStore to exercise its exact JsonSerializerOptions.
+        var store = env.NewTeaserStore();
+        store.Save(store.GetAll()[0]);
+        var realJson = env.ReadDataFile("teasers.json");
+
+        using var run = new PublishRun(liveBank: null);
+        run.WriteImage("sample.png", "png-bytes");
+        run.WriteBank(realJson);
+
+        var exit = run.Start(out var stdout, out var stderr, "--dry-run");
+
+        Assert.Equal(0, exit);
+        Assert.Equal("", stderr);
+        Assert.Contains("Dry run OK: 4 teasers, 1 referenced picture", stdout);
+    }
+
     [Theory]
     [InlineData("[]", "non-empty JSON array")]
     [InlineData("[{\"Id\":\"not-a-guid\",\"Date\":\"2026-10-06\",\"Question\":\"Q?\",\"Answer\":\"A\"}]", "invalid Guid")]
+    [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\\n\",\"Date\":\"2026-10-06\",\"Question\":\"Q?\",\"Answer\":\"A\"}]", "invalid Guid")]
     [InlineData("[{\"Id\":\"11111111111111111111111111111111\",\"Date\":\"2026-10-06\",\"Question\":\"Q?\",\"Answer\":\"A\"}]", "invalid Guid")]
     [InlineData("[{\"Id\":\"{11111111-1111-1111-1111-111111111111}\",\"Date\":\"2026-10-06\",\"Question\":\"Q?\",\"Answer\":\"A\"}]", "invalid Guid")]
     [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"10/06/2026\",\"Question\":\"Q?\",\"Answer\":\"A\"}]", "invalid Date")]
@@ -443,10 +574,14 @@ public class DeployFilesTests
     [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Difficulty\":\"Impossible\",\"Question\":\"Q?\",\"Answer\":\"A\"}]", "invalid Difficulty")]
     [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Difficulty\":null,\"Question\":\"Q?\",\"Answer\":\"A\"}]", "invalid Difficulty")]
     [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Difficulty\":\"\",\"Question\":\"Q?\",\"Answer\":\"A\"}]", "invalid Difficulty")]
+    [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Difficulty\":4,\"Question\":\"Q?\",\"Answer\":\"A\"}]", "invalid Difficulty")]
+    [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Difficulty\":true,\"Question\":\"Q?\",\"Answer\":\"A\"}]", "invalid Difficulty")]
     [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Pinned\":null,\"Question\":\"Q?\",\"Answer\":\"A\"}]", "Pinned must be true or false")]
     [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Tags\":null,\"Question\":\"Q?\",\"Answer\":\"A\"}]", "Tags must be a list of strings")]
     [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Hint\":42,\"Question\":\"Q?\",\"Answer\":\"A\"}]", "Hint must be a string or null")]
     [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"NotAccepted\":[\"a\",\"b\"],\"Question\":\"Q?\",\"Answer\":\"A\"}]", "NotAccepted must be a string or null")]
+    [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"date\":\"bad\",\"Question\":\"Q?\",\"Answer\":\"A\"}]", "duplicate key")]
+    [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Hint\":NaN,\"Question\":\"Q?\",\"Answer\":\"A\"}]", "Invalid JSON")]
     [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Question\":\"Q1?\",\"Answer\":\"A\"},{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-07\",\"Question\":\"Q2?\",\"Answer\":\"A\"}]", "duplicate Id")]
     [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Question\":\"Q?\",\"Answer\":\"A\",\"ImageFileName\":\"-dash.png\"}]", "unsafe ImageFileName")]
     [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Question\":\"Q?\",\"Answer\":\"A\",\"ImageFileName\":\"../escape.png\"}]", "unsafe ImageFileName")]
@@ -603,7 +738,8 @@ public class DeployFilesTests
                           bool corruptImageUpload = false, bool liveChangesDuringUpload = false, bool inWorktree = false,
                           bool recordLock = false, bool extraConsoleBanner = false, bool failConsole = false,
                           bool failSftpGet = false, bool failBackupCopy = false, bool drainStdin = false,
-                          bool slowFly = false)
+                          bool slowFly = false, bool swapRunsThenExitsOne = false, bool swapSkipsAndExitsZero = false,
+                          bool failPostSwapSha = false, bool failPreSwapRecheck = false)
         {
             Directory.CreateDirectory(Bin);
             Directory.CreateDirectory(Path.Combine(LiveDir, "teaser-images"));
@@ -674,7 +810,9 @@ public class DeployFilesTests
                 "fi\n" +
                 "if [ \"$1 $2 $3\" = \"ssh console -C\" ]; then\n" +
                 (failConsole ? "  echo \"Error: ssh failed\" >&2; exit 1\n" : "") +
-                (failBackupCopy ? "  case \"$4\" in *'teasers.json.prev'*) echo \"cp: No space left on device\" >&2; exit 1 ;; esac\n" : "") +
+                (failPreSwapRecheck ? "  if [ \"$4\" = \"sh -c 'sha256sum /app/App_Data/teasers.json'\" ]; then echo \"Error: ssh timeout\" >&2; exit 1; fi\n" : "") +
+                (failPostSwapSha ? "  if [ \"$4\" = \"sh -c 'sha256sum /app/App_Data/teasers.json'\" ] && [ -f \"$live/.swapped\" ]; then echo \"Error: ssh timeout\" >&2; exit 1; fi\n" : "") +
+                (swapSkipsAndExitsZero ? "  case \"$4\" in *'mv /app/App_Data/teasers.json.uploading.'*) exit 0 ;; esac\n" : "") +
                 (extraConsoleBanner ? "  echo 'Update available 0.3.99 -> 0.3.100'\n" : "") +
                 "  out=$(mktemp)\n" +
                 "  set +e\n" +
@@ -682,6 +820,8 @@ public class DeployFilesTests
                 "  rc=$?\n" +
                 "  sed \"s#$live#/app/App_Data#g\" \"$out\"\n" +
                 "  rm -f \"$out\"\n" +
+                (failPostSwapSha ? "  case \"$4\" in *'mv /app/App_Data/teasers.json.uploading.'*) touch \"$live/.swapped\" ;; esac\n" : "") +
+                (swapRunsThenExitsOne ? "  case \"$4\" in *'mv /app/App_Data/teasers.json.uploading.'*) exit 1 ;; esac\n" : "") +
                 "  exit $rc\n" +
                 "fi\n" +
                 "exit 0\n";
@@ -690,6 +830,15 @@ public class DeployFilesTests
             WriteTool("sha256sum",
                 "#!/bin/sh\n" +
                 "python3 -c 'import hashlib,sys\nfor p in sys.argv[1:]:\n  print(hashlib.sha256(open(p,\"rb\").read()).hexdigest() + \"  \" + p)' \"$@\"\n");
+            if (failBackupCopy)
+            {
+                // Only the backup copy fails, as on a full disk; the rest of the remote command still runs.
+                WriteTool("cp",
+                    "#!/bin/sh\n" +
+                    "for last in \"$@\"; do :; done\n" +
+                    "case \"$last\" in *teasers.json.prev) echo \"cp: No space left on device\" >&2; exit 1 ;; esac\n" +
+                    "exec /bin/cp \"$@\"\n");
+            }
         }
 
         public int StartAndTerminateInFlightFly()
@@ -710,23 +859,47 @@ public class DeployFilesTests
             start.Environment.Remove("PUBLISH_BANK_LOCK");
 
             using var process = System.Diagnostics.Process.Start(start)!;
-            var outRead = process.StandardOutput.ReadToEndAsync();
-            var errRead = process.StandardError.ReadToEndAsync();
-
-            var deadline = DateTime.UtcNow.AddSeconds(5);
-            while (!File.Exists(FlyStarted) && DateTime.UtcNow < deadline)
+            try
             {
-                Thread.Sleep(20);
-            }
-            Assert.True(File.Exists(FlyStarted), "Expected fly to start before sending SIGTERM.");
-            Assert.True(Directory.Exists(MainLock), "Expected the shared lock to be held while fly is running.");
+                var outRead = process.StandardOutput.ReadToEndAsync();
+                var errRead = process.StandardError.ReadToEndAsync();
 
-            using var kill = System.Diagnostics.Process.Start("kill", $"-TERM -{process.Id}")!;
-            kill.WaitForExit(5_000);
-            Assert.True(process.WaitForExit(5_000), "publish-bank.sh did not exit promptly after process-group SIGTERM.");
-            _ = outRead.Result;
-            _ = errRead.Result;
-            return process.ExitCode;
+                var deadline = DateTime.UtcNow.AddSeconds(5);
+                while (!File.Exists(FlyStarted) && DateTime.UtcNow < deadline)
+                {
+                    Thread.Sleep(20);
+                }
+                Assert.True(File.Exists(FlyStarted), "Expected fly to start before sending SIGTERM.");
+                Assert.True(Directory.Exists(MainLock), "Expected the shared lock to be held while fly is running.");
+
+                // Deliver SIGTERM via os.killpg so option parsing works identically on macOS and Linux procps-ng.
+                var killer = new System.Diagnostics.ProcessStartInfo("python3");
+                killer.ArgumentList.Add("-c");
+                killer.ArgumentList.Add("import os, signal, sys; os.killpg(int(sys.argv[1]), signal.SIGTERM)");
+                killer.ArgumentList.Add(process.Id.ToString());
+                using var kill = System.Diagnostics.Process.Start(killer)!;
+                Assert.True(kill.WaitForExit(5_000), "os.killpg helper did not exit.");
+                Assert.Equal(0, kill.ExitCode);
+
+                Assert.True(process.WaitForExit(5_000), "publish-bank.sh did not exit promptly after process-group SIGTERM.");
+                _ = outRead.Result;
+                _ = errRead.Result;
+                return process.ExitCode;
+            }
+            finally
+            {
+                try
+                {
+                    if (!process.HasExited)
+                    {
+                        process.Kill(entireProcessTree: true);
+                        process.WaitForExit(2_000);
+                    }
+                }
+                catch
+                {
+                }
+            }
         }
 
         public void ReleaseLock(string relative) => Directory.Delete(Path.Combine(_folder, relative));
