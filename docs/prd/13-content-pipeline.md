@@ -69,6 +69,6 @@ on a busy Thursday. Three conveniences would help:
 
 ## Open questions
 
-- "Running low" threshold: 3 days or a week? Suggest 3 to start.
+- ~~"Running low" threshold: 3 days or a week?~~ *Settled: 5 days in `/admin`, 8 days in Monday's weekly summary email.*
 - Should a likely duplicate block saving, or just warn? Suggest warn — the author may want
   deliberate variations.

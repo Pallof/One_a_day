@@ -16,8 +16,8 @@
 # this one: published questions are only edited, never removed, so a missing one means this is
 # the wrong bank, such as a worktree's made-up one, or an out-of-date copy. Just before the swap,
 # the live bank must still be the one that was read. Uploads go to temporary files first, and
-# both pictures and teasers.json are checksum-verified before the atomic swap. A lock shared by
-# every worktree of this repository stops two sessions from publishing at the same time.
+# both pictures and teasers.json are checksum-verified before and after moving into place. A lock
+# shared by every worktree of this repository stops two sessions from publishing at the same time.
 set -eu
 
 DRY_RUN=0
@@ -79,10 +79,25 @@ bank_path, img_dir, images_out, meta_out = sys.argv[1:5]
 def reject_constant(value):
     raise ValueError(f"Invalid JSON constant: {value}")
 
+def reject_duplicate_keys(pairs):
+    obj = {}
+    seen = set()
+    for k, v in pairs:
+        kl = k.lower()
+        if kl in seen:
+            raise ValueError(f"duplicate key '{k}'")
+        seen.add(kl)
+        obj[k] = v
+    return obj
+
 try:
     with open(bank_path, "rb") as f:
         raw = f.read()
-    data = json.loads(raw.decode("utf-8"), parse_constant=reject_constant)
+    data = json.loads(
+        raw.decode("utf-8"),
+        parse_constant=reject_constant,
+        object_pairs_hook=reject_duplicate_keys,
+    )
 except Exception as e:
     sys.stderr.write(f"Invalid JSON in {bank_path}: {e}\n")
     sys.exit(1)
@@ -112,14 +127,6 @@ for idx, item in enumerate(data):
     if not isinstance(item, dict):
         errors.append(f"{label}: expected an object.")
         continue
-
-    seen_keys = set()
-    for k in item:
-        kl = k.lower()
-        if kl in seen_keys:
-            errors.append(f"{label}: duplicate key '{k}' (differs only by case).")
-        else:
-            seen_keys.add(kl)
 
     _, tid = get_ci(item, "Id")
     norm_id = None
@@ -185,7 +192,7 @@ for idx, item in enumerate(data):
             continue
         full = os.path.join(img_dir, img)
         if not os.path.isfile(full) or os.path.getsize(full) == 0:
-            errors.append(f"{label} ({date_val or 'no date'}): missing picture {full}.")
+            errors.append(f"{label} ({id_tag}): missing picture {full}.")
         elif img not in images:
             with open(full, "rb") as img_f:
                 images[img] = hashlib.sha256(img_f.read()).hexdigest()
@@ -261,7 +268,7 @@ parse_remote_sha() {
 remote_sha256() {
     target="$1"
     out_file="$TMP_DIR/sha-out.txt"
-    fly ssh console -C "sh -c 'sha256sum $target'" </dev/null > "$out_file"
+    fly ssh console -C "sh -c 'sha256sum $target'" </dev/null > "$out_file" || return 1
     parse_remote_sha "$out_file" "$target"
 }
 
@@ -270,14 +277,22 @@ LIVE_BANK="$TMP_DIR/live-teasers.json"
 LIVE_SHA=""
 if fly ssh sftp get /app/App_Data/teasers.json "$LIVE_BANK" </dev/null >/dev/null 2>"$TMP_DIR/get-errors.txt" \
         && [ -s "$LIVE_BANK" ]; then
+    if [ "$FIRST_PUBLISH" -eq 1 ]; then
+        echo "Cannot use --first-publish: /app/App_Data/teasers.json already exists on the live disk. Re-run without --first-publish." >&2
+        exit 1
+    fi
     python3 - "$BANK" "$LIVE_BANK" "$TMP_DIR/live-check.txt" "$TMP_DIR/live-sha.txt" <<'PY'
 import hashlib, json, sys
 
 local_path, live_path, summary_path, sha_path = sys.argv[1:5]
+
+def reject_constant(value):
+    raise ValueError(f"Invalid JSON constant: {value}")
+
 with open(live_path, "rb") as f:
     raw_live = f.read()
 try:
-    live = json.loads(raw_live.decode("utf-8"))
+    live = json.loads(raw_live.decode("utf-8"), parse_constant=reject_constant)
 except Exception as e:
     sys.stderr.write(f"The live bank isn't valid JSON ({e}), so nothing was published.\n")
     sys.exit(1)
@@ -328,9 +343,11 @@ PY
     read -r LIVE_SHA < "$TMP_DIR/live-sha.txt"
     cat "$TMP_DIR/live-check.txt"
 elif [ "$FIRST_PUBLISH" -eq 1 ]; then
-    # Confirm the live file truly does not exist, rather than skipping the check on a transient
-    # SSH/network error when a real live bank is already on the volume.
-    if ! fly ssh console -C "sh -c 'test ! -e /app/App_Data/teasers.json'" </dev/null >/dev/null 2>"$TMP_DIR/first-check-errors.txt"; then
+    # Confirm the live file truly does not exist (requiring explicit ABSENT output so a
+    # silent io.EOF exit-0 from fly ssh console cannot fake an empty disk).
+    ABSENT_OUT="$TMP_DIR/absent-out.txt"
+    if ! fly ssh console -C "sh -c 'test ! -e /app/App_Data/teasers.json && echo ABSENT'" </dev/null > "$ABSENT_OUT" 2>"$TMP_DIR/first-check-errors.txt" \
+            || ! tr -d '\r' < "$ABSENT_OUT" | grep -Fxq "ABSENT"; then
         echo "Cannot use --first-publish: /app/App_Data/teasers.json already exists on the live disk, or the live machine could not be reached." >&2
         cat "$TMP_DIR/first-check-errors.txt" >&2
         exit 1
@@ -375,7 +392,10 @@ while IFS=' ' read -r img_sha img <&3; do
         exec 3<&-
         exit 1
     fi
-    if ! fly ssh console -C "sh -c 'mv $remote_tmp $remote_dst'" </dev/null; then
+    fly ssh console -C "sh -c 'mv $remote_tmp $remote_dst'" </dev/null || true
+    moved_sha=$(remote_sha256 "$remote_dst" || true)
+    if [ "$moved_sha" != "$img_sha" ]; then
+        echo "Picture $img couldn't be confirmed after move; aborting before updating the bank." >&2
         fly ssh console -C "sh -c 'rm -f $remote_tmp'" </dev/null || true
         exec 3<&-
         exit 1
@@ -384,50 +404,74 @@ while IFS=' ' read -r img_sha img <&3; do
 done
 exec 3<&-
 
-REMOTE_BANK_TMP="/app/App_Data/teasers.json.uploading.$TAG"
-if ! fly ssh sftp put "$BANK" "$REMOTE_BANK_TMP" </dev/null; then
-    fly ssh console -C "sh -c 'rm -f $REMOTE_BANK_TMP'" </dev/null || true
-    exit 1
-fi
-
-REMOTE_SHA=$(remote_sha256 "$REMOTE_BANK_TMP" || true)
-if [ "$REMOTE_SHA" != "$LOCAL_SHA" ]; then
-    echo "Checksum mismatch after upload (local $LOCAL_SHA, remote ${REMOTE_SHA:-empty}). Aborting swap." >&2
-    fly ssh console -C "sh -c 'rm -f $REMOTE_BANK_TMP'" </dev/null || true
-    exit 1
-fi
-
-# The live bank must still be the one checked above: if another publish landed meanwhile, this
-# bank was checked against an old one.
-if [ -n "$LIVE_SHA" ]; then
-    NOW_SHA=$(remote_sha256 "/app/App_Data/teasers.json" || true)
-    if [ -z "$NOW_SHA" ]; then
-        echo "Couldn't read the live bank before swapping, so nothing was swapped." >&2
-        fly ssh console -C "sh -c 'rm -f $REMOTE_BANK_TMP'" </dev/null || true
-        exit 1
-    elif [ "$NOW_SHA" != "$LIVE_SHA" ]; then
-        echo "The live bank changed while this was publishing, so nothing was swapped." >&2
-        echo "Run it again to check against the new live bank." >&2
+# Skip bank upload, backup, and swap when this exact bank is already live (e.g., picture-only
+# update or re-run after an unconfirmed swap), so teasers.json.prev stays the real previous bank.
+if [ -n "$LIVE_SHA" ] && [ "$LOCAL_SHA" = "$LIVE_SHA" ]; then
+    echo "Live bank already matches local teasers.json; skipping bank swap and preserving teasers.json.prev."
+else
+    REMOTE_BANK_TMP="/app/App_Data/teasers.json.uploading.$TAG"
+    if ! fly ssh sftp put "$BANK" "$REMOTE_BANK_TMP" </dev/null; then
         fly ssh console -C "sh -c 'rm -f $REMOTE_BANK_TMP'" </dev/null || true
         exit 1
     fi
-    fly ssh console -C "sh -c '([ ! -f /app/App_Data/teasers.json ] || cp -p /app/App_Data/teasers.json /app/App_Data/teasers.json.prev) && mv $REMOTE_BANK_TMP /app/App_Data/teasers.json'" </dev/null || true
-else
-    fly ssh console -C "sh -c '[ ! -e /app/App_Data/teasers.json ] && mv $REMOTE_BANK_TMP /app/App_Data/teasers.json'" </dev/null || true
-fi
 
-# Confirm the swap directly from the live file's SHA-256 rather than trusting fly ssh's exit code:
-# a dropped connection can exit 1 after mv already succeeded, or exit 0 (io.EOF) without running mv.
-AFTER_SHA=$(remote_sha256 "/app/App_Data/teasers.json" || true)
-if [ "$AFTER_SHA" = "$LOCAL_SHA" ]; then
-    :
-elif [ -z "$AFTER_SHA" ]; then
-    echo "Swap result couldn't be confirmed (couldn't read /app/App_Data/teasers.json); the new bank may already be live." >&2
-    exit 1
-else
-    echo "Backup or swap failed; live bank was not replaced." >&2
-    fly ssh console -C "sh -c 'rm -f $REMOTE_BANK_TMP'" </dev/null || true
-    exit 1
+    REMOTE_SHA=$(remote_sha256 "$REMOTE_BANK_TMP" || true)
+    if [ "$REMOTE_SHA" != "$LOCAL_SHA" ]; then
+        echo "Checksum mismatch after upload (local $LOCAL_SHA, remote ${REMOTE_SHA:-empty}). Aborting swap." >&2
+        fly ssh console -C "sh -c 'rm -f $REMOTE_BANK_TMP'" </dev/null || true
+        exit 1
+    fi
+
+    SWAP_NEEDED=1
+    # The live bank must still be the one checked above: if another publish landed meanwhile, this
+    # bank was checked against an old one (unless it landed this exact bank already).
+    if [ -n "$LIVE_SHA" ]; then
+        NOW_SHA=$(remote_sha256 "/app/App_Data/teasers.json" || true)
+        if [ -z "$NOW_SHA" ]; then
+            echo "Couldn't read the live bank before swapping, so nothing was swapped." >&2
+            fly ssh console -C "sh -c 'rm -f $REMOTE_BANK_TMP'" </dev/null || true
+            exit 1
+        elif [ "$NOW_SHA" = "$LOCAL_SHA" ]; then
+            echo "Live bank already matches local teasers.json; skipping backup and swap."
+            fly ssh console -C "sh -c 'rm -f $REMOTE_BANK_TMP'" </dev/null || true
+            SWAP_NEEDED=0
+        elif [ "$NOW_SHA" != "$LIVE_SHA" ]; then
+            echo "The live bank changed while this was publishing, so nothing was swapped." >&2
+            echo "Run it again to check against the new live bank." >&2
+            fly ssh console -C "sh -c 'rm -f $REMOTE_BANK_TMP'" </dev/null || true
+            exit 1
+        fi
+        if [ "$SWAP_NEEDED" -eq 1 ]; then
+            fly ssh console -C "sh -c '([ ! -f /app/App_Data/teasers.json ] || cp -p /app/App_Data/teasers.json /app/App_Data/teasers.json.prev) && mv $REMOTE_BANK_TMP /app/App_Data/teasers.json'" </dev/null || true
+        fi
+    else
+        fly ssh console -C "sh -c '[ ! -e /app/App_Data/teasers.json ] && mv $REMOTE_BANK_TMP /app/App_Data/teasers.json'" </dev/null || true
+    fi
+
+    if [ "$SWAP_NEEDED" -eq 1 ]; then
+        # Confirm the swap directly from the live file rather than trusting fly ssh's exit code:
+        # a dropped connection can exit 1 after mv already succeeded, or exit 0 (io.EOF) without running mv.
+        POST_OUT="$TMP_DIR/post-swap-out.txt"
+        AFTER_SHA=""
+        POST_MISSING=0
+        if fly ssh console -C "sh -c 'if [ -e /app/App_Data/teasers.json ]; then sha256sum /app/App_Data/teasers.json; else echo MISSING_TARGET; fi'" </dev/null > "$POST_OUT"; then
+            AFTER_SHA=$(parse_remote_sha "$POST_OUT" "/app/App_Data/teasers.json")
+            if [ -z "$AFTER_SHA" ] && tr -d '\r' < "$POST_OUT" | grep -Fxq "MISSING_TARGET"; then
+                POST_MISSING=1
+            fi
+        fi
+
+        if [ "$AFTER_SHA" = "$LOCAL_SHA" ]; then
+            :
+        elif [ "$POST_MISSING" -eq 0 ] && [ -z "$AFTER_SHA" ]; then
+            echo "Swap result couldn't be confirmed (couldn't read /app/App_Data/teasers.json); the new bank may already be live." >&2
+            exit 1
+        else
+            echo "Backup or swap failed; live bank was not replaced." >&2
+            fly ssh console -C "sh -c 'rm -f $REMOTE_BANK_TMP'" </dev/null || true
+            exit 1
+        fi
+    fi
 fi
 
 PIC_WORD="pictures"

@@ -382,12 +382,14 @@ public class DeployFilesTests
     [Fact]
     public void Publish_bank_ignores_extra_fly_console_banner_lines_and_aborts_on_console_failure()
     {
+        var updated = Bank(Plain1.Replace("\"a1\"", "\"a1; one\""));
         using (var bannerRun = new PublishRun(liveBank: Bank(Plain1), extraConsoleBanner: true))
         {
-            bannerRun.WriteBank(Bank(Plain1));
+            bannerRun.WriteBank(updated);
             var exit = bannerRun.Start(out _, out var stderr);
             Assert.Equal(0, exit);
             Assert.Equal("", stderr);
+            Assert.Equal(updated, bannerRun.Live("teasers.json"));
         }
 
         using (var failRun = new PublishRun(liveBank: Bank(Q1), failConsole: true))
@@ -406,7 +408,7 @@ public class DeployFilesTests
         // Another publish landed between the check and the swap: this bank was checked against an
         // old live bank, so swapping it in could remove what the other one added.
         using var run = new PublishRun(liveBank: Bank(Plain1), liveChangesDuringUpload: true);
-        run.WriteBank(Bank(Plain1));
+        run.WriteBank(Bank(Plain1, Q2.Replace(", \"ImageFileName\": \"fresh.png\"", "")));
 
         var exit = run.Start(out _, out var stderr);
 
@@ -415,6 +417,141 @@ public class DeployFilesTests
         Assert.Equal(PublishRun.OtherPublish, run.Live("teasers.json"));
         Assert.DoesNotContain("apps restart", run.AllCalls());
         Assert.Empty(run.OrphanUploads());
+    }
+
+    [Fact]
+    public void Publish_bank_preserves_backup_and_skips_swap_when_bank_is_already_live()
+    {
+        // Case 1: Re-running after an unconfirmed swap (or picture-only update) where LOCAL_SHA == LIVE_SHA.
+        // Must preserve teasers.json.prev and skip re-uploading teasers.json, while still restarting.
+        var oldBackup = Bank(Plain1.Replace("\"a1\"", "\"older-backup\""));
+        using (var alreadyLive = new PublishRun(liveBank: Bank(Q1), liveImages: new() { ["existing.png"] = "old-bytes" }))
+        {
+            alreadyLive.WriteLive("teasers.json.prev", oldBackup);
+            alreadyLive.WriteImage("existing.png", "updated-bytes");
+            alreadyLive.WriteBank(Bank(Q1));
+
+            var exit = alreadyLive.Start(out var stdout, out var stderr);
+
+            Assert.Equal(0, exit);
+            Assert.Equal("", stderr);
+            Assert.Contains("skipping bank swap and preserving teasers.json.prev", stdout);
+            Assert.Equal(oldBackup, alreadyLive.Live("teasers.json.prev"));
+            Assert.Equal("updated-bytes", alreadyLive.Live("teaser-images/existing.png"));
+            Assert.DoesNotContain(alreadyLive.PutCalls(), line => line.Contains("teasers.json"));
+            Assert.Contains("apps restart", alreadyLive.AllCalls());
+            Assert.Empty(alreadyLive.OrphanUploads());
+        }
+
+        // Case 2: Mid-upload race where the exact same bank lands on live before NOW_SHA check.
+        // Must skip backup & swap, clean up $REMOTE_BANK_TMP, preserve teasers.json.prev, and restart.
+        var updated = Bank(Plain1, Q2.Replace(", \"ImageFileName\": \"fresh.png\"", ""));
+        using (var midUploadSame = new PublishRun(liveBank: Bank(Plain1), liveBecomesLocalDuringUpload: true))
+        {
+            midUploadSame.WriteLive("teasers.json.prev", oldBackup);
+            midUploadSame.WriteBank(updated);
+
+            var exit = midUploadSame.Start(out var stdout, out var stderr);
+
+            Assert.Equal(0, exit);
+            Assert.Equal("", stderr);
+            Assert.Contains("skipping backup and swap", stdout);
+            Assert.Equal(oldBackup, midUploadSame.Live("teasers.json.prev"));
+            Assert.Equal(updated, midUploadSame.Live("teasers.json"));
+            Assert.Contains("apps restart", midUploadSame.AllCalls());
+            Assert.Empty(midUploadSame.OrphanUploads());
+        }
+    }
+
+    [Fact]
+    public void Publish_bank_confirms_picture_move_by_checksum_and_aborts_if_mv_was_skipped()
+    {
+        // Picture mv exits 0 without moving (flyctl io.EOF): must abort BEFORE touching the bank,
+        // clean up the temp upload, and never restart.
+        using (var skipped = new PublishRun(liveBank: Bank(Q1), liveImages: new() { ["existing.png"] = "old-bytes" }, pictureMvSkipsAndExitsZero: true))
+        {
+            skipped.WriteImage("existing.png", "old-bytes");
+            skipped.WriteImage("fresh.png", "new-bytes");
+            skipped.WriteBank(Bank(Q1, Q2));
+
+            var exit = skipped.Start(out _, out var stderr);
+
+            Assert.NotEqual(0, exit);
+            Assert.Contains("Picture fresh.png couldn't be confirmed after move", stderr);
+            Assert.Equal(Bank(Q1), skipped.Live("teasers.json"));
+            Assert.DoesNotContain("apps restart", skipped.AllCalls());
+            Assert.Empty(skipped.OrphanUploads());
+        }
+
+        // Picture mv runs then exits 1 (dropped connection after mv): checksum confirms it landed.
+        using (var exitedOne = new PublishRun(liveBank: Bank(Q1), liveImages: new() { ["existing.png"] = "old-bytes" }, pictureMvRunsThenExitsOne: true))
+        {
+            exitedOne.WriteImage("existing.png", "old-bytes");
+            exitedOne.WriteImage("fresh.png", "new-bytes");
+            exitedOne.WriteBank(Bank(Q1, Q2));
+
+            var exit = exitedOne.Start(out _, out var stderr);
+
+            Assert.Equal(0, exit);
+            Assert.Equal("", stderr);
+            Assert.Equal("new-bytes", exitedOne.Live("teaser-images/fresh.png"));
+            Assert.Equal(Bank(Q1, Q2), exitedOne.Live("teasers.json"));
+            Assert.Empty(exitedOne.OrphanUploads());
+        }
+    }
+
+    [Fact]
+    public void Publish_bank_cleans_up_partial_temp_file_after_failed_bank_upload()
+    {
+        using var run = new PublishRun(liveBank: Bank(Plain1), failBankPutLeavingPartial: true);
+        run.WriteBank(Bank(Plain1, Q2.Replace(", \"ImageFileName\": \"fresh.png\"", "")));
+
+        var exit = run.Start(out _, out _);
+
+        Assert.NotEqual(0, exit);
+        Assert.Equal(Bank(Plain1), run.Live("teasers.json"));
+        Assert.DoesNotContain("apps restart", run.AllCalls());
+        Assert.Empty(run.OrphanUploads());
+    }
+
+    [Fact]
+    public void Publish_bank_first_publish_guards_against_mid_upload_bank_silent_noop_and_existing_bank()
+    {
+        // 1. Live bank already exists and is readable: --first-publish must refuse loudly.
+        using (var existing = new PublishRun(liveBank: Bank(Plain1)))
+        {
+            existing.WriteBank(Bank(Plain1));
+            var exit = existing.Start(out _, out var stderr, "--first-publish");
+            Assert.NotEqual(0, exit);
+            Assert.Contains("Cannot use --first-publish", stderr);
+            Assert.Empty(existing.PutCalls());
+        }
+
+        // 2. Empty disk at start, but another bank appears on live disk before the swap:
+        //    `[ ! -e /app/App_Data/teasers.json ] && mv` must refuse to overwrite it.
+        using (var appeared = new PublishRun(liveBank: null, liveChangesDuringUpload: true))
+        {
+            appeared.WriteBank(Bank(Plain1));
+            var exit = appeared.Start(out _, out var stderr, "--first-publish");
+            Assert.NotEqual(0, exit);
+            Assert.Contains("live bank was not replaced", stderr);
+            Assert.Equal(PublishRun.OtherPublish, appeared.Live("teasers.json"));
+            Assert.DoesNotContain("apps restart", appeared.AllCalls());
+            Assert.Empty(appeared.OrphanUploads());
+        }
+
+        // 3. Empty disk and swap exits 0 without running mv: MISSING_TARGET distinguishes confirmed
+        //    absence from connection loss, cleans up the temp upload, and does not say "may already be live".
+        using (var noop = new PublishRun(liveBank: null, swapSkipsAndExitsZero: true))
+        {
+            noop.WriteBank(Bank(Plain1));
+            var exit = noop.Start(out _, out var stderr, "--first-publish");
+            Assert.NotEqual(0, exit);
+            Assert.Contains("live bank was not replaced", stderr);
+            Assert.DoesNotContain("may already be live", stderr);
+            Assert.DoesNotContain("apps restart", noop.AllCalls());
+            Assert.Empty(noop.OrphanUploads());
+        }
     }
 
     [Fact]
@@ -581,6 +718,7 @@ public class DeployFilesTests
     [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Hint\":42,\"Question\":\"Q?\",\"Answer\":\"A\"}]", "Hint must be a string or null")]
     [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"NotAccepted\":[\"a\",\"b\"],\"Question\":\"Q?\",\"Answer\":\"A\"}]", "NotAccepted must be a string or null")]
     [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"date\":\"bad\",\"Question\":\"Q?\",\"Answer\":\"A\"}]", "duplicate key")]
+    [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"bad\",\"Date\":\"2026-10-06\",\"Question\":\"Q?\",\"Answer\":\"A\"}]", "duplicate key")]
     [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Hint\":NaN,\"Question\":\"Q?\",\"Answer\":\"A\"}]", "Invalid JSON")]
     [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Question\":\"Q1?\",\"Answer\":\"A\"},{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-07\",\"Question\":\"Q2?\",\"Answer\":\"A\"}]", "duplicate Id")]
     [InlineData("[{\"Id\":\"11111111-1111-1111-1111-111111111111\",\"Date\":\"2026-10-06\",\"Question\":\"Q?\",\"Answer\":\"A\",\"ImageFileName\":\"-dash.png\"}]", "unsafe ImageFileName")]
@@ -659,7 +797,7 @@ public class DeployFilesTests
     public void Publish_bank_in_a_worktree_takes_the_shared_lock_and_lets_it_go()
     {
         using var run = new PublishRun(liveBank: Bank(Plain1), inWorktree: true, recordLock: true);
-        run.WriteBank(Bank(Plain1));
+        run.WriteBank(Bank(Plain1.Replace("\"a1\"", "\"a1; one\"")));
 
         var exit = run.Start(out _, out _);
 
@@ -735,11 +873,12 @@ public class DeployFilesTests
         private string ImagesDir => Path.Combine(AppData, "teaser-images");
 
         public PublishRun(string? liveBank, Dictionary<string, string>? liveImages = null, bool corruptUpload = false,
-                          bool corruptImageUpload = false, bool liveChangesDuringUpload = false, bool inWorktree = false,
-                          bool recordLock = false, bool extraConsoleBanner = false, bool failConsole = false,
-                          bool failSftpGet = false, bool failBackupCopy = false, bool drainStdin = false,
-                          bool slowFly = false, bool swapRunsThenExitsOne = false, bool swapSkipsAndExitsZero = false,
-                          bool failPostSwapSha = false, bool failPreSwapRecheck = false)
+                          bool corruptImageUpload = false, bool liveChangesDuringUpload = false, bool liveBecomesLocalDuringUpload = false,
+                          bool inWorktree = false, bool recordLock = false, bool extraConsoleBanner = false, bool failConsole = false,
+                          bool failSftpGet = false, bool failBackupCopy = false, bool failBankPutLeavingPartial = false,
+                          bool drainStdin = false, bool slowFly = false, bool swapRunsThenExitsOne = false,
+                          bool swapSkipsAndExitsZero = false, bool pictureMvSkipsAndExitsZero = false,
+                          bool pictureMvRunsThenExitsOne = false, bool failPostSwapSha = false, bool failPreSwapRecheck = false)
         {
             Directory.CreateDirectory(Bin);
             Directory.CreateDirectory(Path.Combine(LiveDir, "teaser-images"));
@@ -790,8 +929,10 @@ public class DeployFilesTests
                 "  [ ! -e \"$dst\" ] || { echo \"Error: file exists\" >&2; exit 1; }\n" +
                 "  case \"$5\" in\n" +
                 "    */teasers.json.uploading.*)\n" +
+                (failBankPutLeavingPartial ? "      printf 'partial' > \"$dst\"\n      echo \"Error: connection reset\" >&2\n      exit 1\n" : "") +
                 (corruptUpload ? "      printf 'corrupted' > \"$dst\"\n" : "      cp \"$4\" \"$dst\"\n") +
                 (liveChangesDuringUpload ? $"      printf '%s\\n' '{OtherPublish.TrimEnd()}' > \"$live/teasers.json\"\n" : "") +
+                (liveBecomesLocalDuringUpload ? "      cp \"$4\" \"$live/teasers.json\"\n" : "") +
                 "      ;;\n" +
                 "    */teaser-images/*.uploading.*)\n" +
                 (corruptImageUpload ? "      printf 'corrupted-img' > \"$dst\"\n" : "      cp \"$4\" \"$dst\"\n") +
@@ -811,8 +952,9 @@ public class DeployFilesTests
                 "if [ \"$1 $2 $3\" = \"ssh console -C\" ]; then\n" +
                 (failConsole ? "  echo \"Error: ssh failed\" >&2; exit 1\n" : "") +
                 (failPreSwapRecheck ? "  if [ \"$4\" = \"sh -c 'sha256sum /app/App_Data/teasers.json'\" ]; then echo \"Error: ssh timeout\" >&2; exit 1; fi\n" : "") +
-                (failPostSwapSha ? "  if [ \"$4\" = \"sh -c 'sha256sum /app/App_Data/teasers.json'\" ] && [ -f \"$live/.swapped\" ]; then echo \"Error: ssh timeout\" >&2; exit 1; fi\n" : "") +
+                (failPostSwapSha ? "  case \"$4\" in *'MISSING_TARGET'*) [ -f \"$live/.swapped\" ] && { echo \"Error: ssh timeout\" >&2; exit 1; } ;; esac\n" : "") +
                 (swapSkipsAndExitsZero ? "  case \"$4\" in *'mv /app/App_Data/teasers.json.uploading.'*) exit 0 ;; esac\n" : "") +
+                (pictureMvSkipsAndExitsZero ? "  case \"$4\" in *'mv /app/App_Data/teaser-images/'*) exit 0 ;; esac\n" : "") +
                 (extraConsoleBanner ? "  echo 'Update available 0.3.99 -> 0.3.100'\n" : "") +
                 "  out=$(mktemp)\n" +
                 "  set +e\n" +
@@ -822,6 +964,7 @@ public class DeployFilesTests
                 "  rm -f \"$out\"\n" +
                 (failPostSwapSha ? "  case \"$4\" in *'mv /app/App_Data/teasers.json.uploading.'*) touch \"$live/.swapped\" ;; esac\n" : "") +
                 (swapRunsThenExitsOne ? "  case \"$4\" in *'mv /app/App_Data/teasers.json.uploading.'*) exit 1 ;; esac\n" : "") +
+                (pictureMvRunsThenExitsOne ? "  case \"$4\" in *'mv /app/App_Data/teaser-images/'*) exit 1 ;; esac\n" : "") +
                 "  exit $rc\n" +
                 "fi\n" +
                 "exit 0\n";
@@ -950,6 +1093,8 @@ public class DeployFilesTests
 
         /// <summary>A file on the stand-in live disk, relative to `/app/App_Data`.</summary>
         public string Live(string relative) => File.ReadAllText(Path.Combine(LiveDir, relative));
+
+        public void WriteLive(string relative, string content) => File.WriteAllText(Path.Combine(LiveDir, relative), content);
 
         public int Start(out string stdout, out string stderr, string args = "")
         {
