@@ -48,6 +48,7 @@ public sealed class AnswerGraderTests : IDisposable
         Assert.True(await Grader().IsCorrectAsync(planet, "I'm pretty sure it's Mercury"));
         Assert.True(await Grader().IsCorrectAsync(planet, "I’m certain it’s Mercury"));
         Assert.True(await Grader().IsCorrectAsync(planet, "maybe Mercury"));
+        Assert.True(await Grader().IsCorrectAsync(planet, "Is it Mercury?"));   // found 2026-12-19
         Assert.Empty(_jev.Asked);
     }
 
@@ -60,6 +61,7 @@ public sealed class AnswerGraderTests : IDisposable
 
         Assert.False(await Grader().IsCorrectAsync(planet, "I'm pretty sure it's Venus"));
         Assert.False(await Grader().IsCorrectAsync(planet, "probably Venus"));
+        Assert.False(await Grader().IsCorrectAsync(planet, "Is it Venus?"));
         Assert.Empty(_jev.Asked);
     }
 
