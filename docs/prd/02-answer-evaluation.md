@@ -173,9 +173,12 @@ One line of text. **Alternative accepted answers are separated by `;`** — e.g.
     typed as `is it ...?`, was marked wrong: Jev failed 28 of 72 right answers typed that way, as
     guesses *(found 2026-12-19)*. A clearer instruction for Jev was tried the same day and left
     out: it passed every "is it ...?", but failed more hedged right answers ("I'm guessing ...").
-    **Punctuation at the end comes off first** (`?`, `!`, `.`, `…`, `,`): left on, `8.3?` passed
-    for `83`, its point lost with the question mark, and `2:1?` was refused for `2:1` *(found
-    2026-12-19)*.
+    **Punctuation at the end comes off first** (`?`, `!`, `.`, `…`, `,`), with any spaces or line
+    break after it, and so does punctuation after a lead-in (`hmm... 9`), but never the point of
+    `.5` or a minus. Left on, `2:1?` was refused for `2:1`, and `8.3?` passed for `83`, as the
+    number went unread and the text check drops its point. So the text check now also refuses a
+    submission whose numbers aren't the stored answer's: `8.3)` isn't `83` *(found 2026-12-19,
+    the last two by cold review)*. Up to four lead-ins come off, one at a time.
 
 > **Authoring guidance.** Store a **formula** only when the formula *is* the puzzle ("make 24 from
 > these numbers"). When the answer is a value, store the **number** — `0.333`, not `1/3` — or

@@ -142,7 +142,16 @@ public partial class BrainTeaser
     /// "8.3?" wasn't read as a number, lost its point in the text check and passed for "83", and
     /// "2:1?" was refused for "2:1" (found 2026-12-19).
     /// </summary>
-    private static string WithoutEnding(string text) => text.TrimEnd(' ', '?', '!', '.', '…', ',');
+    private static string WithoutEnding(string text)
+    {
+        // Any space counts: the answer box takes several lines, so Enter leaves a line break at the end.
+        var end = text.Length;
+        while (end > 0 && (char.IsWhiteSpace(text[end - 1]) || "?!.…,".Contains(text[end - 1])))
+        {
+            end--;
+        }
+        return text[..end];
+    }
 
     /// <summary>
     /// Words people type before the answer itself: "the answer is", "I think", "I'm pretty sure",
@@ -152,6 +161,7 @@ public partial class BrainTeaser
     /// Left on, "I'm pretty sure it's" sent right answers to Jev, who read it as a guess and put
     /// them either side of the bar (found 2026-12-10). So did the questions, the hedges and a "hmm"
     /// before them: he failed 28 of 72 right answers typed as "is it ...?" (found 2026-12-19).
+    /// Dots and other punctuation after one go with it, "hmm... 9", but not the point of ".5" or a minus.
     /// </summary>
     [GeneratedRegex(
         @"^\s*(?:(?:the|my)\s+answer\s+is|answer\s+is|answer|i\s+think(?:\s+that)?|i\s+believe(?:\s+that)?|i[’']?d\s+say|" +
@@ -159,7 +169,7 @@ public partial class BrainTeaser
         @"maybe|probably|perhaps|possibly|i\s+guess(?:\s+that)?|(?:it\s+)?(?:could|might|may)\s+be|" +
         @"is\s+it|are\s+they|is\s+the\s+answer|(?:could|would|might)\s+it\s+be|what\s+about|what\s+is|what[’']?s|" +
         @"h+m+|u+m+|so|wait|" +
-        @"it[’']?s|it\s+is)\b\s*[:=,]?\s*",
+        @"it[’']?s|it\s+is)\b(?:[\s:=,;!?…\u2013\u2014]|\.{2,}|\.(?!\d))*",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         matchTimeoutMilliseconds: 1000)]
     private static partial Regex LeadInRegex();
@@ -173,7 +183,7 @@ public partial class BrainTeaser
     {
         yield return submission;
         var text = submission;
-        for (var i = 0; i < 3; i++)
+        for (var i = 0; i < 4; i++)   // "hmm, so I think it's 9" has four
         {
             var shorter = LeadInRegex().Replace(text, "");
             if (shorter == text || string.IsNullOrWhiteSpace(shorter))
@@ -328,11 +338,22 @@ public partial class BrainTeaser
         }
 
         var normalizedAccepted = Normalize(accepted, symbolsCount);
-        if (normalizedAccepted.Length > 0 && normalizedAccepted == Normalize(submission, symbolsCount))
-        {
-            return true;
-        }
-        return symbolsCount && symbolOnOneSide && DegreeSignOnOneSideOnly(accepted, submission, questionUnits);
+        var sameText = (normalizedAccepted.Length > 0 && normalizedAccepted == Normalize(submission, symbolsCount)) ||
+                       (symbolsCount && symbolOnOneSide && DegreeSignOnOneSideOnly(accepted, submission, questionUnits));
+        return sameText && NamesTheSameNumbers(accepted, submission);
+    }
+
+    /// <summary>
+    /// Whether the numbers in a submission that reads the same as an accepted answer are that
+    /// answer's. The text check drops points, colons and minuses, so marks that keep a typed number
+    /// from being read as one let a different one through: "8.3)" passed for "83" (cold review,
+    /// 2026-12-19). A submission with no number read in it ("twentysix") is left to its words.
+    /// </summary>
+    private static bool NamesTheSameNumbers(string accepted, string submission)
+    {
+        var typed = SignedNumbersIn(submission);
+        var stored = SignedNumbersIn(accepted);
+        return typed.Count == 0 || (stored.Count != 1 && stored.Count != typed.Count) || stored.SequenceEqual(typed);
     }
 
     /// <summary>

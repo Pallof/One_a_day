@@ -240,6 +240,10 @@ public partial class BrainTeaser
     private static List<decimal> NumbersIn(string text, bool loneOneCounts = true) =>
         NumbersAt(text, loneOneCounts).Select(n => n.Value).ToList();
 
+    /// <summary><see cref="NumbersIn"/>, with a minus in front counted (<see cref="IsNegative"/>).</summary>
+    private static List<decimal> SignedNumbersIn(string text) =>
+        NumbersAt(text).Select(n => IsNegative(text, n.At) ? -n.Value : n.Value).ToList();
+
     [GeneratedRegex(@"\d[\d,]*(?:\.\d+)?", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex DigitRunRegex();
 

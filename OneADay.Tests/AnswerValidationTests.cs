@@ -664,6 +664,17 @@ public class AnswerValidationTests
     [InlineData("9", "Ummm 9")]
     [InlineData("9", "so it's 9")]
     [InlineData("9", "wait, is it 9?")]
+    [InlineData("9", "hm 9")]
+    [InlineData("9", "hmmm 9")]
+    // The dots after it go too, but not a decimal point or a minus
+    [InlineData("9", "hmm... 9")]
+    [InlineData("a teapot", "hmm... is it a teapot?")]
+    [InlineData("9", "wait… it's 9")]
+    [InlineData("9", "hmm...9")]
+    [InlineData("a teapot", "Hmm. Is it a teapot?")]
+    [InlineData("0.5", "is it .5?")]
+    [InlineData("-5", "hmm... -5")]
+    [InlineData("9", "hmm, so I think it's 9")]   // four lead-ins
     [InlineData("a teapot", "I'm not sure, a teapot")]
     [InlineData("a teapot", "Im not sure that its a teapot")]
     [InlineData("a teapot", "I’m not sure, maybe it’s a teapot")]   // three lead-ins, one at a time
@@ -685,6 +696,8 @@ public class AnswerValidationTests
     [InlineData("a teapot", "What about a teapot?")]
     [InlineData("9", "what is 9?")]
     [InlineData("a teapot", "What's a teapot?")]
+    [InlineData("a teapot", "what’s a teapot?")]   // a phone's curly apostrophe
+    [InlineData("9", "whats 9")]
     [InlineData("a teapot", "I'm not sure, is it maybe a teapot?")]   // three lead-ins, one at a time
     public void Accepts_answers_asked_as_a_question(string storedAnswer, string submission) =>
         Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
@@ -698,6 +711,9 @@ public class AnswerValidationTests
     [InlineData("2:1", "2:1.")]
     [InlineData("2:1", "2:1, ")]
     [InlineData("2.67", "8/3…")]
+    [InlineData("2:1", "2:1?\n")]        // Enter, then the button: the box keeps the line break
+    [InlineData("2:1", "2:1?\u00A0")]    // a non-breaking space
+    [InlineData("twenty-six", "twentysix?")]   // run together, it isn't read as a number: the words decide
     public void Accepts_answers_with_punctuation_after_them(string storedAnswer, string submission) =>
         Assert.True(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
 
@@ -712,6 +728,22 @@ public class AnswerValidationTests
     [InlineData("21", "2:1.")]
     [InlineData("21", "2:1,")]
     [InlineData("21", "is it 2-1 ?")]
+    [InlineData("83", "Is it 8.3?\n")]
+    [InlineData("21", "2:1?\t")]
+    // Nor does punctuation before it, after a lead-in
+    [InlineData("83", "hmm... 8.3")]
+    [InlineData("21", "wait... 2:1")]
+    [InlineData("48 mph", "so... 4.8 mph")]
+    [InlineData("5", "hmm... -5")]
+    [InlineData("-5", "hmm... 5")]
+    // Nor any mark that keeps the number from being read
+    [InlineData("83", "8.3)")]
+    [InlineData("5", "hmm... -5)")]
+    [InlineData("83", "is it \"8.3\"?")]
+    [InlineData("83", "is it ~8.3?")]
+    [InlineData("83; 83°", "8.3)")]
+    [InlineData("21", "\"2:1\"")]
+    [InlineData("4 and 83", "\"4 and 8.3\"")]
     [InlineData("9", "?")]
     public void Punctuation_after_a_wrong_answer_never_makes_it_right(string storedAnswer, string submission) =>
         Assert.False(TeaserWithAnswer(storedAnswer).AcceptsAnswer(submission));
