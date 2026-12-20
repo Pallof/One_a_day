@@ -161,6 +161,10 @@ app.UseCloudflareLock();
 // files, a flood of downloads would go uncounted. The traffic alert reads these counts.
 app.UseTrafficCount();
 
+// Liveness endpoint for Fly.io's HTTP health check and external uptime monitors. Placed above
+// HTTPS redirection so Fly's internal plain-HTTP check on port 8080 gets 200 OK instead of 307.
+app.UseHealthCheck();
+
 // Behind a proxy, rewrite the connection's address and scheme from its forwarded headers.
 // This has to come before anything that reads either one: UseHsts and UseHttpsRedirection
 // both read the scheme, and below them the app would see the proxy's inward hop as plain

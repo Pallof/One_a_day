@@ -35,9 +35,6 @@ primary_region = "ord"
   auto_start_machines = true
   min_machines_running = 1
 
-  # No health checks: an HTTP check would get the Cloudflare lock's 403, and Fly already
-  # restarts the machine if the app exits.
-
   # Turn new connections away before they can run the machine out of memory. Each visitor on
   # the site uses about 0.6 MB, so 300 at once is roughly 290 MB of the 512. One address may
   # hold 30 of them (LiveConnections:MaxPerAddress), so filling all 300 takes 10 addresses.
@@ -62,3 +59,16 @@ primary_region = "ord"
 [[vm]]
   size = "shared-cpu-1x"
   memory = "512mb"
+
+# Top-level liveness check (not under [http_service], so a brief slow spell on this single
+# machine never pulls it out of Fly's traffic routing). Gates deploys/restarts and shows in
+# `fly checks list`. On Fly Machines V2 a failing check does not auto-restart a hung process;
+# pair with an external uptime ping to https://stumpty.com/health for hang alerts.
+[checks.alive]
+  type = "http"
+  port = 8080
+  method = "GET"
+  path = "/health"
+  interval = "30s"
+  timeout = "5s"
+  grace_period = "15s"

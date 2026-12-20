@@ -16,7 +16,7 @@ fi
 
 if [ ! -f "$bank" ]; then
     echo "No question bank yet. From the repo on your Mac, run:"
-    echo "  fly ssh sftp put OneADay/App_Data/teasers.json $bank"
+    echo "  sh deploy/publish-bank.sh --first-publish"
     while [ ! -f "$bank" ]; do
         sleep 5
     done

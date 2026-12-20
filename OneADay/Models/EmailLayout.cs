@@ -42,6 +42,7 @@ public static class EmailLayout
     internal const string Green = "#2F855A";
     internal const string GreenDeep = "#256B49";
     internal const string Red = "#B03A2E";
+    internal const string RedTint = "#F9E9E7";
     internal const string Plum = "#5B2A86";
 
     internal const string Serif = "Georgia,'Times New Roman',serif";

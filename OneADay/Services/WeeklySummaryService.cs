@@ -115,7 +115,11 @@ public sealed class WeeklySummaryService(
             teasers.GetAll(),
             today: weekFrom.AddDays(6),
             MetricsRange.LastWeek);
-        var mail = WeeklySummaryMail.Build(report, site.Value.Link(""));
+        var schedule = new DailySchedule(teasers, rotation, () => today);
+        // Start from today (not tomorrow) so an unsettled today claims its own teaser first.
+        // Use the 8-day threshold because this email only goes out every 7 days.
+        var queue = QueueStatus.From(schedule.Upcoming(today), today, QueueStatus.WeeklyEmailLowThresholdDays);
+        var mail = WeeklySummaryMail.Build(report, site.Value.Link(""), queue);
 
         if (!await mailer.SendAsync(new OutgoingMail(email.Value.To, mail.Subject, mail.Body, Html: mail.Html), token))
         {
