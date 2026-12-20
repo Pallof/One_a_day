@@ -368,8 +368,9 @@ Impossible verdict, cards and keypad.
     browser sends can stretch the time, change the score or pick the numbers. Anticheat (issue
     84's fifth criterion) is left for later, by the author's choice. It can be built on top of
     this; see *Risks* for what the shadow ban taught.
-39. Blitz hands count in the site metrics just as normal hands do
-    ([PRD 16](16-site-metrics.md)).
+39. Blitz hands count in the combined Twenty Four totals in the site metrics, while hand timings
+    and fastest solves are kept separate from normal 24 and ended games also record completed hands
+    per game ([PRD 16](16-site-metrics.md)).
 49. **End game**, under the clock, for a player who's had enough *(author's request, 2026-12-05)*:
     the game is over at once and scored **as if the time had run out**, counted in the metrics and
     put on the board by the same rules, with confetti for a score above zero. The page says *"Game
@@ -378,9 +379,10 @@ Impossible verdict, cards and keypad.
 50. **Restart**, beside it, for a fresh start after bad hands: the game in play is dropped, and a
     new one counts down 3, 2, 1 with the clock, the score and the passes reset. **The dropped game
     is neither counted as a game in the metrics (games, best, average) nor put on the board**; the
-    hands played in it still count as hands. *(Author's decision, 2026-12-06: a restarted game is
-    thrown out; only one the player chooses to end, or the clock ends, counts.)* A Restart that arrives at 5:00 or after is too late: that game ended by the clock,
-    and counts.
+    hands played in it still count as hands, and the restart itself is counted separately for admin
+    metrics. *(Author's decision, 2026-12-06: a restarted game is thrown out; only one the player
+    chooses to end, or the clock ends, counts.)* A Restart that arrives at 5:00 or after is too
+    late: that game ended by the clock, and counts.
 51. Both are quiet underlined buttons on the clock's line (wrapping under it on a phone), away from
     Impossible and Pass, so neither is pressed by mistake mid-hand, and they show only while a game
     is on: not before Go, during a countdown or

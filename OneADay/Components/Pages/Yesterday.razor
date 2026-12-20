@@ -1,5 +1,6 @@
 @page "/yesterday"
 @inject DailySchedule Schedule
+@inject MetricsCounter Metrics
 
 <PageTitle>Stumpty · Yesterday's solution</PageTitle>
 
@@ -91,5 +92,13 @@
         // teaser dated yesterday — see DailySchedule.PreviousBefore.
         _teaser = Schedule.PreviousBefore(today);
         _ranOn = today.AddDays(-1);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && _teaser is not null)
+        {
+            await Metrics.YesterdaySeenAsync();
+        }
     }
 }

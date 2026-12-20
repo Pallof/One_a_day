@@ -224,4 +224,172 @@ public class MetricsReportTests
 
         Assert.Equal((0, (int?)null, (string?)null), (report.BlitzGames, report.BlitzBest, report.BlitzAverage));
     }
+
+    [Fact]
+    public void Twenty_four_timings_aggregate_per_mode_and_keep_top_five_fastest_across_days()
+    {
+        On(Today.AddDays(-2)).TwentyFour = new TwentyFourCounts
+        {
+            BestRun = 7,
+            Normal = new TwentyFourTiming
+            {
+                SolvedTimed = 2, SolveTimeMs = 20_000,
+                PassedTimed = 1, PassTimeMs = 30_000,
+                ImpossibleRightTimed = 1, ImpossibleRightTimeMs = 40_000,
+                ImpossibleWrongTimed = 1, ImpossibleWrongTimeMs = 10_000,
+                FastestSolves =
+                [
+                    new FastestSolve { Ms = 2_100, Hand = [6, 4, 1, 1] },
+                    new FastestSolve { Ms = 4_500, Hand = [8, 3, 1, 1] },
+                    new FastestSolve { Ms = 6_000, Hand = [2, 3, 4, 1] },
+                ],
+            },
+            Blitz = new TwentyFourTiming
+            {
+                SolvedTimed = 3, SolveTimeMs = 15_000,
+                FastestSolves = [new FastestSolve { Ms = 1_500, Hand = [6, 6, 6, 6] }],
+            },
+        };
+        On(Today).TwentyFour = new TwentyFourCounts
+        {
+            BestRun = 11,
+            Normal = new TwentyFourTiming
+            {
+                SolvedTimed = 2, SolveTimeMs = 40_000,
+                PassedTimed = 1, PassTimeMs = 10_000,
+                ImpossibleRightTimed = 1, ImpossibleRightTimeMs = 20_000,
+                FastestSolves =
+                [
+                    new FastestSolve { Ms = 1_900, Hand = [3, 3, 8, 8] },
+                    new FastestSolve { Ms = 3_000, Hand = [4, 6, 1, 1] },
+                    new FastestSolve { Ms = 5_000, Hand = [1, 2, 3, 4] },
+                ],
+            },
+            Blitz = new TwentyFourTiming
+            {
+                SolvedTimed = 1, SolveTimeMs = 9_000,
+                ImpossibleWrongTimed = 2, ImpossibleWrongTimeMs = 14_000,
+                FastestSolves = [new FastestSolve { Ms = 2_400, Hand = [2, 2, 6, 1] }],
+            },
+        };
+
+        var report = Build();
+
+        Assert.Equal(11, report.LongestRun);
+        Assert.Equal(4, report.NormalTwentyFour.SolvedTimed);
+        Assert.Equal(15.0, report.NormalTwentyFour.AverageSolveSeconds);
+        Assert.Equal(20.0, report.NormalTwentyFour.AveragePassSeconds);
+        Assert.Equal(30.0, report.NormalTwentyFour.AverageImpossibleRightSeconds);
+        Assert.Equal(10.0, report.NormalTwentyFour.AverageImpossibleWrongSeconds);
+        Assert.Equal((3, 70.0 / 3), (report.NormalTwentyFour.ImpossibleTimed, report.NormalTwentyFour.AverageImpossibleSeconds));
+        Assert.Equal(new[] { 1_900, 2_100, 3_000, 4_500, 5_000 }, report.NormalTwentyFour.FastestSolves.Select(f => f.Ms));
+        Assert.Equal(Today, report.NormalTwentyFour.FastestSolves[0].Day);
+        Assert.Equal(Today.AddDays(-2), report.NormalTwentyFour.FastestSolves[1].Day);
+
+        Assert.Equal(4, report.BlitzTwentyFour.SolvedTimed);
+        Assert.Equal(6.0, report.BlitzTwentyFour.AverageSolveSeconds);
+        Assert.Equal(7.0, report.BlitzTwentyFour.AverageImpossibleWrongSeconds);
+        Assert.Equal(7.0, report.BlitzTwentyFour.AverageImpossibleSeconds);
+        Assert.Null(report.BlitzTwentyFour.AverageImpossibleRightSeconds);
+        Assert.Equal(new[] { 1_500, 2_400 }, report.BlitzTwentyFour.FastestSolves.Select(f => f.Ms));
+    }
+
+    [Fact]
+    public void Blitz_average_hands_ignores_legacy_games_without_hand_counts_and_keeps_zero_hand_games()
+    {
+        On(Today.AddDays(-5)).TwentyFour = new TwentyFourCounts { BlitzGames = 4, BlitzPoints = 12, BlitzBest = 5 };
+        On(Today).TwentyFour = new TwentyFourCounts
+        {
+            BlitzGames = 2, BlitzPoints = 6, BlitzBest = 6,
+            BlitzGamesWithHands = 2, BlitzHands = 10,   // e.g. one 10-hand game and one 0-hand game
+        };
+
+        var report = Build();
+
+        Assert.Equal(6, report.BlitzGames);
+        Assert.Equal("5", report.BlitzAverageHands);
+    }
+
+    [Theory]
+    [InlineData(1.85, "1.9s")]
+    [InlineData(14.24, "14.2s")]
+    [InlineData(59.94, "59.9s")]
+    [InlineData(59.96, "1m 00s")]
+    [InlineData(72.4, "1m 12s")]
+    [InlineData(300.0, "5m 00s")]
+    public void Durations_format_cleanly_in_seconds_and_minutes(double seconds, string expected)
+    {
+        Assert.Equal(expected, MetricsReport.FormatDuration(seconds));
+    }
+
+    [Fact]
+    public void New_twenty_four_and_yesterday_metrics_aggregate_across_days()
+    {
+        var day1 = On(Today.AddDays(-2));
+        day1.YesterdayViews = 4;
+        day1.TwentyFour = new TwentyFourCounts
+        {
+            BlitzCompleted = 2, BlitzEndedEarly = 1, BlitzAbandoned = 1, BlitzRestarts = 3,
+            Normal = new TwentyFourTiming
+            {
+                SolvedByCards = 3, SolvedByTyping = 1,
+                ImpossibleRight = 4, ImpossibleWrong = 1,
+                SolvedWithAttempts = 4, FirstTrySolves = 3, WrongAttemptsBeforeSolve = 2,
+            },
+            Blitz = new TwentyFourTiming
+            {
+                SolvedByCards = 2, SolvedByTyping = 3,
+                ImpossibleRight = 1, ImpossibleWrong = 3,
+                SolvedWithAttempts = 5, FirstTrySolves = 2, WrongAttemptsBeforeSolve = 5,
+            },
+            HardHands =
+            [
+                new HardHand { Hand = [8, 3, 8, 3], Passed = 2, ImpossibleWrong = 1 },
+                new HardHand { Hand = [1, 3, 4, 6], Passed = 1, ImpossibleWrong = 0 },
+                new HardHand { Hand = [1, 2, 7, 7], Passed = 1, ImpossibleWrong = 0 },
+                new HardHand { Hand = [2, 2, 2, 9], Passed = 1, ImpossibleWrong = 0 },
+                new HardHand { Hand = [1, 1, 5, 8], Passed = 1, ImpossibleWrong = 0 },
+                new HardHand { Hand = [4, 4, 7, 7], Passed = 1, ImpossibleWrong = 0 },
+            ],
+        };
+
+        var day2 = On(Today);
+        day2.YesterdayViews = 6;
+        day2.TwentyFour = new TwentyFourCounts
+        {
+            BlitzCompleted = 1, BlitzRestarts = 2,
+            Normal = new TwentyFourTiming
+            {
+                SolvedByCards = 1, SolvedByTyping = 1,
+                ImpossibleRight = 1, ImpossibleWrong = 0,
+                SolvedWithAttempts = 2, FirstTrySolves = 1, WrongAttemptsBeforeSolve = 1,
+            },
+            HardHands =
+            [
+                new HardHand { Hand = [3, 3, 8, 8], Passed = 1, ImpossibleWrong = 2 },
+                new HardHand { Hand = [1, 3, 4, 6], Passed = 0, ImpossibleWrong = 3 },
+            ],
+        };
+
+        var report = Build();
+
+        Assert.Equal(10, report.YesterdayViews);
+        Assert.Equal((3, 1, 1, 5), (report.BlitzCompleted, report.BlitzEndedEarly, report.BlitzAbandoned, report.BlitzRestarts));
+
+        Assert.Equal(new Share(4, 6), report.NormalTwentyFour.SolvedByCards);
+        Assert.Equal(new Share(5, 6), report.NormalTwentyFour.ImpossibleAccuracy);
+        Assert.Equal(new Share(4, 6), report.NormalTwentyFour.FirstTrySolves);
+        Assert.Equal(0.5, report.NormalTwentyFour.AverageWrongAttempts);
+
+        Assert.Equal(new Share(2, 5), report.BlitzTwentyFour.SolvedByCards);
+        Assert.Equal(new Share(1, 4), report.BlitzTwentyFour.ImpossibleAccuracy);
+        Assert.Equal(new Share(2, 5), report.BlitzTwentyFour.FirstTrySolves);
+        Assert.Equal(1.0, report.BlitzTwentyFour.AverageWrongAttempts);
+
+        Assert.Equal(5, report.HardestHands.Count);
+        Assert.Equal(new[] { 3, 3, 8, 8 }, report.HardestHands[0].Hand);
+        Assert.Equal((3, 3), (report.HardestHands[0].Passed, report.HardestHands[0].ImpossibleWrong));
+        Assert.Equal(new[] { 1, 3, 4, 6 }, report.HardestHands[1].Hand);
+        Assert.Equal((1, 3), (report.HardestHands[1].Passed, report.HardestHands[1].ImpossibleWrong));
+    }
 }

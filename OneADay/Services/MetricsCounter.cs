@@ -72,39 +72,77 @@ public sealed class MetricsCounter(
         });
     });
 
+    /// <summary>Yesterday's solution page is open and live. Does not count as a daily visitor (PRD 16).</summary>
+    public Task YesterdaySeenAsync() => Step((note, day) =>
+    {
+        var (next, seen) = note.SeeYesterday(day);
+        return (next, () =>
+        {
+            if (seen)
+            {
+                store.RecordYesterdayView(day);
+            }
+        });
+    });
+
     /// <summary>
     /// A Twenty Four answer was submitted. Only this makes a Twenty Four visitor count as a
     /// visitor — opening the page alone doesn't (author's decision, 2026-10-06).
     /// </summary>
-    public Task TwentyFourAnswerAsync(bool solved) => TwentyFourPlay(day =>
+    public Task TwentyFourAnswerAsync(
+        bool solved,
+        bool blitz = false,
+        TimeSpan? elapsed = null,
+        int[]? hand = null,
+        int? run = null,
+        bool? byCards = null,
+        int? wrongAttempts = null) => TwentyFourPlay(day =>
     {
         if (solved)
         {
-            store.RecordTwentyFourHand(day, solved: true);
+            store.RecordTwentyFourHand(day, solved: true, blitz, elapsed, hand, run, byCards, wrongAttempts);
         }
     });
 
     /// <summary>A Twenty Four hand was called impossible. It counts the player, as an answer does.</summary>
-    public Task TwentyFourImpossibleAsync(bool right) => TwentyFourPlay(day => store.RecordImpossibleCall(day, right));
+    public Task TwentyFourImpossibleAsync(
+        bool right,
+        bool blitz = false,
+        TimeSpan? elapsed = null,
+        int? run = null,
+        int[]? hand = null) => TwentyFourPlay(day => store.RecordImpossibleCall(day, right, blitz, elapsed, run, hand));
 
     /// <summary>A Twenty Four hand was passed. A hand, not a player: passing isn't submitting.</summary>
-    public Task TwentyFourPassAsync() => Step((note, day) =>
-        (note, () => store.RecordTwentyFourHand(day, solved: false)));
+    public Task TwentyFourPassAsync(bool blitz = false, TimeSpan? elapsed = null, int[]? hand = null) => Step((note, day) =>
+        (note, () => store.RecordTwentyFourHand(day, solved: false, blitz, elapsed, hand)));
 
     /// <summary>
-    /// A 24 Blitz game ended, at 5:00 or when its page went, with this score. No note to write: a
-    /// game starts with Go, in a live page, so a page fetched as plain HTML never has one; and it
-    /// must count even when the page is closing and the browser can no longer be asked.
+    /// A 24 Blitz game ended, at 5:00, via End game, or when its page went, with this score. No note
+    /// to write: a game starts with Go, in a live page, so a page fetched as plain HTML never has one;
+    /// and it must count even when the page is closing and the browser can no longer be asked.
     /// </summary>
-    public void BlitzGame(int score)
+    public void BlitzGame(int score, int? handsPlayed = null, BlitzOutcome? outcome = null)
     {
         try
         {
-            store.RecordBlitzGame(_today(), score);
+            store.RecordBlitzGame(_today(), score, handsPlayed, outcome);
         }
         catch (Exception e)
         {
             log.LogWarning(e, "Couldn't count a 24 Blitz game");
+        }
+    }
+
+    /// <summary>A 24 Blitz player clicked Restart mid-game. The game itself is dropped; only the restart counts.</summary>
+    public void BlitzRestart()
+    {
+        try
+        {
+            store.RecordBlitzRestart(_today());
+        }
+        catch (Exception e)
+        {
+            log.LogWarning(e, "Couldn't count a 24 Blitz restart");
         }
     }
 

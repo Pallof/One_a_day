@@ -41,6 +41,9 @@ public sealed record BrowserNote
     /// <summary>The last day this browser submitted a Twenty Four answer or called a hand impossible.</summary>
     public DateOnly? PlayedTwentyFour { get; init; }
 
+    /// <summary>The last Pacific day this browser opened Yesterday's solution.</summary>
+    public DateOnly? SawYesterday { get; init; }
+
     /// <summary>
     /// Counts this browser as today's visitor, unless it already has been. A note dated after
     /// today means the clock went back; it has been counted already, so nothing changes.
@@ -95,6 +98,12 @@ public sealed record BrowserNote
         PlayedTwentyFour == today
             ? (this, false)
             : (this with { PlayedTwentyFour = today }, true);
+
+    /// <summary>The browser opened Yesterday's solution. True the first time today.</summary>
+    public (BrowserNote Note, bool Counted) SeeYesterday(DateOnly today) =>
+        SawYesterday is { } seen && seen >= today
+            ? (this, false)
+            : (this with { SawYesterday = today }, true);
 
     private BrowserNote For(DateOnly today, Guid puzzle) =>
         PuzzleDay == today && PuzzleId == puzzle

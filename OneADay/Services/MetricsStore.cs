@@ -5,6 +5,14 @@ using OneADay.Models;
 
 namespace OneADay.Services;
 
+/// <summary>How a 24 Blitz game ended.</summary>
+public enum BlitzOutcome
+{
+    TimeUp,
+    EndedEarly,
+    Abandoned,
+}
+
 /// <summary>One day's totals. Counts only — nothing here says who.</summary>
 public sealed class DayMetrics
 {
@@ -12,6 +20,9 @@ public sealed class DayMetrics
     public Dictionary<Guid, PuzzleCounts> Puzzles { get; set; } = [];
     public TwentyFourCounts TwentyFour { get; set; } = new();
     public SubscriberCounts Subscribers { get; set; } = new();
+
+    /// <summary>Browsers that opened Yesterday's solution that day, counted once per browser per day.</summary>
+    public int YesterdayViews { get; set; }
 }
 
 public sealed class VisitorCounts
@@ -63,6 +74,83 @@ public sealed class TwentyFourCounts
 
     /// <summary>The day's best Blitz score, or null on a day with no game.</summary>
     public int? BlitzBest { get; set; }
+
+    /// <summary>
+    /// Hands completed across ended Blitz games that tracked hand count, and how many games those
+    /// hands came from. Kept apart from <see cref="BlitzGames"/> so older days before hand counts
+    /// were recorded don't drag down the average.
+    /// </summary>
+    public int BlitzHands { get; set; }
+    public int BlitzGamesWithHands { get; set; }
+
+    /// <summary>How Blitz games ended (full 5:00, End game button, or tab left mid-game) and mid-game restarts.</summary>
+    public int BlitzCompleted { get; set; }
+    public int BlitzEndedEarly { get; set; }
+    public int BlitzAbandoned { get; set; }
+    public int BlitzRestarts { get; set; }
+
+    /// <summary>The day's longest normal-24 run, or null when no run was started.</summary>
+    public int? BestRun { get; set; }
+
+    /// <summary>Hand timings and fastest solves for normal 24 (excluding hands over 5 minutes).</summary>
+    public TwentyFourTiming Normal { get; set; } = new();
+
+    /// <summary>Hand timings and fastest solves for 24 Blitz (excluding hands over 5 minutes).</summary>
+    public TwentyFourTiming Blitz { get; set; } = new();
+
+    /// <summary>Canonical sorted 4-card hands passed or wrongly called impossible that day.</summary>
+    public List<HardHand> HardHands { get; set; } = [];
+}
+
+/// <summary>One canonical sorted 4-card hand and how often it stumped players.</summary>
+public sealed class HardHand
+{
+    public int[] Hand { get; set; } = [];
+    public int Passed { get; set; }
+    public int ImpossibleWrong { get; set; }
+}
+
+/// <summary>One fast solve: how long it took in milliseconds and the four cards dealt.</summary>
+public sealed class FastestSolve
+{
+    public int Ms { get; set; }
+    public int[] Hand { get; set; } = [];
+}
+
+/// <summary>
+/// Per-mode counts, hand timing totals, and fastest solves for one Twenty Four mode on one day.
+/// Hands past <see cref="MetricsStore.MaxTimedHand"/> are omitted from timings and fastest solves
+/// so an idle tab cannot skew averages.
+/// </summary>
+public sealed class TwentyFourTiming
+{
+    public int SolvedTimed { get; set; }
+    public long SolveTimeMs { get; set; }
+
+    public int PassedTimed { get; set; }
+    public long PassTimeMs { get; set; }
+
+    public int ImpossibleRightTimed { get; set; }
+    public long ImpossibleRightTimeMs { get; set; }
+
+    public int ImpossibleWrongTimed { get; set; }
+    public long ImpossibleWrongTimeMs { get; set; }
+
+    /// <summary>Solves completed by combining cards vs typing/keypad (all solves, including >5m).</summary>
+    public int SolvedByCards { get; set; }
+    public int SolvedByTyping { get; set; }
+
+    /// <summary>Impossible calls for this mode (all calls, including >5m), for per-mode accuracy.</summary>
+    public int ImpossibleRight { get; set; }
+    public int ImpossibleWrong { get; set; }
+
+    /// <summary>Wrong-attempt tracking on solved hands (all solves, including >5m).</summary>
+    public int SolvedWithAttempts { get; set; }
+    public int FirstTrySolves { get; set; }
+    public int WrongAttemptsBeforeSolve { get; set; }
+
+    /// <summary>Up to <see cref="MetricsStore.FastestHandsCount"/> fastest solves that day, fastest first.</summary>
+    public List<FastestSolve> FastestSolves { get; set; } = [];
 }
 
 public sealed class SubscriberCounts
@@ -109,6 +197,9 @@ public sealed class MetricsData
 public sealed class MetricsStore : IDisposable
 {
     public const int AttemptBuckets = 5;
+    public const int FastestHandsCount = 5;
+    public const int MaxHardHandsPerDay = 25;
+    public static readonly TimeSpan MaxTimedHand = TimeSpan.FromMinutes(5);
 
     private readonly string _filePath;
     private readonly bool _authorsMachine;
@@ -169,24 +260,130 @@ public sealed class MetricsStore : IDisposable
         });
     }
 
+    public void RecordYesterdayView(DateOnly day) => Change(day, d => d.YesterdayViews++);
+
     public void RecordTwentyFourPlayer(DateOnly day) => Change(day, d => d.TwentyFour.Players++);
 
-    public void RecordTwentyFourHand(DateOnly day, bool solved) => Change(day, d =>
+    public void RecordTwentyFourHand(
+        DateOnly day,
+        bool solved,
+        bool blitz = false,
+        TimeSpan? elapsed = null,
+        int[]? hand = null,
+        int? run = null,
+        bool? byCards = null,
+        int? wrongAttempts = null) => Change(day, d =>
     {
         if (solved) { d.TwentyFour.HandsSolved++; } else { d.TwentyFour.HandsPassed++; }
+        if (solved && !blitz && run is > 0)
+        {
+            d.TwentyFour.BestRun = Math.Max(d.TwentyFour.BestRun ?? run.Value, run.Value);
+        }
+
+        var mode = ModeTiming(d.TwentyFour, blitz);
+        if (solved)
+        {
+            if (byCards is true) { mode.SolvedByCards++; }
+            else if (byCards is false) { mode.SolvedByTyping++; }
+
+            if (wrongAttempts is >= 0)
+            {
+                mode.SolvedWithAttempts++;
+                mode.WrongAttemptsBeforeSolve += wrongAttempts.Value;
+                if (wrongAttempts == 0)
+                {
+                    mode.FirstTrySolves++;
+                }
+            }
+        }
+        else if (hand is { Length: TwentyFourGame.HandSize })
+        {
+            RecordHardHand(d.TwentyFour.HardHands ??= [], hand, passed: true);
+        }
+
+        if (!TryValidTimingMs(elapsed, out var ms))
+        {
+            return;
+        }
+        if (solved)
+        {
+            mode.SolvedTimed++;
+            mode.SolveTimeMs += ms;
+            if (hand is { Length: TwentyFourGame.HandSize })
+            {
+                AddFastestSolve(mode.FastestSolves ??= [], ms, hand);
+            }
+        }
+        else
+        {
+            mode.PassedTimed++;
+            mode.PassTimeMs += ms;
+        }
     });
 
-    public void RecordImpossibleCall(DateOnly day, bool right) => Change(day, d =>
+    public void RecordImpossibleCall(
+        DateOnly day,
+        bool right,
+        bool blitz = false,
+        TimeSpan? elapsed = null,
+        int? run = null,
+        int[]? hand = null) => Change(day, d =>
     {
         if (right) { d.TwentyFour.ImpossibleRight++; } else { d.TwentyFour.ImpossibleWrong++; }
+        if (right && !blitz && run is > 0)
+        {
+            d.TwentyFour.BestRun = Math.Max(d.TwentyFour.BestRun ?? run.Value, run.Value);
+        }
+
+        var mode = ModeTiming(d.TwentyFour, blitz);
+        if (right)
+        {
+            mode.ImpossibleRight++;
+        }
+        else
+        {
+            mode.ImpossibleWrong++;
+            if (hand is { Length: TwentyFourGame.HandSize })
+            {
+                RecordHardHand(d.TwentyFour.HardHands ??= [], hand, passed: false);
+            }
+        }
+
+        if (!TryValidTimingMs(elapsed, out var ms))
+        {
+            return;
+        }
+        if (right)
+        {
+            mode.ImpossibleRightTimed++;
+            mode.ImpossibleRightTimeMs += ms;
+        }
+        else
+        {
+            mode.ImpossibleWrongTimed++;
+            mode.ImpossibleWrongTimeMs += ms;
+        }
     });
 
-    public void RecordBlitzGame(DateOnly day, int score) => Change(day, d =>
+    public void RecordBlitzGame(DateOnly day, int score, int? handsPlayed = null, BlitzOutcome? outcome = null) => Change(day, d =>
     {
         d.TwentyFour.BlitzGames++;
         d.TwentyFour.BlitzPoints += score;
         d.TwentyFour.BlitzBest = Math.Max(d.TwentyFour.BlitzBest ?? score, score);
+        if (handsPlayed is >= 0)
+        {
+            d.TwentyFour.BlitzGamesWithHands++;
+            d.TwentyFour.BlitzHands += handsPlayed.Value;
+        }
+        switch (outcome)
+        {
+            case BlitzOutcome.TimeUp: d.TwentyFour.BlitzCompleted++; break;
+            case BlitzOutcome.EndedEarly: d.TwentyFour.BlitzEndedEarly++; break;
+            case BlitzOutcome.Abandoned: d.TwentyFour.BlitzAbandoned++; break;
+        }
     });
+
+    public void RecordBlitzRestart(DateOnly day) => Change(day, d => d.TwentyFour.BlitzRestarts++);
 
     public void RecordConfirmation(DateOnly day) => Change(day, d => d.Subscribers.Confirmations++);
 
@@ -263,6 +460,82 @@ public sealed class MetricsStore : IDisposable
             }
             change(metrics);
             _dirty = true;
+        }
+    }
+
+    private static TwentyFourTiming ModeTiming(TwentyFourCounts counts, bool blitz)
+    {
+        if (blitz)
+        {
+            return counts.Blitz ??= new();
+        }
+        return counts.Normal ??= new();
+    }
+
+    private static bool TryValidTimingMs(TimeSpan? elapsed, out int ms)
+    {
+        if (elapsed is { } span && span > TimeSpan.Zero && span <= MaxTimedHand)
+        {
+            var rounded = (int)Math.Round(span.TotalMilliseconds, MidpointRounding.AwayFromZero);
+            if (rounded is >= 1 and <= 300_000)
+            {
+                ms = rounded;
+                return true;
+            }
+        }
+        ms = 0;
+        return false;
+    }
+
+    private static void AddFastestSolve(List<FastestSolve> list, int ms, int[] hand)
+    {
+        var index = list.FindIndex(entry => entry.Ms > ms);
+        if (index < 0)
+        {
+            if (list.Count >= FastestHandsCount)
+            {
+                return;
+            }
+            list.Add(new FastestSolve { Ms = ms, Hand = [.. hand] });
+        }
+        else
+        {
+            list.Insert(index, new FastestSolve { Ms = ms, Hand = [.. hand] });
+            if (list.Count > FastestHandsCount)
+            {
+                list.RemoveRange(FastestHandsCount, list.Count - FastestHandsCount);
+            }
+        }
+    }
+
+    private static void RecordHardHand(List<HardHand> list, int[] hand, bool passed)
+    {
+        var canonical = (int[])hand.Clone();
+        Array.Sort(canonical);
+        var existing = list.FirstOrDefault(h =>
+            h.Hand is { Length: TwentyFourGame.HandSize } && h.Hand.SequenceEqual(canonical));
+        if (existing is null)
+        {
+            existing = new HardHand { Hand = canonical };
+            list.Add(existing);
+        }
+        if (passed)
+        {
+            existing.Passed++;
+        }
+        else
+        {
+            existing.ImpossibleWrong++;
+        }
+        if (list.Count > MaxHardHandsPerDay)
+        {
+            var keep = list
+                .OrderByDescending(h => h.Passed + h.ImpossibleWrong)
+                .ThenByDescending(h => h.ImpossibleWrong)
+                .Take(MaxHardHandsPerDay)
+                .ToList();
+            list.Clear();
+            list.AddRange(keep);
         }
     }
 

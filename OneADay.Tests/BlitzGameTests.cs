@@ -19,6 +19,7 @@ public class BlitzGameTests
         Assert.Equal(Go.AddSeconds(300), game.EndsAtUtc);
         Assert.Equal(3, game.PassesLeft);
         Assert.Equal(0, game.Score);
+        Assert.Equal(0, game.HandsPlayed);
     }
 
     [Fact]
@@ -48,6 +49,7 @@ public class BlitzGameTests
 
         Assert.False(game.Play(BlitzMove.Pass, Go));
         Assert.Equal((0, 0), (game.PassesLeft, game.Score));
+        Assert.Equal(3, game.HandsPlayed);
     }
 
     [Theory]
@@ -69,6 +71,7 @@ public class BlitzGameTests
             Assert.False(game.Play(move, late));
         }
         Assert.Equal((1, 3), (game.Score, game.PassesLeft));
+        Assert.Equal(1, game.HandsPlayed);
     }
 
     [Fact]

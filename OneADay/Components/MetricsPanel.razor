@@ -57,6 +57,10 @@
                     <span class="mx-tile-label">Had visited in the week before</span>
                     <span class="mx-tile-value">@ShareOf(_report.WithinWeek)</span>
                 </div>
+                <div class="mx-tile">
+                    <span class="mx-tile-label">Yesterday's solution views</span>
+                    <span class="mx-tile-value">@_report.YesterdayViews.ToString("N0")</span>
+                </div>
             </div>
 
             <div class="mx-scroll">
@@ -169,36 +173,96 @@
             }
         </section>
 
-        <div class="mx-pair">
-            <section class="mx-section" aria-labelledby="mx-email">
-                <h3 id="mx-email">Daily email</h3>
-                <dl class="mx-facts">
-                    @if (_report.Subscribers is { } list)
-                    {
-                        <dt>Confirmed</dt><dd>@list.Confirmed</dd>
-                        <dt>Waiting to confirm</dt><dd>@list.Pending</dd>
-                        <dt class="mx-sub">as of</dt><dd class="mx-sub">@list.Day.ToString("d MMM")</dd>
-                    }
-                    <dt>Confirmed in this range</dt><dd>@_report.Confirmations</dd>
-                    <dt>Unsubscribed in this range</dt><dd>@_report.Unsubscribes</dd>
-                </dl>
-            </section>
+        <section class="mx-section" aria-labelledby="mx-email">
+            <h3 id="mx-email">Daily email</h3>
+            <dl class="mx-facts">
+                @if (_report.Subscribers is { } list)
+                {
+                    <dt>Confirmed</dt><dd>@list.Confirmed</dd>
+                    <dt>Waiting to confirm</dt><dd>@list.Pending</dd>
+                    <dt class="mx-sub">as of</dt><dd class="mx-sub">@list.Day.ToString("d MMM")</dd>
+                }
+                <dt>Confirmed in this range</dt><dd>@_report.Confirmations</dd>
+                <dt>Unsubscribed in this range</dt><dd>@_report.Unsubscribes</dd>
+            </dl>
+        </section>
 
-            <section class="mx-section" aria-labelledby="mx-24">
-                <h3 id="mx-24">Twenty Four</h3>
-                <dl class="mx-facts">
-                    <dt>Players, per day, added up</dt><dd>@_report.TwentyFourPlayers</dd>
-                    <dt>Hands solved</dt><dd>@_report.HandsSolved</dd>
-                    <dt>Hands passed</dt><dd>@_report.HandsPassed</dd>
-                    <dt>Called impossible, rightly</dt><dd>@_report.ImpossibleRight</dd>
-                    <dt>Called impossible, wrongly</dt><dd>@_report.ImpossibleWrong</dd>
-                    <dt>24 Blitz games</dt><dd>@_report.BlitzGames</dd>
-                    <dt>Best 24 Blitz score</dt><dd>@(_report.BlitzBest?.ToString() ?? "None yet")</dd>
-                    <dt>Average 24 Blitz score</dt><dd>@(_report.BlitzAverage ?? "None yet")</dd>
-                </dl>
-                <p class="mx-sub">A player is a browser that submitted at least one answer, or called a hand impossible, that day. 24 Blitz hands count with the rest; its games are counted from 5 December 2026.</p>
-            </section>
-        </div>
+        <section class="mx-section" aria-labelledby="mx-24">
+            <h3 id="mx-24">Twenty Four</h3>
+            <div class="mx-tiles">
+                <div class="mx-tile">
+                    <span class="mx-tile-label">Players, per day, added up</span>
+                    <span class="mx-tile-value"><strong>@_report.TwentyFourPlayers</strong></span>
+                </div>
+                <div class="mx-tile">
+                    <span class="mx-tile-label">Hands solved / passed</span>
+                    <span class="mx-tile-value"><strong>@_report.HandsSolved</strong> <span class="mx-count">solved · @_report.HandsPassed passed</span></span>
+                </div>
+                <div class="mx-tile">
+                    <span class="mx-tile-label">Called impossible</span>
+                    <span class="mx-tile-value"><strong>@_report.ImpossibleRight</strong> <span class="mx-count">rightly · @_report.ImpossibleWrong wrongly</span></span>
+                </div>
+                <div class="mx-tile">
+                    <span class="mx-tile-label">Longest normal run</span>
+                    <span class="mx-tile-value">
+                        @if (_report.LongestRun is { } bestRun)
+                        {
+                            <strong>@bestRun</strong>
+                        }
+                        else
+                        {
+                            @Muted("None yet")
+                        }
+                    </span>
+                </div>
+            </div>
+
+            <div class="mx-pair">
+                <div class="mx-card">
+                    <h4>Normal 24</h4>
+                    <dl class="mx-facts">
+                        <dt>Solved by combining cards</dt><dd>@ShareOrNone(_report.NormalTwentyFour.SolvedByCards)</dd>
+                        <dt>Solved on first try</dt><dd>@FirstTryOf(_report.NormalTwentyFour)</dd>
+                        <dt>Impossible accuracy</dt><dd>@ShareOrNone(_report.NormalTwentyFour.ImpossibleAccuracy)</dd>
+                        <dt>Average solve time</dt><dd>@DurationOf(_report.NormalTwentyFour.AverageSolveSeconds, _report.NormalTwentyFour.SolvedTimed)</dd>
+                        <dt>Average time to Impossible</dt><dd>@DurationOf(_report.NormalTwentyFour.AverageImpossibleSeconds, _report.NormalTwentyFour.ImpossibleTimed)</dd>
+                        <dt class="mx-indent">Rightly</dt><dd>@DurationOf(_report.NormalTwentyFour.AverageImpossibleRightSeconds, _report.NormalTwentyFour.ImpossibleRightTimed)</dd>
+                        <dt class="mx-indent">Wrongly</dt><dd>@DurationOf(_report.NormalTwentyFour.AverageImpossibleWrongSeconds, _report.NormalTwentyFour.ImpossibleWrongTimed)</dd>
+                        <dt>Average time to Pass</dt><dd>@DurationOf(_report.NormalTwentyFour.AveragePassSeconds, _report.NormalTwentyFour.PassedTimed)</dd>
+                    </dl>
+                    <h5>Fastest hands</h5>
+                    @FastestList(_report.NormalTwentyFour.FastestSolves)
+                </div>
+
+                <div class="mx-card">
+                    <h4>24 Blitz</h4>
+                    <dl class="mx-facts">
+                        <dt>Games</dt><dd>@_report.BlitzGames</dd>
+                        <dt>Outcomes</dt><dd>@BlitzOutcomes()</dd>
+                        <dt>Best score</dt><dd>@TextOrNone(_report.BlitzBest?.ToString())</dd>
+                        <dt>Average score</dt><dd>@TextOrNone(_report.BlitzAverage)</dd>
+                        <dt>Average hands per game</dt><dd>@TextOrNone(_report.BlitzAverageHands)</dd>
+                        <dt>Solved by combining cards</dt><dd>@ShareOrNone(_report.BlitzTwentyFour.SolvedByCards)</dd>
+                        <dt>Solved on first try</dt><dd>@FirstTryOf(_report.BlitzTwentyFour)</dd>
+                        <dt>Impossible accuracy</dt><dd>@ShareOrNone(_report.BlitzTwentyFour.ImpossibleAccuracy)</dd>
+                        <dt>Average solve time</dt><dd>@DurationOf(_report.BlitzTwentyFour.AverageSolveSeconds, _report.BlitzTwentyFour.SolvedTimed)</dd>
+                        <dt>Average time to Impossible</dt><dd>@DurationOf(_report.BlitzTwentyFour.AverageImpossibleSeconds, _report.BlitzTwentyFour.ImpossibleTimed)</dd>
+                        <dt class="mx-indent">Rightly</dt><dd>@DurationOf(_report.BlitzTwentyFour.AverageImpossibleRightSeconds, _report.BlitzTwentyFour.ImpossibleRightTimed)</dd>
+                        <dt class="mx-indent">Wrongly</dt><dd>@DurationOf(_report.BlitzTwentyFour.AverageImpossibleWrongSeconds, _report.BlitzTwentyFour.ImpossibleWrongTimed)</dd>
+                        <dt>Average time to Pass</dt><dd>@DurationOf(_report.BlitzTwentyFour.AveragePassSeconds, _report.BlitzTwentyFour.PassedTimed)</dd>
+                    </dl>
+                    <h5>Fastest hands</h5>
+                    @FastestList(_report.BlitzTwentyFour.FastestSolves)
+                </div>
+            </div>
+
+            <div class="mx-card">
+                <h4>Hardest hands</h4>
+                @HardestList(_report.HardestHands)
+            </div>
+
+            <p class="mx-sub">A player is a browser that submitted at least one answer, or called a hand impossible, that day. 24 Blitz hands count in the combined hand totals above; Blitz games are counted from 5 December 2026, and timings, outcomes, and breakdowns from 19 December 2026. Hand timings ignore hands over 5 minutes so idle tabs do not skew averages.</p>
+        </section>
     }
 </div>
 
@@ -268,6 +332,107 @@
             }
         </span>;
     }
+
+    private static RenderFragment DurationOf(double? seconds, int count) =>
+        @<span class="mx-share">
+            @if (seconds is { } value)
+            {
+                <strong>@MetricsReport.FormatDuration(value)</strong>
+                <span class="mx-count"> · @count @Wording.Plural(count, "hand")</span>
+                @if (count < Share.TooFewBelow)
+                {
+                    <span class="mx-few">too few to judge</span>
+                }
+            }
+            else
+            {
+                <span class="mx-muted">None yet</span>
+            }
+        </span>;
+
+    private static RenderFragment FastestList(IReadOnlyList<FastestSolveRow> solves) =>
+        @<div class="mx-fastest-wrap">
+            @if (solves.Count == 0)
+            {
+                <p class="mx-empty">None yet.</p>
+            }
+            else
+            {
+                <ol class="mx-fastest">
+                    @foreach (var solve in solves)
+                    {
+                        <li>
+                            <span class="mx-fastest-row">
+                                <strong class="mx-fastest-time">@MetricsReport.FormatDuration(solve.Ms / 1000.0)</strong>
+                                <span class="mx-cards-hand">@string.Join(" ", solve.Hand)</span>
+                                <span class="mx-sub">@solve.Day.ToString("d MMM")</span>
+                            </span>
+                        </li>
+                    }
+                </ol>
+            }
+        </div>;
+
+    private static RenderFragment TextOrNone(string? value) =>
+        value is not null ? @<span>@value</span> : Muted("None yet");
+
+    private static RenderFragment ShareOrNone(Share share) =>
+        share.Whole > 0 ? ShareOf(share) : Muted("None yet");
+
+    private static RenderFragment FirstTryOf(TwentyFourModeReport mode) =>
+        @<span class="mx-share">
+            @if (mode.FirstTrySolves.Percent is { } percent)
+            {
+                <strong>@percent.ToString("0")%</strong>
+                <span class="mx-count"> · @mode.FirstTrySolves.Part of @mode.FirstTrySolves.Whole</span>
+                @if (mode.AverageWrongAttempts is { } wrong)
+                {
+                    <span class="mx-count"> · @wrong.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) avg wrong</span>
+                }
+                @if (mode.FirstTrySolves.TooFew)
+                {
+                    <span class="mx-few">too few to judge</span>
+                }
+            }
+            else
+            {
+                <span class="mx-muted">None yet</span>
+            }
+        </span>;
+
+    private RenderFragment BlitzOutcomes() =>
+        @<span>
+            @if (_report.BlitzCompleted + _report.BlitzEndedEarly + _report.BlitzAbandoned + _report.BlitzRestarts == 0)
+            {
+                <span class="mx-muted">None yet</span>
+            }
+            else
+            {
+                <span class="mx-count">@_report.BlitzCompleted full 5:00 · @_report.BlitzEndedEarly ended early · @_report.BlitzAbandoned left tab · @_report.BlitzRestarts @Wording.Plural(_report.BlitzRestarts, "restart")</span>
+            }
+        </span>;
+
+    private static RenderFragment HardestList(IReadOnlyList<HardHandRow> hands) =>
+        @<div class="mx-fastest-wrap">
+            @if (hands.Count == 0)
+            {
+                <p class="mx-empty">None yet.</p>
+            }
+            else
+            {
+                <ol class="mx-fastest">
+                    @foreach (var hand in hands)
+                    {
+                        <li>
+                            <span class="mx-fastest-row">
+                                <span class="mx-cards-hand">@string.Join(" ", hand.Hand)</span>
+                                <span class="mx-count">@hand.Passed passed · @hand.ImpossibleWrong wrongly called impossible</span>
+                            </span>
+                        </li>
+                    }
+                </ol>
+            }
+        </div>;
 
     private static RenderFragment Muted(string text) => @<span class="mx-muted">@text</span>;
 

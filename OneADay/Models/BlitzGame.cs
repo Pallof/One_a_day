@@ -45,6 +45,9 @@ public sealed class BlitzGame
 
     public int PassesLeft { get; private set; } = Passes;
 
+    /// <summary>Hands completed in this game: solved, passed, or called impossible.</summary>
+    public int HandsPlayed { get; private set; }
+
     public bool IsOver(DateTime nowUtc) => nowUtc >= EndsAtUtc;
 
     /// <summary>The time left, never less than none.</summary>
@@ -60,6 +63,7 @@ public sealed class BlitzGame
             return false;
         }
 
+        HandsPlayed++;
         switch (move)
         {
             case BlitzMove.Solved:
