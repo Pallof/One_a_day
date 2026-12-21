@@ -41,6 +41,9 @@ public partial class ChallengeView
     /// </summary>
     private ClosenessBand? _lastBand;
 
+    /// <summary>Last line shown from each flair pool on this page, so a pool doesn't repeat itself back-to-back.</summary>
+    private readonly Dictionary<IReadOnlyList<string>, string> _lastFlairLines = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>
     /// Whether this page has shown a band. Only then does a spent allowance say so: on a shared
     /// or unknown address the readings can be gone before someone's first guess, and "That's
@@ -206,10 +209,25 @@ public partial class ChallengeView
             {
                 case { Band: { } band }:
                     // Which way only when the band changed: every guess would be a binary search.
-                    var direction = _lastBand is { } last && last != band
-                        ? band > last ? "You're moving in the right direction." : "You've drifted further off."
-                        : null;
-                    ShowFlair(new Flair(BandLine(band, again: _lastBand == band), direction, band.ToString().ToLowerInvariant()));
+                    var again = _lastBand == band;
+                    var bandPool = ClosenessFlair.LinesFor(band, again);
+                    _lastFlairLines.TryGetValue(bandPool, out var lastBandLine);
+                    var text = ClosenessFlair.BandLine(band, again, Random.Shared, avoid: lastBandLine);
+                    _lastFlairLines[bandPool] = text;
+
+                    string? direction = null;
+                    if (_lastBand is { } last && last != band)
+                    {
+                        var dirPool = ClosenessFlair.DirectionLines(warmer: band > last);
+                        _lastFlairLines.TryGetValue(dirPool, out var lastDirLine);
+                        direction = ClosenessFlair.DirectionLine(last, band, Random.Shared, avoid: lastDirLine);
+                        if (direction is not null)
+                        {
+                            _lastFlairLines[dirPool] = direction;
+                        }
+                    }
+
+                    ShowFlair(new Flair(text, direction, band.ToString().ToLowerInvariant()));
                     _lastBand = band;
                     _hadReading = true;
                     break;
@@ -286,15 +304,4 @@ public partial class ChallengeView
         _flairTimer?.Dispose();
         _flairTimer = null;
     }
-
-    /// <summary>What the flair says about the band, with "Still" when it hasn't moved.</summary>
-    private static string BandLine(ClosenessBand band, bool again) => (band, again) switch
-    {
-        (ClosenessBand.Close, false) => "Close, but no cigar!",
-        (ClosenessBand.Close, true) => "Still close, but no cigar!",
-        (ClosenessBand.Warm, false) => "Warm, but not close yet.",
-        (ClosenessBand.Warm, true) => "Still warm.",
-        (_, false) => "Cold. Way off.",
-        (_, true) => "Still cold.",
-    };
 }
