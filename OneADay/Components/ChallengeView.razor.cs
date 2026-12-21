@@ -115,6 +115,7 @@ public partial class ChallengeView
         _focusSignUpOffer = false;
         HideFlair();
         _lastBand = null;
+        _lastFlairLines.Clear();
         _hadReading = false;
         _streak = null;   // shown before a solve too, so a new puzzle starts without the last one's
         _stats = Stats.Get(Teaser.Id);

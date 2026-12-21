@@ -457,12 +457,13 @@ author's decision, 2026-10-27), `Endpoint`. The key goes in user-secrets locally
 
 A wrong number on a question whose answer is a number says how close it came, without turning the
 question into guess-and-check *(issue 72; author's decisions, 2026-11-26)*. For an answer of 533, a
-typed 500 gets a flair, *"Close, but no cigar!"*, that pops up over the Submit button in the band's
-colour and goes away after 5 seconds. Only that one band is shown, never a meter of all three
-*(author's decision, 2026-11-26: a three-step bar was built first and taken out)*. The line under
-the button stays the usual *"Not quite"*, so the closeness lives only in the flair. The page takes
-the flair away itself rather than relying on the fade, since a visitor who asks for less motion has
-every animation switched off; for them it simply appears and goes. It's announced to screen
+typed 500 gets a playful flair (such as *"Insane aura on that attempt."* or *"Oh, you're locked in! Right on the doorstep."*)
+drawn from a rotating pool (`Models/ClosenessFlair.cs`; OAD47) that pops up over the Submit button
+in the band's colour and goes away after 5 seconds. Only that one band is shown, never a meter of
+all three *(author's decision, 2026-11-26: a three-step bar was built first and taken out)*. The line
+under the button stays the usual *"Not quite"*, so the closeness lives only in the flair. The page
+takes the flair away itself rather than relying on the fade, since a visitor who asks for less motion
+has every animation switched off; for them it simply appears and goes. It's announced to screen
 readers. A missed flair costs nothing: the same number again reads again for free.
 
 - **Which questions.** Those whose first accepted answer is one amount of 10 or more, by the same
@@ -498,9 +499,11 @@ readers. A missed flair costs nothing: the same number again reads again for fre
   | Warm | within 30% | 374 to 692 | 1 to 31 |
   | Cold | further | | |
 
-- **Warmer or colder only when the band changes,** as a second line in the flair: *"You're moving
-  in the right direction."* or *"You've drifted further off."* The same band again reads *"Still close, but no cigar!"*, *"Still
-  warm."* or *"Still cold."*, so 501 after 500 says no more than 500 did. Saying which way on every
+- **Warmer or colder only when the band changes,** as a second line in the flair drawn from a
+  rotating pool (such as *"Hol up, let em cook!"* when closer, or *"Lordy lordy, you're heading the
+  wrong direction."* when further off; OAD47). The same band again draws from a *"Still..."* pool
+  so 501 after 500 says no more than 500 did, and consecutive readings on the same page never repeat
+  the exact same line twice in a row when a pool has more than one line. Saying which way on every
   guess would be a binary search: about 10 guesses pins down 533. The last band is the page's own,
   so a refresh forgets it and the next reading has no direction.
 - **Two readings a question a day for each visitor address** *(author's decision, 2026-11-27; five
@@ -534,9 +537,10 @@ readers. A missed flair costs nothing: the same number again reads again for fre
   a few percent off), or where the number isn't an amount, like the next term of a sequence.
 
 The meter is `BrainTeaser.ClosenessAnswer` (with `OneAmountIn`, shared with Jev's number bar)
-and `NumberForMeter`, `Models/Closeness.cs` (the
-bands and the daily readings) and `Services/ClosenessMeter.cs`. Addresses are counted in memory
-only, never stored or logged, like Jev's.
+and `NumberForMeter`, `Models/Closeness.cs` (the bands and the daily readings),
+`Models/ClosenessFlair.cs` (the rotating copy pools and non-repeating picker) and
+`Services/ClosenessMeter.cs`. Addresses are counted in memory only, never stored or logged, like
+Jev's.
 
 ### Guarantees
 
@@ -691,6 +695,10 @@ cases:
       off, what was sent read after Jev's wait) and
       `ClosenessAdminTests.cs` (the tick, its note, the list's chip, older banks loading with the
       meter on)
+- [x] **Playful rotating closeness flair copy** (OAD47), `ClosenessFlairTests.cs` and
+      `ClosenessMeterPageTests.cs` (distinct non-empty pools per band and direction, every line
+      reachable, no back-to-back repeats on repeated band or alternating direction readings,
+      Close lines never naming Cold or Warm, and `CopyStyleTests` confirming no em-dash or emoji)
 - [ ] Jev on the live site, and a week of verdicts reviewed before the bars are settled
 
 > **History:** a running total of tests used to be a criterion here. It read 144 while the suite

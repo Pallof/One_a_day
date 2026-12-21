@@ -92,16 +92,16 @@ public class ClosenessMeterPageTests : BunitContext
 
     [Theory]
     // The author's example (issue 72): 500 for 533
-    [InlineData("500", "Close, but no cigar!", "close")]
-    [InlineData("I think it's 420", "Warm, but not close yet.", "warm")]
-    [InlineData("100 marbles", "Cold. Way off.", "cold")]
-    public void A_wrong_number_pops_up_how_close_it_came(string typed, string flair, string tone)
+    [InlineData("500", ClosenessBand.Close, "close")]
+    [InlineData("I think it's 420", ClosenessBand.Warm, "warm")]
+    [InlineData("100 marbles", ClosenessBand.Cold, "cold")]
+    public void A_wrong_number_pops_up_how_close_it_came(string typed, ClosenessBand band, string tone)
     {
         var cut = RenderPuzzle();
 
         Answer(cut, typed);
 
-        Assert.Equal(flair, Flair(cut));
+        Assert.Contains(Flair(cut), ClosenessFlair.LinesFor(band, again: false));
         Assert.Equal(tone, Tone(cut));
         Assert.Null(Direction(cut));   // the first reading has nothing to compare with
         Assert.Equal(Usual, Feedback(cut));   // the line that stays says nothing about closeness
@@ -156,7 +156,7 @@ public class ClosenessMeterPageTests : BunitContext
 
         // A new element, so it pops up afresh even with the same colour.
         Assert.NotEqual(first, cut.Find(".cv-flair").GetAttribute("data-reading"));
-        Assert.Equal("Still cold.", Flair(cut));
+        Assert.Contains(Flair(cut), ClosenessFlair.LinesFor(ClosenessBand.Cold, again: true));
         Assert.Single(_clock.Running);
     }
 
@@ -172,25 +172,83 @@ public class ClosenessMeterPageTests : BunitContext
     }
 
     [Theory]
-    [InlineData("100", "420", "Warm, but not close yet.", "You're moving in the right direction.", "warm")]
-    [InlineData("100", "500", "Close, but no cigar!", "You're moving in the right direction.", "close")]
-    [InlineData("500", "420", "Warm, but not close yet.", "You've drifted further off.", "warm")]
-    [InlineData("500", "300", "Cold. Way off.", "You've drifted further off.", "cold")]
-    [InlineData("100", "200", "Still cold.", null, "cold")]
-    [InlineData("420", "430", "Still warm.", null, "warm")]
+    [InlineData("100", "420", ClosenessBand.Warm, false, true, "warm")]
+    [InlineData("100", "500", ClosenessBand.Close, false, true, "close")]
+    [InlineData("500", "420", ClosenessBand.Warm, false, false, "warm")]
+    [InlineData("500", "300", ClosenessBand.Cold, false, false, "cold")]
+    [InlineData("100", "200", ClosenessBand.Cold, true, null, "cold")]
+    [InlineData("420", "430", ClosenessBand.Warm, true, null, "warm")]
     // The author's example: 501 after 500 is no closer as far as the meter says, since which
     // way on every guess would be a binary search to the answer.
-    [InlineData("500", "501", "Still close, but no cigar!", null, "close")]
-    public void Warmer_or_colder_only_when_the_band_changes(string first, string second, string flair, string? direction, string tone)
+    [InlineData("500", "501", ClosenessBand.Close, true, null, "close")]
+    public void Warmer_or_colder_only_when_the_band_changes(
+        string first, string second, ClosenessBand band, bool again, bool? warmer, string tone)
     {
         var cut = RenderPuzzle();
         Answer(cut, first);
 
         Answer(cut, second);
 
-        Assert.Equal(flair, Flair(cut));
-        Assert.Equal(direction, Direction(cut));
+        Assert.Contains(Flair(cut), ClosenessFlair.LinesFor(band, again));
+        if (warmer is { } movedWarmer)
+        {
+            Assert.Contains(Direction(cut), ClosenessFlair.DirectionLines(movedWarmer));
+        }
+        else
+        {
+            Assert.Null(Direction(cut));
+        }
         Assert.Equal(tone, Tone(cut));
+    }
+
+    [Fact]
+    public void Repeated_readings_on_the_same_page_do_not_repeat_the_exact_same_line_back_to_back()
+    {
+        var cut = RenderPuzzle();
+        // Two readings in Cold, then free repeats of the same two numbers stay in StillCold.
+        Answer(cut, "100");
+        Answer(cut, "200");
+        var previous = Flair(cut);
+        Assert.Contains(previous, ClosenessFlair.StillColdLines);
+
+        for (var i = 0; i < 12; i++)
+        {
+            Answer(cut, i % 2 == 0 ? "100" : "200");
+            var current = Flair(cut);
+            Assert.Contains(current, ClosenessFlair.StillColdLines);
+            Assert.NotEqual(previous, current);
+            previous = current;
+        }
+    }
+
+    [Fact]
+    public void Alternating_band_readings_do_not_repeat_the_direction_line_back_to_back()
+    {
+        var cut = RenderPuzzle();
+        // Spend the two readings on Cold (100) and Close (500); repeating them is free and alternates bands.
+        Answer(cut, "100");
+        Answer(cut, "500");
+        var lastWarmer = Direction(cut);
+        Assert.Contains(lastWarmer, ClosenessFlair.WarmerLines);
+
+        Answer(cut, "100");
+        var lastColder = Direction(cut);
+        Assert.Contains(lastColder, ClosenessFlair.ColderLines);
+
+        for (var i = 0; i < 10; i++)
+        {
+            Answer(cut, "500");
+            var warmer = Direction(cut);
+            Assert.Contains(warmer, ClosenessFlair.WarmerLines);
+            Assert.NotEqual(lastWarmer, warmer);
+            lastWarmer = warmer;
+
+            Answer(cut, "100");
+            var colder = Direction(cut);
+            Assert.Contains(colder, ClosenessFlair.ColderLines);
+            Assert.NotEqual(lastColder, colder);
+            lastColder = colder;
+        }
     }
 
     [Fact]
@@ -224,7 +282,7 @@ public class ClosenessMeterPageTests : BunitContext
         Answer(cut, "500");
 
         // "Still": the last reading this page had was 500's too.
-        Assert.Equal("Still close, but no cigar!", Flair(cut));
+        Assert.Contains(Flair(cut), ClosenessFlair.LinesFor(ClosenessBand.Close, again: true));
         Assert.Equal("close", Tone(cut));
         Assert.Null(Direction(cut));
     }
@@ -243,7 +301,7 @@ public class ClosenessMeterPageTests : BunitContext
         // No reading: they're spent. And no "That's all", since this page never had one.
         Assert.Empty(refreshed.FindAll(".cv-flair"));
         Answer(refreshed, "100");   // read before, so free
-        Assert.Equal("Cold. Way off.", Flair(refreshed));
+        Assert.Contains(Flair(refreshed), ClosenessFlair.LinesFor(ClosenessBand.Cold, again: false));
     }
 
     [Fact]
@@ -281,7 +339,7 @@ public class ClosenessMeterPageTests : BunitContext
         // It cost no reading: two more still read.
         Answer(cut, "100");
         Answer(cut, "420");
-        Assert.Equal("Warm, but not close yet.", Flair(cut));
+        Assert.Contains(Flair(cut), ClosenessFlair.LinesFor(ClosenessBand.Warm, again: false));
     }
 
     [Fact]
@@ -294,7 +352,7 @@ public class ClosenessMeterPageTests : BunitContext
         var refreshed = RenderPuzzle();
         Answer(refreshed, "500");
 
-        Assert.Equal("Close, but no cigar!", Flair(refreshed));
+        Assert.Contains(Flair(refreshed), ClosenessFlair.LinesFor(ClosenessBand.Close, again: false));
         Assert.Null(Direction(refreshed));
     }
 
@@ -322,7 +380,7 @@ public class ClosenessMeterPageTests : BunitContext
 
         Answer(cut, "75");
 
-        Assert.Equal("Close, but no cigar!", Flair(cut));
+        Assert.Contains(Flair(cut), ClosenessFlair.LinesFor(ClosenessBand.Close, again: false));
         Assert.Null(Direction(cut));
     }
 
@@ -336,7 +394,7 @@ public class ClosenessMeterPageTests : BunitContext
         _address.Set("198.51.100.9");   // another household, on the same page for brevity
         Answer(cut, "600");
 
-        Assert.Equal("Warm, but not close yet.", Flair(cut));
+        Assert.Contains(Flair(cut), ClosenessFlair.LinesFor(ClosenessBand.Warm, again: false));
         Assert.Equal("warm", Tone(cut));
     }
 
