@@ -73,7 +73,7 @@ if (casesPath is null || !File.Exists(casesPath))
 var (teasers, _, _) = JevReplay.Load(data);
 var settings = new JevOptions();
 new ConfigurationBuilder()
-    .AddUserSecrets("cbad3f57-3cbf-41b4-ae04-cff02951677b")
+    .AddUserSecrets(typeof(JevOptions).Assembly)  // the site's own user-secrets, by the id in OneADay.csproj
     .AddEnvironmentVariables()
     .Build().GetSection(JevOptions.Section).Bind(settings);
 settings.Enabled = true;
