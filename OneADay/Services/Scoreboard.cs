@@ -31,13 +31,15 @@ public sealed class Scoreboard
     private readonly object _lock = new();
     private readonly ILogger _log;
     private readonly Func<DateTime> _utcNow;
+    private readonly bool _keepAllTime;
     private BoardData _data;
 
-    internal Scoreboard(string filePath, ILogger log, Func<DateTime> utcNow)
+    internal Scoreboard(string filePath, ILogger log, Func<DateTime> utcNow, bool keepAllTime = true)
     {
         _filePath = filePath;
         _log = log;
         _utcNow = utcNow;
+        _keepAllTime = keepAllTime;
         _data = Load();
     }
 
@@ -88,14 +90,14 @@ public sealed class Scoreboard
         }
     }
 
-    /// <summary>The ten best ever, best first.</summary>
+    /// <summary>The ten best ever, best first (empty on a Today-only board).</summary>
     public IReadOnlyList<BoardEntry> AllTime
     {
         get
         {
             lock (_lock)
             {
-                return _data.AllTime;
+                return _keepAllTime ? _data.AllTime : [];
             }
         }
     }
@@ -105,24 +107,31 @@ public sealed class Scoreboard
     /// on, and saves only when one changed. The game goes through <see cref="TwentyFourBoard"/>,
     /// which puts the player under the animal they chose.
     /// </summary>
-    public void Record(TwentyFourPlayer player, int run)
+    public void Record(TwentyFourPlayer player, int run, DateTime? reachedAtUtc = null)
     {
         lock (_lock)
         {
             var now = _utcNow();
-            var day = PacificDay(now);
-            var entry = new BoardEntry(player, run, now);
-            var today = _data.Day == day ? _data.Today : [];
+            var reached = reachedAtUtc ?? now;
+            var todayDay = PacificDay(now);
+            var entryDay = PacificDay(reached);
+            var entry = new BoardEntry(player, run, reached);
+            var today = _data.Day == todayDay ? _data.Today : [];
 
-            var newToday = RunBoard.With(today, entry);
-            var newAllTime = RunBoard.With(_data.AllTime, entry);
+            var newToday = entryDay == todayDay ? RunBoard.With(today, entry) : null;
+            var newAllTime = _keepAllTime ? RunBoard.With(_data.AllTime, entry) : null;
             if (newToday is null && newAllTime is null)
             {
                 return;
             }
 
             // A new object, never the old one changed, so a list handed out stays as it was.
-            _data = new BoardData { Day = day, Today = newToday ?? today, AllTime = newAllTime ?? _data.AllTime };
+            _data = new BoardData
+            {
+                Day = todayDay,
+                Today = newToday ?? today,
+                AllTime = _keepAllTime ? (newAllTime ?? _data.AllTime) : [],
+            };
             SaveLocked();
         }
     }
@@ -156,8 +165,35 @@ public sealed class Scoreboard
                 rows.Select(e => e.Player.Id == player.Id ? e with { Player = player } : e).ToList();
 
             // A new object, never the old one changed, so a list handed out stays as it was.
-            _data = new BoardData { Day = _data.Day, Today = Renamed(_data.Today), AllTime = Renamed(_data.AllTime) };
+            _data = new BoardData
+            {
+                Day = _data.Day,
+                Today = Renamed(_data.Today),
+                AllTime = _keepAllTime ? Renamed(_data.AllTime) : [],
+            };
             SaveLocked();
+        }
+    }
+
+    /// <summary>
+    /// Removes a specific entry (identified by player, score and timestamp) from Today and AllTime,
+    /// e.g. when a clean Blitz score is later rejected in /admin (OAD-33). Saves only if removed.
+    /// </summary>
+    internal bool Remove(Guid playerId, int run, DateTime reachedAtUtc)
+    {
+        lock (_lock)
+        {
+            bool Matches(BoardEntry e) => e.Player.Id == playerId && e.Run == run && e.ReachedAtUtc == reachedAtUtc;
+            var nextToday = _data.Today.Where(e => !Matches(e)).ToList();
+            var nextAllTime = _data.AllTime.Where(e => !Matches(e)).ToList();
+            if (nextToday.Count == _data.Today.Count && nextAllTime.Count == _data.AllTime.Count)
+            {
+                return false;
+            }
+
+            _data = new BoardData { Day = _data.Day, Today = nextToday, AllTime = nextAllTime };
+            SaveLocked();
+            return true;
         }
     }
 

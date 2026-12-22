@@ -430,8 +430,8 @@ public class TwentyFourPageTests : BunitContext
         page.Find("button.tf-call").Click();
 
         Assert.Equal(me, _player.Player);
-        Assert.Equal((me, 1), (_board.AllTime.Single().Player, _board.AllTime.Single().Run));
-        Assert.Equal((me, 1), (_board.Today[0].Player, _board.Today[0].Run));
+        Assert.Empty(_board.AllTime);
+        Assert.Equal((me, 1), (_board.Today.Single().Player, _board.Today.Single().Run));
         Assert.Equal(1, _board.NewPlayer()!.Number);   // no number given out for them
     }
 
@@ -444,7 +444,7 @@ public class TwentyFourPageTests : BunitContext
         _player.Player = me;
         _board.Record(me, 3);
 
-        var rows = Render<TwentyFour>().FindAll(".tf-board-list")[1].QuerySelectorAll("li");
+        var rows = Render<TwentyFour>().FindAll(".tf-board-list").Single().QuerySelectorAll("li");
 
         Assert.Equal(
             [$"1 {other.Name} 7", $"2 {me.Name} (you) 3"],
@@ -455,10 +455,10 @@ public class TwentyFourPageTests : BunitContext
     [Fact]
     public void An_empty_board_says_how_to_get_on_it()
     {
-        var lists = Render<TwentyFour>().FindAll(".tf-board-list");
+        var list = Assert.Single(Render<TwentyFour>().FindAll(".tf-board-list"));
 
-        Assert.Equal("No runs yet today. Solve a hand to get on the board.", lists[0].QuerySelector(".tf-board-empty")!.TextContent);
-        Assert.Equal("No runs yet.", lists[1].QuerySelector(".tf-board-empty")!.TextContent);
+        Assert.Equal("Today", list.QuerySelector("h3")!.TextContent);
+        Assert.Equal("No runs yet today. Solve a hand to get on the board.", list.QuerySelector(".tf-board-empty")!.TextContent);
     }
 
     [Fact]
@@ -500,7 +500,7 @@ public class TwentyFourPageTests : BunitContext
         var fox = me with { Animal = "Fox" };
         Assert.Equal(fox, _player.Player);
         Assert.Equal("You play as Fox 9.", Note(page));
-        Assert.Equal(fox, _board.AllTime.Single().Player);
+        Assert.Equal(fox, _board.Today.Single().Player);
         Assert.Equal(fox, _board.Blitz.AllTime.Single().Player);
         Assert.Empty(page.FindAll("button.tf-choose-open"));   // once only
         Assert.Empty(page.FindAll(".tf-choose"));
@@ -518,7 +518,7 @@ public class TwentyFourPageTests : BunitContext
 
         Assert.Equal("Quokka", _player.Player!.Animal);
         Assert.Equal("You play as Quokka 1.", Note(page));
-        Assert.Equal("Quokka 1", _board.AllTime.Single().Player.Name);
+        Assert.Equal("Quokka 1", _board.Today.Single().Player.Name);
     }
 
     [Fact]
@@ -598,7 +598,7 @@ public class TwentyFourPageTests : BunitContext
         page.Find("button.tf-choose-keep").Click(new MouseEventArgs());   // as a browser could, regardless
 
         Assert.Equal(me, _player.Player);
-        Assert.Equal(me, _board.AllTime.Single().Player);
+        Assert.Equal(me, _board.Today.Single().Player);
     }
 
     [Fact]
@@ -631,7 +631,7 @@ public class TwentyFourPageTests : BunitContext
         ChooseAnimal(page, "Fox");
 
         Assert.Equal(me, _player.Player);
-        Assert.Equal(me, _board.AllTime.Single().Player);   // or their next visit would bring the old name back
+        Assert.Equal(me, _board.Today.Single().Player);   // or their next visit would bring the old name back
         Assert.Equal($"You play as {me.Name}.", Note(page));
         Assert.Equal("Your browser didn't save that, so your animal hasn't changed. Try again later.", ChoiceNote(page));
         Assert.Single(page.FindAll(".tf-choose"));            // still open, to try again
@@ -640,7 +640,7 @@ public class TwentyFourPageTests : BunitContext
         page.Find("button.tf-choose-keep").Click();
 
         Assert.Equal("Fox", _player.Player!.Animal);
-        Assert.Equal("Fox 9", _board.AllTime.Single().Player.Name);
+        Assert.Equal("Fox 9", _board.Today.Single().Player.Name);
     }
 
     [Fact]
@@ -706,7 +706,7 @@ public class TwentyFourPageTests : BunitContext
 
         ChooseAnimal(page, "Fox");
         Assert.Equal("Your browser didn't save that, so your animal hasn't changed. Try again later.", ChoiceNote(page));
-        Assert.Equal(me, _board.AllTime.Single().Player);
+        Assert.Equal(me, _board.Today.Single().Player);
 
         _player.LoseWriteRepliesWith = null;
         page.Find("#tf-animal").Change("Owl");
@@ -714,7 +714,7 @@ public class TwentyFourPageTests : BunitContext
 
         var fox = me with { Animal = "Fox" };
         Assert.Equal(fox, _player.Player);                     // the one the browser kept
-        Assert.Equal(fox, _board.AllTime.Single().Player);
+        Assert.Equal(fox, _board.Today.Single().Player);
         Assert.Equal("You play as Fox 9.", Note(page));
         Assert.Equal("You've already chosen your animal.", ChoiceNote(page));
     }
@@ -734,7 +734,7 @@ public class TwentyFourPageTests : BunitContext
 
         var fox = me with { Animal = "Fox" };
         Assert.Equal("You play as Fox 9.", Note(page));
-        Assert.Equal(fox, _board.AllTime.Single().Player);
+        Assert.Equal(fox, _board.Today.Single().Player);
         Assert.Equal(fox, _board.Blitz.AllTime.Single().Player);
     }
 
@@ -775,7 +775,7 @@ public class TwentyFourPageTests : BunitContext
         await page.InvokeAsync(() => _player.Hold.SetResult());
 
         Assert.Equal(me, _player.Player);
-        Assert.Equal((me, 2), (_board.AllTime[0].Player, _board.AllTime[0].Run));
+        Assert.Equal((me, 2), (_board.Today[0].Player, _board.Today[0].Run));
     }
 
     [Fact]
@@ -790,7 +790,7 @@ public class TwentyFourPageTests : BunitContext
 
         var me = _player.Player!;
         Assert.Equal(1, me.Number);
-        Assert.Equal((me, 1), (_board.AllTime[0].Player, _board.AllTime[0].Run));
+        Assert.Equal((me, 1), (_board.Today[0].Player, _board.Today[0].Run));
     }
 
     [Fact]

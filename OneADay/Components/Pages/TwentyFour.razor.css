@@ -52,9 +52,30 @@
 /* --- the dealt hand ----------------------------------------------------- */
 
 .tf-hand-box {
+    position: relative;
     padding: 1.1rem 1rem;
     /* Brought up on a phone when a Blitz countdown starts: clear of the sticky header. */
     scroll-margin-top: 5rem;
+}
+
+/* Honeypot decoy hand (OAD-33): invisible, non-interactive, and aria-hidden+inert so no human
+   or screen reader sees, hears, or reaches it. */
+.tf-hand-values {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    clip-path: inset(50%);
+    opacity: 0;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 .tf-hand {

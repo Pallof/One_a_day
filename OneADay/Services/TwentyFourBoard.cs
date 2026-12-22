@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using OneADay.Models;
 
 namespace OneADay.Services;
@@ -25,43 +27,198 @@ public sealed class TwentyFourBoard
     private readonly string _numbersPath;
     private readonly object _lock = new();
     private readonly ILogger<TwentyFourBoard> _log;
+    private readonly Func<DateTime> _utcNow;
     private readonly Scoreboard _runs;
+    private readonly BlitzReviewStore _reviews;
+    private readonly BlitzDecisionStore _decisions;
+    private readonly AnticheatOptions _anticheat;
 
     /// <summary>The last player number given out.</summary>
     private int _lastNumber;
 
-    public TwentyFourBoard(IWebHostEnvironment env, ILogger<TwentyFourBoard> log, Func<DateTime>? utcNow = null)
+    [ActivatorUtilitiesConstructor]
+    public TwentyFourBoard(
+        IWebHostEnvironment env,
+        ILogger<TwentyFourBoard> log,
+        BlitzReviewStore reviews,
+        BlitzDecisionStore decisions,
+        IOptions<AnticheatOptions> anticheat,
+        TimeProvider clock)
+        : this(
+            env,
+            log,
+            () => clock.GetUtcNow().UtcDateTime,
+            reviews,
+            decisions,
+            anticheat.Value,
+            applyDecisions: !AdminAccess.IsAvailable(env))
+    {
+    }
+
+    public TwentyFourBoard(
+        IWebHostEnvironment env,
+        ILogger<TwentyFourBoard> log,
+        Func<DateTime>? utcNow = null,
+        BlitzReviewStore? reviews = null,
+        BlitzDecisionStore? decisions = null,
+        AnticheatOptions? anticheat = null,
+        bool applyDecisions = true)
     {
         _log = log;
-        var now = utcNow ?? (() => DateTime.UtcNow);
+        _utcNow = utcNow ?? (() => DateTime.UtcNow);
+        _anticheat = anticheat ?? new AnticheatOptions();
         var dataDir = Path.Combine(env.ContentRootPath, "App_Data");
         Directory.CreateDirectory(dataDir);
         _numbersPath = Path.Combine(dataDir, NumbersFileName);
-        _runs = new Scoreboard(Path.Combine(dataDir, FileName), log, now);
-        Blitz = new Scoreboard(Path.Combine(dataDir, BlitzFileName), log, now);
+        // Normal 24 runs have no timer, so the normal board is Today only (OAD-33).
+        _runs = new Scoreboard(Path.Combine(dataDir, FileName), log, _utcNow, keepAllTime: false);
+        Blitz = new Scoreboard(Path.Combine(dataDir, BlitzFileName), log, _utcNow, keepAllTime: true);
+        _reviews = reviews ?? new BlitzReviewStore(env, NullLogger<BlitzReviewStore>.Instance, Options.Create(_anticheat), _utcNow);
+        _decisions = decisions ?? new BlitzDecisionStore(env, NullLogger<BlitzDecisionStore>.Instance);
         _lastNumber = LoadLastNumber();
+
+        // Only reconcile decisions on the live server (not on the author's Mac in Development, where
+        // /admin edits twentyfour-blitz-decisions.json while reading pulled twentyfour-blitz-games.json;
+        // PRD 10 one-writer-per-file).
+        if (applyDecisions)
+        {
+            _reviews.ApplyDecisions(
+                _decisions,
+                promoteToBoard: entry => Blitz.Record(Known(entry.Player), entry.Run, entry.ReachedAtUtc),
+                removeFromBoard: (playerId, run, at) => Blitz.Remove(playerId, run, at));
+        }
     }
 
     /// <summary>
     /// 24 Blitz's board: each player's best score in a five-minute game, kept apart from the runs
-    /// (issue 84). A score goes on when its game ends, through <see cref="RecordBlitz"/>.
+    /// (issue 84). A score goes on when its game ends, through <see cref="RecordBlitz"/> or
+    /// <see cref="RecordBlitzGame"/>.
     /// </summary>
     public Scoreboard Blitz { get; }
+
+    /// <summary>The anticheat settings in force for 24 Blitz.</summary>
+    public AnticheatOptions Anticheat => _anticheat;
+
+    /// <summary>The board's authoritative UTC clock.</summary>
+    internal DateTime NowUtc => _utcNow();
+
+    /// <summary>Evaluates a Blitz replay without persisting it (e.g. while waiting for a new player's browser save).</summary>
+    public BlitzEvaluation PreviewBlitzEvaluation(Guid? playerId, BlitzGameRecord game)
+    {
+        var cleared = playerId is { } id && _decisions.IsPlayerCleared(id);
+        return BlitzAnticheat.Evaluate(game, _anticheat, playerCleared: cleared);
+    }
 
     /// <summary>Today's ten longest runs, longest first.</summary>
     public IReadOnlyList<BoardEntry> Today => _runs.Today;
 
-    /// <summary>The ten longest runs ever, longest first.</summary>
+    /// <summary>Always empty for normal 24 (Today only, OAD-33); kept for compatibility.</summary>
     public IReadOnlyList<BoardEntry> AllTime => _runs.AllTime;
 
     /// <summary>
-    /// The player's run has reached this length. Goes on either list it earns a place on, under the
-    /// animal they chose (<see cref="Known"/>), and saves only when one changed.
+    /// The player's run has reached this length. Goes on today's list if it earns a place, under
+    /// the animal they chose (<see cref="Known"/>), and saves only when it changed.
     /// </summary>
     public void Record(TwentyFourPlayer player, int run) => _runs.Record(Known(player), run);
 
-    /// <summary>A Blitz game has ended on this score: onto Blitz's board as <see cref="Record"/> puts a run on.</summary>
+    /// <summary>A Blitz game has ended on this score: onto Blitz's public board directly.</summary>
     public void RecordBlitz(TwentyFourPlayer player, int score) => Blitz.Record(Known(player), score);
+
+    /// <summary>
+    /// Evaluates a finished Blitz game's replay against <see cref="AnticheatOptions"/> (OAD-33).
+    /// Suspicious scores are shadow-held in <see cref="BlitzReviewStore"/> (visible only to the
+    /// player themselves) rather than placed on the public board; clean scores go straight onto the
+    /// public board, with high clean scores also saved for calibration.
+    /// </summary>
+    public BlitzEvaluation RecordBlitzGame(TwentyFourPlayer player, BlitzGameRecord game)
+    {
+        var known = Known(player);
+        game.Player = known;
+        if (game.PlayedAtUtc == default)
+        {
+            game.PlayedAtUtc = _utcNow();
+        }
+
+        var cleared = _decisions.IsPlayerCleared(known.Id);
+        var eval = BlitzAnticheat.Evaluate(game, _anticheat, playerCleared: cleared);
+        game.Held = eval.Hold;
+        game.Flags = [.. eval.Flags];
+
+        if (eval.Hold)
+        {
+            _reviews.Add(game);
+            return eval;
+        }
+
+        if (game.Score >= 1)
+        {
+            Blitz.Record(known, game.Score, game.PlayedAtUtc);
+        }
+
+        if (game.Score >= _anticheat.RecordCleanScoresAtOrAbove || eval.Flags.Count > 0)
+        {
+            _reviews.Add(game);
+        }
+
+        return eval;
+    }
+
+    /// <summary>
+    /// Today's Blitz board as <paramref name="viewerId"/> sees it: the public board, plus any
+    /// shadow-held score of their own so a held player sees their score as normal (OAD-33).
+    /// </summary>
+    public IReadOnlyList<BoardEntry> BlitzTodayFor(Guid? viewerId)
+    {
+        var publicRows = Blitz.Today;
+        if (viewerId is not { } id)
+        {
+            return publicRows;
+        }
+        var today = DateOnly.FromDateTime(AppTime.ToPacific(_utcNow()));
+        var (bestToday, _) = _reviews.HeldEntriesFor(id, today);
+        return bestToday is null ? publicRows : WithShadow(publicRows, bestToday);
+    }
+
+    /// <summary>
+    /// All-time Blitz board as <paramref name="viewerId"/> sees it: the public board, plus any
+    /// shadow-held score of their own (OAD-33).
+    /// </summary>
+    public IReadOnlyList<BoardEntry> BlitzAllTimeFor(Guid? viewerId)
+    {
+        var publicRows = Blitz.AllTime;
+        if (viewerId is not { } id)
+        {
+            return publicRows;
+        }
+        var today = DateOnly.FromDateTime(AppTime.ToPacific(_utcNow()));
+        var (_, bestAllTime) = _reviews.HeldEntriesFor(id, today);
+        return bestAllTime is null ? publicRows : WithShadow(publicRows, bestAllTime);
+    }
+
+    /// <summary>
+    /// Merges a viewer's own shadow-held entry into a copy of <paramref name="publicRows"/>, preferring
+    /// an earlier timestamp when the held score equals a later public score by the same player.
+    /// </summary>
+    private static IReadOnlyList<BoardEntry> WithShadow(IReadOnlyList<BoardEntry> publicRows, BoardEntry held)
+    {
+        if (held.Run < 1)
+        {
+            return publicRows;
+        }
+        var existing = publicRows.FirstOrDefault(e => e.Player.Id == held.Player.Id);
+        if (existing is not null
+            && (existing.Run > held.Run || (existing.Run == held.Run && existing.ReachedAtUtc <= held.ReachedAtUtc)))
+        {
+            return publicRows;
+        }
+        return publicRows
+            .Where(e => e.Player.Id != held.Player.Id)
+            .Append(held)
+            .OrderByDescending(e => e.Run)
+            .ThenBy(e => e.ReachedAtUtc)
+            .Take(RunBoard.Size)
+            .ToList();
+    }
 
     // ---- choosing an animal (author's decision, 2026-12-11: one choice each) ----------
 
@@ -90,7 +247,7 @@ public sealed class TwentyFourBoard
         {
             animal = _chosen.GetValueOrDefault(player.Id);
         }
-        animal ??= _runs.ChosenAnimal(player.Id) ?? Blitz.ChosenAnimal(player.Id);
+        animal ??= _runs.ChosenAnimal(player.Id) ?? Blitz.ChosenAnimal(player.Id) ?? _reviews.ChosenAnimal(player.Id);
         return animal is null || animal == player.Animal ? player : player with { Animal = animal };
     }
 
@@ -139,6 +296,7 @@ public sealed class TwentyFourBoard
         }
         _runs.Rename(player);
         Blitz.Rename(player);
+        _reviews.Rename(player);
     }
 
     /// <summary>
@@ -147,7 +305,7 @@ public sealed class TwentyFourBoard
     /// </summary>
     private int LoadLastNumber()
     {
-        var onBoard = Math.Max(_runs.HighestNumber, Blitz.HighestNumber);
+        var onBoard = Math.Max(Math.Max(_runs.HighestNumber, Blitz.HighestNumber), _reviews.HighestNumber);
         if (!File.Exists(_numbersPath))
         {
             return onBoard;

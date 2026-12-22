@@ -96,11 +96,12 @@ public sealed class MetricsCounter(
         int[]? hand = null,
         int? run = null,
         bool? byCards = null,
-        int? wrongAttempts = null) => TwentyFourPlay(day =>
+        int? wrongAttempts = null,
+        bool recordFastest = true) => TwentyFourPlay(day =>
     {
         if (solved)
         {
-            store.RecordTwentyFourHand(day, solved: true, blitz, elapsed, hand, run, byCards, wrongAttempts);
+            store.RecordTwentyFourHand(day, solved: true, blitz, elapsed, hand, run, byCards, wrongAttempts, recordFastest);
         }
     });
 
@@ -130,6 +131,23 @@ public sealed class MetricsCounter(
         catch (Exception e)
         {
             log.LogWarning(e, "Couldn't count a 24 Blitz game");
+        }
+    }
+
+    /// <summary>Flushes buffered Blitz fastest solves once a game finishes cleanly (no honeypot trigger; OAD-33).</summary>
+    public void BlitzFastestSolves(IReadOnlyList<(TimeSpan Elapsed, int[] Hand)> solves)
+    {
+        if (solves.Count == 0)
+        {
+            return;
+        }
+        try
+        {
+            store.RecordTwentyFourFastestSolves(_today(), blitz: true, solves);
+        }
+        catch (Exception e)
+        {
+            log.LogWarning(e, "Couldn't record 24 Blitz fastest solves");
         }
     }
 

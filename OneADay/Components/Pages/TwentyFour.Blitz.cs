@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using OneADay.Models;
 using OneADay.Services;
 
@@ -38,6 +39,27 @@ public partial class TwentyFour
     /// script leaves a laptop alone.
     /// </summary>
     private bool _scrollToGame;
+
+    // ---- anticheat telemetry for the active Blitz game (OAD-33) -------------------------
+
+    /// <summary>Hidden decoy hand for the current Blitz hand; empty outside an active Blitz game.</summary>
+    private int[] _honeypotHand = [];
+
+    private int _handPasteJumps;
+    private bool _handTabLeft;
+    private DateTime? _handTabReturnedAt;
+    private bool _tabLeftPending;
+    private string? _lastSolvedAnswer;
+
+    private int _honeypotHits;
+    private int _tabLeaves;
+    private int _tabSwapPasses;
+    private int _gamePasteJumps;
+    private readonly List<BlitzHandRecord> _gameHands = [];
+    private readonly List<(TimeSpan Elapsed, int[] Hand)> _blitzFastestBuffer = [];
+
+    /// <summary>Finished Blitz replay waiting for a brand-new player's browser save to finish.</summary>
+    private BlitzGameRecord? _pendingBoardRecord;
 
     private bool BlitzInPlay => _game is not null && !_gameEnded;
 
@@ -93,11 +115,110 @@ public partial class TwentyFour
         _gameEnded = false;
         _endedEarly = false;
         _message = null;
+        ResetBlitzTelemetry();
         Deal();
         _focusCard = 0;
         _scrollToGame = true;
         _ticker?.Change(UntilNextSecond(_game.Left(Now)), Timeout.InfiniteTimeSpan);
     }
+
+    private void ResetBlitzTelemetry()
+    {
+        _honeypotHits = 0;
+        _tabLeaves = 0;
+        _tabSwapPasses = 0;
+        _gamePasteJumps = 0;
+        _tabLeftPending = false;
+        _lastSolvedAnswer = null;
+        _gameHands.Clear();
+        _blitzFastestBuffer.Clear();
+        _pendingBoardRecord = null;
+    }
+
+    private void RecordBlitzHand(
+        int[] hand,
+        BlitzMove move,
+        TimeSpan elapsed,
+        bool byCards,
+        int wrongAttempts,
+        int pasteJumps,
+        bool tabLeft,
+        int? returnedToSolveMs,
+        string? answer)
+    {
+        var profile = TwentyFourDifficulty.Classify(hand);
+        _gameHands.Add(new BlitzHandRecord
+        {
+            Hand = [.. hand],
+            Difficulty = profile.Tier,
+            RouteCount = profile.RouteCount,
+            RequiresFraction = profile.RequiresFraction,
+            Move = move,
+            DurationMs = Math.Max(0, (int)elapsed.TotalMilliseconds),
+            ByCards = byCards,
+            WrongAttempts = wrongAttempts,
+            PasteJumps = pasteJumps,
+            TabLeft = tabLeft,
+            ReturnedToSolveMs = returnedToSolveMs,
+            Answer = answer,
+        });
+    }
+
+    /// <summary>
+    /// Browser tab hid during a Blitz game (OAD-33). Records a pending tab-leave without spending a
+    /// pass yet so closing a tab mid-game does not fabricate a Pass before DisposeAsync runs.
+    /// </summary>
+    [JSInvokable]
+    public Task OnTabHidden() => InvokeAsync(async () =>
+    {
+        var now = Now;
+        if (!BlitzInPlay || await TimeIsUpAsync(now))
+        {
+            return;
+        }
+        _tabLeftPending = true;
+    });
+
+    /// <summary>
+    /// Browser tab became visible again during a Blitz game (OAD-33). If the player left the tab:
+    /// spends a pass and deals a fresh hand while passes remain; at 0 passes, keeps the hand and
+    /// starts the post-return solve timer.
+    /// </summary>
+    [JSInvokable]
+    public Task OnTabVisible() => InvokeAsync(async () =>
+    {
+        var now = Now;
+        if (!BlitzInPlay || !_tabLeftPending || await TimeIsUpAsync(now))
+        {
+            return;
+        }
+
+        _tabLeftPending = false;
+        _tabLeaves++;
+        if (_game!.PassesLeft > 0)
+        {
+            var hand = _hand;
+            var elapsed = now - _handDealtAt;
+            var wrongAttempts = _wrongAttempts;
+            var pasteJumps = _handPasteJumps;
+            if (_game.Play(BlitzMove.Pass, now))
+            {
+                _tabSwapPasses++;
+                RecordBlitzHand(hand, BlitzMove.Pass, elapsed, byCards: false, wrongAttempts, pasteJumps,
+                    tabLeft: true, returnedToSolveMs: null, answer: null);
+                DealBlitzHand("Left the tab, so a new hand was dealt (1 pass used).", Tone.Passed);
+                if (_honeypotHits == 0)
+                {
+                    await Metrics.TwentyFourPassAsync(blitz: true, elapsed, hand);
+                }
+                StateHasChanged();
+            }
+            return;
+        }
+
+        _handTabLeft = true;
+        _handTabReturnedAt = now;
+    });
 
     /// <summary>
     /// Restart, mid-game: a fresh game after bad hands, through the countdown again. The game left is
@@ -111,6 +232,11 @@ public partial class TwentyFour
         {
             return;
         }
+        if (_honeypotHits == 0)
+        {
+            Metrics.BlitzFastestSolves(_blitzFastestBuffer);
+        }
+        ResetBlitzTelemetry();
         StopGame();
         Metrics.BlitzRestart();
         _game = null;
@@ -217,14 +343,51 @@ public partial class TwentyFour
     private void EndGame(BlitzOutcome outcome)
     {
         _gameEnded = true;
-        // Every game that ends ends here exactly once, so this is where it's counted for admin and
-        // the weekly summary (PRD 16), whatever the score and whether or not it makes the board.
-        // A restarted game doesn't end; it's thrown away (see Restart).
-        Metrics.BlitzGame(_game!.Score, _game.HandsPlayed, outcome);
-        StopGame();
+        var honeypotTriggered = _honeypotHits > 0;
+        var record = new BlitzGameRecord
+        {
+            Score = _game!.Score,
+            HandsPlayed = _game.HandsPlayed,
+            PlayedAtUtc = Board.NowUtc,
+            Outcome = outcome,
+            HoneypotHits = _honeypotHits,
+            TabLeaves = _tabLeaves,
+            TabSwapPasses = _tabSwapPasses,
+            PasteJumps = _gamePasteJumps,
+            Hands = [.. _gameHands],
+        };
+
+        BlitzEvaluation eval;
         if (_player is { } player)
         {
-            Board.RecordBlitz(player, _game!.Score);
+            eval = Board.RecordBlitzGame(player, record);
+        }
+        else
+        {
+            _pendingBoardRecord = record;
+            eval = Board.PreviewBlitzEvaluation(null, record);
+        }
+
+        // Every clean game that ends ends here once, so this is where it's counted for admin and
+        // the weekly summary (PRD 16). Flagged/held and honeypot-triggered runs are kept out of
+        // fastest-solve and Blitz score metrics (OAD-33).
+        if (!honeypotTriggered && !eval.Hold)
+        {
+            Metrics.BlitzFastestSolves(_blitzFastestBuffer);
+            Metrics.BlitzGame(_game.Score, _game.HandsPlayed, outcome);
+        }
+        _blitzFastestBuffer.Clear();
+
+        StopGame();
+    }
+
+    /// <summary>Records a finished Blitz game that was waiting on the player's browser save.</summary>
+    private void FlushPendingBlitzRecord()
+    {
+        if (_gameEnded && _player is { } player && _pendingBoardRecord is { } record)
+        {
+            _pendingBoardRecord = null;
+            Board.RecordBlitzGame(player, record);
         }
     }
 
@@ -235,6 +398,9 @@ public partial class TwentyFour
         _ticker = null;
         OnScreen.ClearHand(_hand);
         _hand = [];
+        _honeypotHand = [];
+        _tabLeftPending = false;
+        _lastSolvedAnswer = null;
         _expression = string.Empty;
     }
 
@@ -258,9 +424,6 @@ public partial class TwentyFour
             return;
         }
         await JoinAsync();
-        if (_gameEnded && _player is { } player)
-        {
-            Board.RecordBlitz(player, _game!.Score);
-        }
+        FlushPendingBlitzRecord();
     }
 }

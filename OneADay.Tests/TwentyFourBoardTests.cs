@@ -41,7 +41,7 @@ public class TwentyFourBoardTests : IDisposable
         board.Record(Ann, 2);   // a later, shorter run doesn't lower it
 
         Assert.Equal([(Ann, 3)], Rows(board.Today));
-        Assert.Equal([(Ann, 3)], Rows(board.AllTime));
+        Assert.Empty(board.AllTime);
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public class TwentyFourBoardTests : IDisposable
         var cy = NewPlayer();
         board.Record(cy, 6);
 
-        Assert.Equal([(cy, 6), (Bo, 4), (Ann, 4)], Rows(board.AllTime));
+        Assert.Equal([(cy, 6), (Bo, 4), (Ann, 4)], Rows(board.Today));
     }
 
     [Fact]
@@ -69,13 +69,13 @@ public class TwentyFourBoardTests : IDisposable
         }
 
         board.Record(Ann, 2);   // ties the shortest, but got there last
-        Assert.DoesNotContain(board.AllTime, e => e.Player == Ann);
-        Assert.Equal(10, board.AllTime.Count);
+        Assert.DoesNotContain(board.Today, e => e.Player == Ann);
+        Assert.Equal(10, board.Today.Count);
 
         board.Record(Ann, 3);   // beats the shortest, which goes
-        Assert.Equal(10, board.AllTime.Count);
-        Assert.Contains(board.AllTime, e => e.Player == Ann && e.Run == 3);
-        Assert.DoesNotContain(board.AllTime, e => e.Player == players[0]);
+        Assert.Equal(10, board.Today.Count);
+        Assert.Contains(board.Today, e => e.Player == Ann && e.Run == 3);
+        Assert.DoesNotContain(board.Today, e => e.Player == players[0]);
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public class TwentyFourBoardTests : IDisposable
         // The page reads the lists while rendering; the next record mustn't rewrite them mid-loop.
         var board = NewBoard();
         board.Record(Ann, 1);
-        var read = board.AllTime;
+        var read = board.Today;
 
         board.Record(Bo, 5);
 
@@ -119,12 +119,13 @@ public class TwentyFourBoardTests : IDisposable
         board.Blitz.Record(Ann, 4);   // ties Bo, but got there later
         board.Blitz.Record(Bo, 2);    // a worse game doesn't lower Bo's best
 
-        Assert.Equal([(Ann, 9)], Rows(board.AllTime));
+        Assert.Equal([(Ann, 9)], Rows(board.Today));
+        Assert.Empty(board.AllTime);
         Assert.Equal([(Bo, 4), (Ann, 4)], Rows(board.Blitz.AllTime));
         Assert.Equal([(Bo, 4), (Ann, 4)], Rows(board.Blitz.Today));
 
         var reloaded = NewBoard();
-        Assert.Equal([(Ann, 9)], Rows(reloaded.AllTime));
+        Assert.Equal([(Ann, 9)], Rows(reloaded.Today));
         Assert.Equal([(Bo, 4), (Ann, 4)], Rows(reloaded.Blitz.AllTime));
         Assert.Contains($"\"Number\": {Bo.Number}", _env.ReadDataFile(TwentyFourBoard.BlitzFileName));
         Assert.DoesNotContain(Bo.Id.ToString(), _env.ReadDataFile(TwentyFourBoard.FileName));
@@ -150,7 +151,7 @@ public class TwentyFourBoardTests : IDisposable
         var board = new TwentyFourBoard(_env, log, () => _now);
 
         Assert.Empty(board.Blitz.AllTime);
-        Assert.Equal([(Ann, 5)], Rows(board.AllTime));
+        Assert.Equal([(Ann, 5)], Rows(board.Today));
         var aside = Assert.Single(Directory.GetFiles(Path.Combine(_env.ContentRootPath, "App_Data"), "twentyfour-*.unreadable-*.json"));
         Assert.StartsWith("twentyfour-blitz-board.unreadable-", Path.GetFileName(aside));
         Assert.Contains(log.Entries, e => e.Level == LogLevel.Error && e.Message.Contains(TwentyFourBoard.BlitzFileName));
@@ -159,21 +160,27 @@ public class TwentyFourBoardTests : IDisposable
     // ---- days ------------------------------------------------------------------------
 
     [Fact]
-    public void Today_starts_empty_at_midnight_pacific_and_all_time_keeps_its_runs()
+    public void Today_starts_empty_at_midnight_pacific_while_Blitz_all_time_keeps_its_scores()
     {
         var board = NewBoard();
         board.Record(Ann, 5);
+        board.Blitz.Record(Ann, 8);
 
         _now = new DateTime(2026, 10, 30, 6, 59, 0, DateTimeKind.Utc);   // 11:59pm Pacific
         Assert.Equal([(Ann, 5)], Rows(board.Today));
+        Assert.Equal([(Ann, 8)], Rows(board.Blitz.Today));
 
         _now = _now.AddMinutes(2);                                        // 12:01am
         Assert.Empty(board.Today);
-        Assert.Equal([(Ann, 5)], Rows(board.AllTime));
+        Assert.Empty(board.AllTime);                                      // Normal 24 is Today only (OAD-33)
+        Assert.Empty(board.Blitz.Today);
+        Assert.Equal([(Ann, 8)], Rows(board.Blitz.AllTime));
 
         board.Record(Bo, 2);
+        board.Blitz.Record(Bo, 3);
         Assert.Equal([(Bo, 2)], Rows(board.Today));
-        Assert.Equal([(Ann, 5), (Bo, 2)], Rows(board.AllTime));
+        Assert.Equal([(Bo, 3)], Rows(board.Blitz.Today));
+        Assert.Equal([(Ann, 8), (Bo, 3)], Rows(board.Blitz.AllTime));
     }
 
     // ---- the file --------------------------------------------------------------------
@@ -186,7 +193,7 @@ public class TwentyFourBoardTests : IDisposable
         var reloaded = NewBoard();
 
         Assert.Equal([(Ann, 3)], Rows(reloaded.Today));
-        Assert.Equal([(Ann, 3)], Rows(reloaded.AllTime));
+        Assert.Empty(reloaded.AllTime);
     }
 
     [Fact]
@@ -303,7 +310,7 @@ public class TwentyFourBoardTests : IDisposable
 
         board.Record(Ann, 3);   // throws if the failure escaped
 
-        Assert.Equal([(Ann, 3)], Rows(board.AllTime));
+        Assert.Equal([(Ann, 3)], Rows(board.Today));
     }
 
     [Fact]
@@ -315,7 +322,7 @@ public class TwentyFourBoardTests : IDisposable
         var board = new TwentyFourBoard(_env, log, () => _now);
         board.Record(Ann, 2);
 
-        Assert.Equal([(Ann, 2)], Rows(board.AllTime));
+        Assert.Equal([(Ann, 2)], Rows(board.Today));
         var aside = Assert.Single(Directory.GetFiles(Path.Combine(_env.ContentRootPath, "App_Data"), "twentyfour-board.unreadable-*.json"));
         Assert.Contains("\"Today\": [ ,", File.ReadAllText(aside));   // kept as it was, for mending
         Assert.Contains(log.Entries, e => e.Level == LogLevel.Error && e.Message.Contains(Path.GetFileName(aside)));
@@ -335,7 +342,7 @@ public class TwentyFourBoardTests : IDisposable
         board.Rename(fox);
 
         Assert.Equal("Fox 1", fox.Name);
-        Assert.Equal([(fox, 5), (Bo, 3)], Rows(board.AllTime));
+        Assert.Empty(board.AllTime);
         Assert.Equal([(fox, 5), (Bo, 3)], Rows(board.Today));
         Assert.Equal([(fox, 7)], Rows(board.Blitz.AllTime));
         Assert.Equal([(fox, 7)], Rows(board.Blitz.Today));
@@ -352,7 +359,7 @@ public class TwentyFourBoardTests : IDisposable
 
         var reloaded = NewBoard();
 
-        Assert.Equal("Fox 1", reloaded.AllTime.Single().Player.Name);
+        Assert.Equal("Fox 1", reloaded.Today.Single().Player.Name);
         Assert.Equal("Fox", reloaded.Known(Ann).Animal);
     }
 
@@ -424,7 +431,7 @@ public class TwentyFourBoardTests : IDisposable
         board.Record(Ann, 6);
         board.RecordBlitz(Ann, 9);
 
-        Assert.Equal([(fox, 6)], Rows(board.AllTime));
+        Assert.Equal([(fox, 6)], Rows(board.Today));
         Assert.Equal([(fox, 9)], Rows(board.Blitz.AllTime));
     }
 
@@ -444,7 +451,7 @@ public class TwentyFourBoardTests : IDisposable
         board.Record(Bo, 3);
 
         Assert.Equal([(fox, 4)], Rows(board.Blitz.AllTime));
-        Assert.Equal([(Bo with { Animal = "Owl" }, 3), (fox, 2)], Rows(board.AllTime));
+        Assert.Equal([(Bo with { Animal = "Owl" }, 3), (fox, 2)], Rows(board.Today));
     }
 
     [Fact]
@@ -498,9 +505,8 @@ public class TwentyFourBoardTests : IDisposable
 
         var board = NewBoard();
 
-        var player = board.AllTime.Single().Player;
+        var player = board.Today.Single().Player;
         Assert.Equal((id, 17, (string?)null, "Penguin 17"), (player.Id, player.Number, player.Animal, player.Name));
-        Assert.Equal("Penguin 17", board.Today.Single().Player.Name);
     }
 
     [Theory]
@@ -536,8 +542,8 @@ public class TwentyFourBoardTests : IDisposable
 
         var json = _env.ReadDataFile(TwentyFourBoard.FileName);
 
-        Assert.Equal(2, Regex.Matches(json, "\"Animal\": \"Fox\"").Count);   // today's row and all time's
-        Assert.Equal(2, Regex.Matches(json, "\"Animal\"").Count);             // and Bo's rows have none
+        Assert.Single(Regex.Matches(json, "\"Animal\": \"Fox\""));   // today's row only (Normal 24 is Today only)
+        Assert.Single(Regex.Matches(json, "\"Animal\""));             // and Bo's row has none
     }
 
     public void Dispose() => _env.Dispose();

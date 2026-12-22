@@ -272,7 +272,8 @@ public sealed class MetricsStore : IDisposable
         int[]? hand = null,
         int? run = null,
         bool? byCards = null,
-        int? wrongAttempts = null) => Change(day, d =>
+        int? wrongAttempts = null,
+        bool recordFastest = true) => Change(day, d =>
     {
         if (solved) { d.TwentyFour.HandsSolved++; } else { d.TwentyFour.HandsPassed++; }
         if (solved && !blitz && run is > 0)
@@ -309,7 +310,7 @@ public sealed class MetricsStore : IDisposable
         {
             mode.SolvedTimed++;
             mode.SolveTimeMs += ms;
-            if (hand is { Length: TwentyFourGame.HandSize })
+            if (recordFastest && hand is { Length: TwentyFourGame.HandSize })
             {
                 AddFastestSolve(mode.FastestSolves ??= [], ms, hand);
             }
@@ -320,6 +321,30 @@ public sealed class MetricsStore : IDisposable
             mode.PassTimeMs += ms;
         }
     });
+
+    /// <summary>
+    /// Adds buffered Blitz fastest-solve candidates once a game ends without a honeypot trigger
+    /// so bot runs never pollute fastest-solve metrics (OAD-33).
+    /// </summary>
+    public void RecordTwentyFourFastestSolves(DateOnly day, bool blitz, IReadOnlyList<(TimeSpan Elapsed, int[] Hand)> solves)
+    {
+        if (solves.Count == 0)
+        {
+            return;
+        }
+        Change(day, d =>
+        {
+            var mode = ModeTiming(d.TwentyFour, blitz);
+            var list = mode.FastestSolves ??= [];
+            foreach (var (elapsed, hand) in solves)
+            {
+                if (hand is { Length: TwentyFourGame.HandSize } && TryValidTimingMs(elapsed, out var ms))
+                {
+                    AddFastestSolve(list, ms, hand);
+                }
+            }
+        });
+    }
 
     public void RecordImpossibleCall(
         DateOnly day,

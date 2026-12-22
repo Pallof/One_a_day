@@ -277,6 +277,16 @@ public partial class TwentyFour
             {
                 return;
             }
+            if (BlitzInPlay && BlitzAnticheat.IsPasteJump(
+                    _expression,
+                    value,
+                    Board.Anticheat.MinPasteJumpChars,
+                    _lastSolvedAnswer,
+                    Math.Max(0, (int)(Now - _handDealtAt).TotalMilliseconds)))
+            {
+                _handPasteJumps++;
+                _gamePasteJumps++;
+            }
             TakeOverFromCards();
             _expression = value;
         }
@@ -336,11 +346,22 @@ public partial class TwentyFour
         if (firstRender)
         {
             // The space bar deals the normal game's next hand. Blitz deals at once, so it leaves
-            // the space bar to the page.
+            // the space bar to the page and instead registers tab-leave detection (OAD-33).
+            _selfRef = DotNetObjectReference.Create(this);
             if (!Blitz)
             {
-                _selfRef = DotNetObjectReference.Create(this);
                 await JS.InvokeVoidAsync("oadTwentyFour.register", _selfRef);
+            }
+            else
+            {
+                try
+                {
+                    await JS.InvokeVoidAsync("oadTwentyFour.registerBlitz", _selfRef);
+                }
+                catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException or JSException)
+                {
+                    // Page went or script missing; the game plays on.
+                }
             }
             await LoadBoardFoldAsync();
             await LoadRulesFoldAsync();
@@ -520,6 +541,11 @@ public partial class TwentyFour
         _hand = hand;
         _handDealtAt = Now;
         _wrongAttempts = 0;
+        _handPasteJumps = 0;
+        _handTabLeft = false;
+        _handTabReturnedAt = null;
+        _tabLeftPending = false;
+        _honeypotHand = Blitz ? TwentyFourDifficulty.PickHoneypotHand(hand, _random) : [];
         // Let "Report an issue" name the hand on screen — this one, not the first dealt.
         OnScreen.SetHand(_hand);
         _expression = string.Empty;
@@ -548,11 +574,16 @@ public partial class TwentyFour
     /// </summary>
     private async Task JudgeAsync(string typed, DateTime now, Fraction? lastCard = null)
     {
-        // Capture the current hand, elapsed time, and prior wrong tries before Blitz deals the next hand.
+        // Capture the current hand, elapsed time, and anticheat telemetry before Blitz deals the next hand.
         var hand = _hand;
         var elapsed = now - _handDealtAt;
         var byCards = lastCard is not null;
         var wrongAttempts = _wrongAttempts;
+        var pasteJumps = _handPasteJumps;
+        var tabLeft = _handTabLeft || _tabLeftPending;
+        var returnedAt = _handTabReturnedAt;
+        var tabStillHidden = _tabLeftPending;
+        var decoy = _honeypotHand;
         int? run = null;
 
         var check = TwentyFourGame.Check(typed, _hand);
@@ -563,6 +594,14 @@ public partial class TwentyFour
         // nothing but the time (author's decision, 2026-11-13).
         if (!check.IsCorrect)
         {
+            // Require a valid 24 solution for the decoy hand (not just matching digits in a typo).
+            if (Blitz && BlitzInPlay
+                && check.Result == TwentyFourResult.WrongNumbers
+                && decoy.Length == TwentyFourGame.HandSize
+                && TwentyFourGame.Check(typed, decoy).IsCorrect)
+            {
+                _honeypotHits++;
+            }
             if (!string.IsNullOrWhiteSpace(typed))
             {
                 _wrongAttempts++;
@@ -580,6 +619,15 @@ public partial class TwentyFour
             // The next hand goes out before the wait for the browser to keep a new player, so a
             // second Submit sent meanwhile finds a fresh hand, not this one to score again (cold
             // review, 2026-11-16).
+            var returnedToSolveMs = tabStillHidden
+                ? 0
+                : tabLeft && returnedAt is { } ret
+                    ? Math.Max(0, (int)(now - ret).TotalMilliseconds)
+                    : (int?)null;
+            var trimmed = typed.Trim();
+            RecordBlitzHand(hand, BlitzMove.Solved, elapsed, byCards, wrongAttempts, pasteJumps, tabLeft, returnedToSolveMs, trimmed);
+            _blitzFastestBuffer.Add((elapsed, [.. hand]));
+            _lastSolvedAnswer = trimmed;
             _game!.Play(BlitzMove.Solved, now);
             DealBlitzHand($"{check.Message} +1 point.", Tone.Correct);
             await JoinIfNewAsync();
@@ -594,9 +642,11 @@ public partial class TwentyFour
         }
 
         // Submitting is what makes a Twenty Four visitor count; opening the page isn't.
-        if (!string.IsNullOrWhiteSpace(typed))
+        // Blitz fastest solves are buffered until game end, and once a honeypot is hit further
+        // Blitz hand metrics are suppressed so bots don't skew OAD-45 averages (OAD-33).
+        if (!string.IsNullOrWhiteSpace(typed) && !(Blitz && _honeypotHits > 0))
         {
-            await Metrics.TwentyFourAnswerAsync(check.IsCorrect, Blitz, elapsed, hand, run, byCards, wrongAttempts);
+            await Metrics.TwentyFourAnswerAsync(check.IsCorrect, Blitz, elapsed, hand, run, byCards, wrongAttempts, recordFastest: !Blitz);
         }
 
         // Blitz too, each hand (author's request, 2026-12-09; until then only at the end, as it falls
@@ -619,6 +669,9 @@ public partial class TwentyFour
         }
         var hand = _hand;
         var elapsed = now - _handDealtAt;
+        var wrongAttempts = _wrongAttempts;
+        var pasteJumps = _handPasteJumps;
+        var tabLeft = _handTabLeft;
         if (Blitz)
         {
             // Three a game, and once they're gone the button goes out; a pass sent anyway counts
@@ -627,6 +680,7 @@ public partial class TwentyFour
             {
                 return;
             }
+            RecordBlitzHand(hand, BlitzMove.Pass, elapsed, byCards: false, wrongAttempts, pasteJumps, tabLeft, returnedToSolveMs: null, answer: null);
             DealBlitzHand(_game.PassesLeft switch
             {
                 0 => "Passed. That was your last pass.",
@@ -641,7 +695,10 @@ public partial class TwentyFour
                 ? "Passed. Here's a fresh hand."
                 : $"Passed, ending your run of {ended}. Here's a fresh hand.");
         }
-        await Metrics.TwentyFourPassAsync(Blitz, elapsed, hand);
+        if (!(Blitz && _honeypotHits > 0))
+        {
+            await Metrics.TwentyFourPassAsync(Blitz, elapsed, hand);
+        }
     }
 
     /// <summary>
@@ -658,6 +715,9 @@ public partial class TwentyFour
         }
         var hand = _hand;
         var elapsed = now - _handDealtAt;
+        var wrongAttempts = _wrongAttempts;
+        var pasteJumps = _handPasteJumps;
+        var tabLeft = _handTabLeft;
         int? run = null;
 
         var right = !TwentyFourGame.HasSolution(_hand);
@@ -665,7 +725,9 @@ public partial class TwentyFour
         {
             // A wrong call costs a point (issue 84), and says no more than the normal game does.
             // Dealt before any wait for the browser, as in Submit.
-            _game!.Play(right ? BlitzMove.CalledRight : BlitzMove.CalledWrong, now);
+            var move = right ? BlitzMove.CalledRight : BlitzMove.CalledWrong;
+            RecordBlitzHand(hand, move, elapsed, byCards: false, wrongAttempts, pasteJumps, tabLeft, returnedToSolveMs: null, answer: null);
+            _game!.Play(move, now);
             DealBlitzHand(right ? "Right, these four can't make 24. +1 point." : "It could be done. \u22121 point.",
                 right ? Tone.Correct : Tone.Wrong);
             if (right)
@@ -691,7 +753,10 @@ public partial class TwentyFour
             _message = ended == 0 ? "It could be done." : $"It could be done. Your run of {ended} ends here.";
         }
 
-        await Metrics.TwentyFourImpossibleAsync(right, Blitz, elapsed, run, hand);
+        if (!(Blitz && _honeypotHits > 0))
+        {
+            await Metrics.TwentyFourImpossibleAsync(right, Blitz, elapsed, run, hand);
+        }
 
         if (right)
         {
@@ -765,12 +830,16 @@ public partial class TwentyFour
         }
         try
         {
-            await JS.InvokeVoidAsync("oadTwentyFour.unregister");
+            await JS.InvokeVoidAsync("oadTwentyFour.unregister", _selfRef);
         }
-        catch (JSDisconnectedException)
+        catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException or JSException)
         {
-            // The circuit is already gone; nothing left to unhook.
+            // The circuit is already gone or shutting down; nothing left to unhook.
         }
-        _selfRef?.Dispose();
+        finally
+        {
+            _selfRef.Dispose();
+            _selfRef = null;
+        }
     }
 }
