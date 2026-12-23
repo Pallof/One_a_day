@@ -26,6 +26,15 @@ public class TwentyFourAnticheatTests : BunitContext
     private static readonly TwentyFourPlayer Alice = new(Guid.Parse("11111111-1111-4111-8111-111111111111"), 1);
     private static readonly TwentyFourPlayer Bob = new(Guid.Parse("22222222-2222-4222-8222-222222222222"), 2);
 
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing)
+        {
+            _env.Dispose();
+        }
+    }
+
     // ---- 715-hand difficulty classifier ------------------------------------------------------
 
     [Fact]
@@ -797,6 +806,226 @@ public class TwentyFourAnticheatTests : BunitContext
         panel.Find("button.br-clear-clean").Click();
         Assert.Null(decisions.GetDecision(clean.Id));
         Assert.Contains("Clean", panel.Find(".br-game-clean .br-status").TextContent);
+    }
+
+    // ---- post-review regression tests --------------------------------------------------------
+
+    [Fact]
+    public async Task Js_register_and_unregister_pass_matching_primitive_owner_token_for_Normal_and_Blitz()
+    {
+        var clock = new ManualClock();
+        var metricsStore = _env.NewMetricsStore();
+        var board = NewBoard();
+        RegisterPageServices(clock, metricsStore, board, new FakePlayerStorage(Alice));
+
+        var normal = Render<TwentyFour>(p => p.Add(c => c.Blitz, false));
+        var normalReg = Assert.Single(JSInterop.Invocations["oadTwentyFour.register"]);
+        var normalOwner = Assert.IsType<string>(normalReg.Arguments[1]);
+        Assert.False(string.IsNullOrWhiteSpace(normalOwner));
+
+        await normal.Instance.DisposeAsync();
+        var normalUnreg = Assert.Single(JSInterop.Invocations["oadTwentyFour.unregister"]);
+        Assert.Equal(normalOwner, normalUnreg.Arguments[0]);
+
+        var blitz = Render<TwentyFour>(p => p.Add(c => c.Blitz, true));
+        var blitzReg = Assert.Single(JSInterop.Invocations["oadTwentyFour.registerBlitz"]);
+        var blitzOwner = Assert.IsType<string>(blitzReg.Arguments[1]);
+        Assert.False(string.IsNullOrWhiteSpace(blitzOwner));
+        Assert.NotEqual(normalOwner, blitzOwner);
+
+        await blitz.Instance.DisposeAsync();
+        Assert.Equal(blitzOwner, JSInterop.Invocations["oadTwentyFour.unregister"].Last().Arguments[0]);
+    }
+
+    [Fact]
+    public async Task Restart_excludes_paste_jump_bot_solves_from_OAD45_fastest_solves()
+    {
+        var clock = new ManualClock();
+        var metricsStore = _env.NewMetricsStore();
+        var reviews = new BlitzReviewStore(_env, NullLogger<BlitzReviewStore>.Instance);
+        var decisions = new BlitzDecisionStore(_env, NullLogger<BlitzDecisionStore>.Instance);
+        var board = new TwentyFourBoard(_env, NullLogger<TwentyFourBoard>.Instance, () => clock.GetUtcNow().UtcDateTime, reviews, decisions);
+        RegisterPageServices(clock, metricsStore, board, new FakePlayerStorage(Alice));
+
+        var page = Render<TwentyFour>(p => p.Add(c => c.Blitz, true));
+        page.Find("button.tf-go").Click();
+        await page.InvokeAsync(() => clock.Tick(TimeSpan.FromSeconds(3)));
+
+        for (var i = 0; i < 3; i++)
+        {
+            DealHand(page, 6, 6, 6, 6);
+            clock.Skip(TimeSpan.FromMilliseconds(200));
+            page.Find("input.tf-input").Input("6 + 6 + 6 + 6");
+            page.Find("button.oad-btn-green").Click();
+        }
+        page.Find("button.tf-restart").Click();
+
+        var allDays = metricsStore.Read().Days.Values;
+        Assert.Equal(0, allDays.Sum(d => d.TwentyFour.Blitz.FastestSolves.Count));
+    }
+
+    [Fact]
+    public void Score_zero_flagged_run_is_not_recorded_as_clean_and_cannot_evict_calibration_replays()
+    {
+        var reviews = new BlitzReviewStore(_env, NullLogger<BlitzReviewStore>.Instance);
+        var decisions = new BlitzDecisionStore(_env, NullLogger<BlitzDecisionStore>.Instance);
+        var board = new TwentyFourBoard(_env, NullLogger<TwentyFourBoard>.Instance, () => _now, reviews, decisions);
+
+        var eval = board.RecordBlitzGame(Alice, new BlitzGameRecord
+        {
+            Score = 0,
+            HandsPlayed = 1,
+            PlayedAtUtc = _now,
+            HoneypotHits = 1,
+        });
+
+        Assert.False(eval.Hold);
+        Assert.NotEmpty(eval.Flags);
+        Assert.Empty(reviews.GetAll());
+    }
+
+    [Fact]
+    public void ApplyDecisions_does_not_persist_promoted_state_when_board_update_throws()
+    {
+        var reviews = new BlitzReviewStore(_env, NullLogger<BlitzReviewStore>.Instance);
+        var decisions = new BlitzDecisionStore(_env, NullLogger<BlitzDecisionStore>.Instance);
+        var held = new BlitzGameRecord { Player = Alice, Score = 28, HandsPlayed = 28, PlayedAtUtc = _now, Held = true };
+        reviews.Add(held);
+        decisions.SetDecision(held.Id, BlitzDecision.Approved);
+
+        Assert.Throws<IOException>(() =>
+            reviews.ApplyDecisions(decisions, promoteToBoard: _ => throw new IOException("simulated disk error")));
+
+        // On disk and in memory, the game must remain Held and unpromoted so the next restart retries it.
+        var reloaded = new BlitzReviewStore(_env, NullLogger<BlitzReviewStore>.Instance);
+        var saved = Assert.Single(reloaded.GetAll());
+        Assert.True(saved.Held);
+        Assert.False(saved.Promoted);
+
+        // Succeeding retry promotes cleanly.
+        var promoted = new List<BoardEntry>();
+        Assert.Equal(1, reloaded.ApplyDecisions(decisions, promoteToBoard: e => promoted.Add(e)));
+        Assert.Single(promoted);
+        var afterRetry = Assert.Single(new BlitzReviewStore(_env, NullLogger<BlitzReviewStore>.Instance).GetAll());
+        Assert.False(afterRetry.Held);
+        Assert.True(afterRetry.Promoted);
+    }
+
+    [Fact]
+    public void Di_constructor_skips_ApplyDecisions_in_Development_and_applies_in_Production()
+    {
+        var clock = new ManualClock();
+        clock.Skip(TimeSpan.FromHours(1));
+        var now = clock.GetUtcNow().UtcDateTime;
+
+        var reviews = new BlitzReviewStore(_env, NullLogger<BlitzReviewStore>.Instance);
+        var held = new BlitzGameRecord { Player = Alice, Score = 31, HandsPlayed = 31, PlayedAtUtc = now, Held = true };
+        reviews.Add(held);
+
+        var decisions = new BlitzDecisionStore(_env, NullLogger<BlitzDecisionStore>.Instance);
+        decisions.SetDecision(held.Id, BlitzDecision.Approved);
+
+        // Development (Mac): DI constructor skips ApplyDecisions so pulled games file stays untouched.
+        _env.EnvironmentName = "Development";
+        var devBoard = new TwentyFourBoard(
+            _env,
+            NullLogger<TwentyFourBoard>.Instance,
+            new BlitzReviewStore(_env, NullLogger<BlitzReviewStore>.Instance),
+            decisions,
+            Options.Create(new AnticheatOptions()),
+            clock);
+        Assert.Empty(devBoard.Blitz.AllTime);
+        Assert.True(Assert.Single(new BlitzReviewStore(_env, NullLogger<BlitzReviewStore>.Instance).GetAll()).Held);
+
+        // Production (Fly): DI constructor applies approved decisions onto the public Blitz board.
+        _env.EnvironmentName = "Production";
+        var prodBoard = new TwentyFourBoard(
+            _env,
+            NullLogger<TwentyFourBoard>.Instance,
+            new BlitzReviewStore(_env, NullLogger<BlitzReviewStore>.Instance),
+            decisions,
+            Options.Create(new AnticheatOptions()),
+            clock);
+        Assert.Equal([(Alice, 31)], prodBoard.Blitz.AllTime.Select(e => (e.Player, e.Run)));
+        Assert.True(Assert.Single(new BlitzReviewStore(_env, NullLogger<BlitzReviewStore>.Instance).GetAll()).Promoted);
+    }
+
+    [Fact]
+    public void Legacy_normal_board_with_AllTime_rows_loads_cleanly_hides_AllTime_and_preserves_player_numbers_and_animal()
+    {
+        var legacyPlayer = new TwentyFourPlayer(Guid.Parse("42424242-4242-4242-8242-424242424242"), 42, "Otter");
+        _env.WriteDataFile(TwentyFourBoard.FileName, $$"""
+            {
+              "Day": "2026-12-20",
+              "Today": [],
+              "AllTime": [
+                {
+                  "Player": { "Id": "{{legacyPlayer.Id}}", "Number": 42, "Animal": "Otter" },
+                  "Run": 19,
+                  "ReachedAtUtc": "2026-12-10T18:00:00Z"
+                }
+              ]
+            }
+            """);
+
+        var board = NewBoard();
+        Assert.Empty(board.AllTime);
+        Assert.Equal("Otter", board.Known(new TwentyFourPlayer(legacyPlayer.Id, 42)).Animal);
+        Assert.Equal(43, board.NewPlayer()!.Number);
+
+        board.Record(Alice, 7);
+        Assert.Equal([(Alice, 7)], board.Today.Select(e => (e.Player, e.Run)));
+        Assert.Empty(board.AllTime);
+    }
+
+    [Fact]
+    public void WithShadow_and_approved_promotion_preserve_earlier_timestamp_on_tied_scores_and_avoid_duplicates()
+    {
+        var board = NewBoard();
+        var t10 = _now;
+        var t11 = _now.AddHours(1);
+        var t12 = _now.AddHours(2);
+
+        // Alice posts a held 20 at 10:00, Bob posts a clean 20 at 11:00, Alice posts a clean 20 at 12:00.
+        var aliceHeld = new BlitzGameRecord { Score = 20, HandsPlayed = 20, PlayedAtUtc = t10, HoneypotHits = 1 };
+        board.RecordBlitzGame(Alice, aliceHeld);
+        board.RecordBlitzGame(Bob, new BlitzGameRecord { Score = 20, HandsPlayed = 20, PlayedAtUtc = t11 });
+        board.RecordBlitzGame(Alice, new BlitzGameRecord { Score = 20, HandsPlayed = 20, PlayedAtUtc = t12 });
+
+        // Alice sees her earlier 10:00 held 20 ranked #1 ahead of Bob (no duplicate Alice row).
+        var aliceView = board.BlitzTodayFor(Alice.Id);
+        Assert.Equal([Alice, Bob], aliceView.Select(e => e.Player));
+        Assert.Equal(t10, aliceView[0].ReachedAtUtc);
+
+        // Bob sees public order: Bob (11:00) ahead of Alice (12:00).
+        Assert.Equal([Bob, Alice], board.BlitzTodayFor(Bob.Id).Select(e => e.Player));
+
+        // After approval, public board ALSO puts Alice (10:00) #1 ahead of Bob (11:00).
+        var decisions = new BlitzDecisionStore(_env, NullLogger<BlitzDecisionStore>.Instance);
+        decisions.SetDecision(aliceHeld.Id, BlitzDecision.Approved);
+        var afterApproval = NewBoard();
+        Assert.Equal([Alice, Bob], afterApproval.Blitz.Today.Select(e => e.Player));
+        Assert.Equal(t10, afterApproval.Blitz.Today[0].ReachedAtUtc);
+
+        // Higher public score beats lower held score without duplicating the player.
+        afterApproval.RecordBlitzGame(Bob, new BlitzGameRecord { Score = 25, HandsPlayed = 25, PlayedAtUtc = t12.AddMinutes(5) });
+        afterApproval.RecordBlitzGame(Bob, new BlitzGameRecord { Score = 18, HandsPlayed = 18, PlayedAtUtc = t12.AddMinutes(10), HoneypotHits = 1 });
+        var bobView = afterApproval.BlitzTodayFor(Bob.Id);
+        Assert.Single(bobView, e => e.Player == Bob);
+        Assert.Equal(25, bobView.First(e => e.Player == Bob).Run);
+    }
+
+    [Fact]
+    public void Paste_jump_ignores_backspace_carryover_within_grace_and_Median_rejects_empty()
+    {
+        Assert.False(BlitzAnticheat.IsPasteJump(
+            previous: "",
+            current: "(8-2)*(3+1",
+            minNonSpaceChars: 7,
+            justSubmittedAnswer: "(8-2)*(3+1)",
+            msSinceDeal: 100));
+
+        Assert.Throws<ArgumentException>(() => BlitzAnticheat.Median([]));
     }
 
     // ---- helpers -----------------------------------------------------------------------------

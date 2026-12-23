@@ -32,11 +32,14 @@ public static class BlitzAnticheat
             return false;
         }
 
-        // Known 1-RTT Blitz carryover: a stray key typed right after solving sends the previous
-        // hand's answer into the newly cleared box before Blazor updates the input.
+        // Known 1-RTT Blitz carryover: a stray key or Backspace right after solving sends the
+        // previous hand's answer (or a 1-char prefix of it) into the newly cleared box before Blazor updates.
+        var prior = justSubmittedAnswer?.Trim();
+        var currTrimmed = current.TrimStart();
         if (msSinceDeal < PostSolveCarryoverGraceMs
-            && !string.IsNullOrWhiteSpace(justSubmittedAnswer)
-            && current.TrimStart().StartsWith(justSubmittedAnswer.Trim(), StringComparison.Ordinal))
+            && !string.IsNullOrEmpty(prior)
+            && (currTrimmed.StartsWith(prior, StringComparison.Ordinal)
+                || prior.StartsWith(currTrimmed, StringComparison.Ordinal)))
         {
             return false;
         }
@@ -206,6 +209,10 @@ public static class BlitzAnticheat
     /// <summary>Median of a non-empty list of values.</summary>
     public static double Median(IReadOnlyList<double> values)
     {
+        if (values.Count == 0)
+        {
+            throw new ArgumentException("Values must not be empty.", nameof(values));
+        }
         var sorted = values.OrderBy(v => v).ToArray();
         var mid = sorted.Length / 2;
         return sorted.Length % 2 == 1

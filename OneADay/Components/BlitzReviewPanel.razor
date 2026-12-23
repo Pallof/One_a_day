@@ -68,7 +68,7 @@
                                 }
                                 @if (game.TabLeaves > 0)
                                 {
-                                    <span>Tab leaves: @game.TabLeaves (@game.TabSwapPasses pass swaps)</span>
+                                    <span>Tab leaves: @game.TabLeaves (@game.TabSwapPasses pass @Wording.Plural(game.TabSwapPasses, "swap"))</span>
                                 }
                                 @if (DifficultySummary(game) is { } diffSummary)
                                 {
@@ -199,7 +199,7 @@
                                     }
                                     @if (game.TabLeaves > 0)
                                     {
-                                        <span>Tab leaves: @game.TabLeaves (@game.TabSwapPasses pass swaps)</span>
+                                        <span>Tab leaves: @game.TabLeaves (@game.TabSwapPasses pass @Wording.Plural(game.TabSwapPasses, "swap"))</span>
                                     }
                                     @if (DifficultySummary(game) is { } diffSummary)
                                     {

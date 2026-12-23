@@ -178,47 +178,42 @@ public sealed class BlitzReviewStore
         Action<BoardEntry> promoteToBoard,
         Action<Guid, int, DateTime>? removeFromBoard = null)
     {
-        var changed = 0;
+        var toApprove = new List<BlitzGameRecord>();
+        var toDemote = new List<BlitzGameRecord>();
+        var toMarkRejected = new List<BlitzGameRecord>();
         var toPromote = new List<BoardEntry>();
         var toRemove = new List<(Guid PlayerId, int Score, DateTime PlayedAtUtc)>();
 
         lock (_lock)
         {
-            var anyDemoted = false;
             foreach (var g in _games)
             {
                 var decision = decisions.GetDecision(g.Id);
                 if (g.Held && !g.Promoted && decision == BlitzDecision.Approved)
                 {
+                    toApprove.Add(g);
                     toPromote.Add(new BoardEntry(g.Player, g.Score, g.PlayedAtUtc));
-                    g.Promoted = true;
-                    g.Held = false;
-                    g.Rejected = false;
-                    changed++;
                 }
                 else if ((!g.Held || g.Promoted) && decision == BlitzDecision.Rejected)
                 {
+                    toDemote.Add(g);
                     toRemove.Add((g.Player.Id, g.Score, g.PlayedAtUtc));
-                    g.Held = true;
-                    g.Promoted = false;
-                    g.Rejected = true;
-                    anyDemoted = true;
-                    changed++;
                 }
                 else if (g.Held && !g.Promoted && !g.Rejected && decision == BlitzDecision.Rejected)
                 {
-                    g.Rejected = true;
-                    changed++;
+                    toMarkRejected.Add(g);
                 }
             }
 
-            // When any public score was demoted, replay all remaining clean/promoted games so both
-            // that player's earlier legitimate score and any bumped 11th-place player are restored.
-            if (anyDemoted)
+            // When any public score is being demoted, replay all remaining clean/promoted games so
+            // both that player's earlier legitimate score and any bumped 11th-place player are restored.
+            if (toDemote.Count > 0)
             {
+                var demotedSet = toDemote.ToHashSet();
                 foreach (var g in _games)
                 {
-                    if (!g.Held
+                    if (!demotedSet.Contains(g)
+                        && !g.Held
                         && !g.Rejected
                         && g.Score >= 1
                         && decisions.GetDecision(g.Id) != BlitzDecision.Rejected)
@@ -227,14 +222,10 @@ public sealed class BlitzReviewStore
                     }
                 }
             }
-
-            if (changed > 0)
-            {
-                SaveLocked();
-            }
         }
 
-        // Invoke board updates outside _lock to keep lock ordering clean.
+        // Apply board updates outside _lock and BEFORE persisting state to twentyfour-blitz-games.json
+        // so a transient failure updating the board is retried cleanly on the next startup.
         foreach (var (playerId, score, playedAtUtc) in toRemove)
         {
             removeFromBoard?.Invoke(playerId, score, playedAtUtc);
@@ -242,6 +233,33 @@ public sealed class BlitzReviewStore
         foreach (var entry in toPromote)
         {
             promoteToBoard(entry);
+        }
+
+        var changed = toApprove.Count + toDemote.Count + toMarkRejected.Count;
+        if (changed == 0)
+        {
+            return 0;
+        }
+
+        lock (_lock)
+        {
+            foreach (var g in toApprove)
+            {
+                g.Promoted = true;
+                g.Held = false;
+                g.Rejected = false;
+            }
+            foreach (var g in toDemote)
+            {
+                g.Held = true;
+                g.Promoted = false;
+                g.Rejected = true;
+            }
+            foreach (var g in toMarkRejected)
+            {
+                g.Rejected = true;
+            }
+            SaveLocked();
         }
 
         return changed;

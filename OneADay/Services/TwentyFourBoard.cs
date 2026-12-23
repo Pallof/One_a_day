@@ -155,7 +155,7 @@ public sealed class TwentyFourBoard
             Blitz.Record(known, game.Score, game.PlayedAtUtc);
         }
 
-        if (game.Score >= _anticheat.RecordCleanScoresAtOrAbove || eval.Flags.Count > 0)
+        if (game.Score >= 1 && (game.Score >= _anticheat.RecordCleanScoresAtOrAbove || eval.Flags.Count > 0))
         {
             _reviews.Add(game);
         }

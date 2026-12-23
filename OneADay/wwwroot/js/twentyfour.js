@@ -12,9 +12,9 @@ window.oadTwentyFour = {
     _visibilityHandler: null,
     _blitzOwner: null,
 
-    register: function (dotNetRef) {
+    register: function (dotNetRef, owner) {
         this._clearSpace();
-        this._spaceOwner = dotNetRef;
+        this._spaceOwner = owner ?? dotNetRef;
 
         // The button the player reached with the keyboard, if any: space presses that one, as on
         // any page. A button clicked with the mouse doesn't keep it, so clicking High scores and
@@ -120,9 +120,9 @@ window.oadTwentyFour = {
 
     // Registers visibilitychange listener for 24 Blitz (OAD-33): leaving the tab during a game
     // notifies the server so it can swap the hand on return (spending a pass) or log the tab-leave.
-    registerBlitz: function (dotNetRef) {
+    registerBlitz: function (dotNetRef, owner) {
         this._clearBlitz();
-        this._blitzOwner = dotNetRef;
+        this._blitzOwner = owner ?? dotNetRef;
         this._visibilityHandler = () => {
             if (document.visibilityState === 'hidden') {
                 dotNetRef.invokeMethodAsync('OnTabHidden').catch(() => {});
@@ -153,11 +153,11 @@ window.oadTwentyFour = {
         this._blitzOwner = null;
     },
 
-    unregister: function (dotNetRef) {
-        if (!dotNetRef || this._spaceOwner === dotNetRef) {
+    unregister: function (owner) {
+        if (!owner || this._spaceOwner === owner) {
             this._clearSpace();
         }
-        if (!dotNetRef || this._blitzOwner === dotNetRef) {
+        if (!owner || this._blitzOwner === owner) {
             this._clearBlitz();
         }
     },

@@ -80,22 +80,6 @@ public static class TwentyFourDifficulty
             .First();
     }
 
-    /// <summary>Whether <paramref name="expression"/> uses the exact four numbers of <paramref name="decoyHand"/>.</summary>
-    public static bool MatchesHandNumbers(string? expression, IReadOnlyList<int> decoyHand)
-    {
-        if (string.IsNullOrWhiteSpace(expression) || decoyHand.Count != TwentyFourGame.HandSize)
-        {
-            return false;
-        }
-        var used = Arithmetic.Operands(expression);
-        if (used.Count != TwentyFourGame.HandSize)
-        {
-            return false;
-        }
-        var decoy = decoyHand.Select(n => (decimal)n).OrderBy(n => n).ToList();
-        return used.SequenceEqual(decoy);
-    }
-
     /// <summary>Number of cards shared between two hands, counting duplicates.</summary>
     public static int MultisetOverlap(IReadOnlyList<int> first, IReadOnlyList<int> second)
     {

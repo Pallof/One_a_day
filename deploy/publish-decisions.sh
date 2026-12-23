@@ -65,7 +65,7 @@ import hashlib, json, re, sys
 path = sys.argv[1]
 raw = open(path, "rb").read()
 
-GUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+GUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\Z")
 
 def reject_constant(value):
     raise SystemExit(f"Invalid JSON constant: {value}")
@@ -81,11 +81,14 @@ def reject_duplicate_keys(pairs):
         obj[k] = v
     return obj
 
-data = json.loads(
-    raw.decode("utf-8"),
-    parse_constant=reject_constant,
-    object_pairs_hook=reject_duplicate_keys,
-)
+try:
+    data = json.loads(
+        raw.decode("utf-8"),
+        parse_constant=reject_constant,
+        object_pairs_hook=reject_duplicate_keys,
+    )
+except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+    raise SystemExit(f"Invalid JSON in {path}: {exc}")
 if not isinstance(data, dict):
     raise SystemExit("Decisions file must be a JSON object.")
 
@@ -137,10 +140,11 @@ if ! mkdir "$LOCK_DIR" 2>/dev/null; then
 fi
 LOCK_OWNED=1
 
-# Extracts a strict 64-hex sha256 matching the exact target path, ignoring any flyctl banners.
+# Extracts a strict 64-hex sha256 matching the exact target path, stripping CRLF (\r)
+# emitted by fly ssh console and ignoring any flyctl banners.
 parse_remote_sha() {
     target="$1"
-    awk -v p="$target" '$1 ~ /^[0-9a-f]{64}$/ && $2 == p { print $1; exit }'
+    awk -v p="$target" '{ sub(/\r$/, "") } length($1) == 64 && $1 ~ /^[0-9a-fA-F]+$/ && $2 == p { print tolower($1); exit }'
 }
 
 remote_probe() {
@@ -149,7 +153,7 @@ remote_probe() {
     sha=$(printf '%s\n' "$out" | parse_remote_sha "$target")
     if [ -n "$sha" ]; then
         printf '%s\n' "$sha"
-    elif printf '%s\n' "$out" | grep -qx "MISSING_TARGET"; then
+    elif printf '%s\n' "$out" | tr -d '\r' | grep -Fxq "MISSING_TARGET"; then
         printf 'MISSING_TARGET\n'
     else
         printf '\n'
@@ -173,6 +177,8 @@ fi
 fly ssh console -C "mv $REMOTE_TMP $REMOTE" </dev/null || true
 LIVE_PROBE=$(remote_probe "$REMOTE")
 if [ "$LIVE_PROBE" = "$LOCAL_SHA" ]; then
+    # Clean up any orphaned temp file if mv returned silently on an already-matching target.
+    fly ssh console -C "rm -f $REMOTE_TMP" </dev/null 2>/dev/null || true
     echo "Published $LOCAL to $REMOTE."
 elif [ -z "$LIVE_PROBE" ]; then
     echo "Swap result could not be confirmed (could not read remote file); $REMOTE may already be updated." >&2

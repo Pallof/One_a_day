@@ -25,7 +25,8 @@ public static class RunBoard
     /// </remarks>
     public static List<BoardEntry>? With(IReadOnlyList<BoardEntry> board, BoardEntry run)
     {
-        if (run.Run < 1 || board.Any(e => e.Player.Id == run.Player.Id && e.Run >= run.Run))
+        if (run.Run < 1 || board.Any(e => e.Player.Id == run.Player.Id
+            && (e.Run > run.Run || (e.Run == run.Run && e.ReachedAtUtc <= run.ReachedAtUtc))))
         {
             return null;
         }

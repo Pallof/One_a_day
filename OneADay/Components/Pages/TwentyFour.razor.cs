@@ -42,6 +42,7 @@ public partial class TwentyFour
     private Tone _tone;
     private RoundState _state = RoundState.Playing;
     private DotNetObjectReference<TwentyFour>? _selfRef;
+    private readonly string _jsOwner = Guid.NewGuid().ToString("N");
 
     /// <summary>
     /// The first day the first line's drag sentence no longer starts "New:" (author's decision,
@@ -350,13 +351,13 @@ public partial class TwentyFour
             _selfRef = DotNetObjectReference.Create(this);
             if (!Blitz)
             {
-                await JS.InvokeVoidAsync("oadTwentyFour.register", _selfRef);
+                await JS.InvokeVoidAsync("oadTwentyFour.register", _selfRef, _jsOwner);
             }
             else
             {
                 try
                 {
-                    await JS.InvokeVoidAsync("oadTwentyFour.registerBlitz", _selfRef);
+                    await JS.InvokeVoidAsync("oadTwentyFour.registerBlitz", _selfRef, _jsOwner);
                 }
                 catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException or JSException)
                 {
@@ -671,7 +672,7 @@ public partial class TwentyFour
         var elapsed = now - _handDealtAt;
         var wrongAttempts = _wrongAttempts;
         var pasteJumps = _handPasteJumps;
-        var tabLeft = _handTabLeft;
+        var tabLeft = _handTabLeft || _tabLeftPending;
         if (Blitz)
         {
             // Three a game, and once they're gone the button goes out; a pass sent anyway counts
@@ -717,7 +718,7 @@ public partial class TwentyFour
         var elapsed = now - _handDealtAt;
         var wrongAttempts = _wrongAttempts;
         var pasteJumps = _handPasteJumps;
-        var tabLeft = _handTabLeft;
+        var tabLeft = _handTabLeft || _tabLeftPending;
         int? run = null;
 
         var right = !TwentyFourGame.HasSolution(_hand);
@@ -830,7 +831,7 @@ public partial class TwentyFour
         }
         try
         {
-            await JS.InvokeVoidAsync("oadTwentyFour.unregister", _selfRef);
+            await JS.InvokeVoidAsync("oadTwentyFour.unregister", _jsOwner);
         }
         catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException or JSException)
         {

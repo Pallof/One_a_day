@@ -232,9 +232,24 @@ public partial class TwentyFour
         {
             return;
         }
-        if (_honeypotHits == 0)
+        if (_honeypotHits == 0 && _gamePasteJumps == 0 && _blitzFastestBuffer.Count > 0)
         {
-            Metrics.BlitzFastestSolves(_blitzFastestBuffer);
+            var preview = Board.PreviewBlitzEvaluation(_player?.Id, new BlitzGameRecord
+            {
+                Score = Math.Max(_game!.Score, Board.Anticheat.HoldScoreFloor),
+                HandsPlayed = _game.HandsPlayed,
+                PlayedAtUtc = Board.NowUtc,
+                Outcome = BlitzOutcome.Abandoned,
+                HoneypotHits = _honeypotHits,
+                TabLeaves = _tabLeaves,
+                TabSwapPasses = _tabSwapPasses,
+                PasteJumps = _gamePasteJumps,
+                Hands = [.. _gameHands],
+            });
+            if (!preview.Hold)
+            {
+                Metrics.BlitzFastestSolves(_blitzFastestBuffer);
+            }
         }
         ResetBlitzTelemetry();
         StopGame();

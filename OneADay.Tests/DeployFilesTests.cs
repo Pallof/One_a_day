@@ -143,6 +143,7 @@ public class DeployFilesTests
                 """{ "Decisions": { "11111111-1111-4111-8111-111111111111": "Banned" }, "ClearedPlayers": [] }""",
                 """{ "Decisions": { "11111111111141118111111111111111": "Approved" }, "ClearedPlayers": [] }""",
                 """{ "Decisions": { "{11111111-1111-4111-8111-111111111111}": "Approved" }, "ClearedPlayers": [] }""",
+                """{ "Decisions": { "11111111-1111-4111-8111-111111111111\n": "Approved" }, "ClearedPlayers": [] }""",
                 """{ "decisions": { "11111111-1111-4111-8111-111111111111": "Approved" } }""",
                 """{ "Decisions": { "11111111-1111-4111-8111-111111111111": "Approved", "11111111-1111-4111-8111-111111111111": "Rejected" } }""",
                 """{ "Decisions": {}, "ClearedPlayers": [ "not-a-guid" ] }""",
@@ -153,6 +154,18 @@ public class DeployFilesTests
                 var (badCode, _) = RunScript(tempRepo, "deploy/publish-decisions.sh", "--dry-run");
                 Assert.NotEqual(0, badCode);
             }
+
+            // Malformed JSON prints a clean error message (no Python traceback).
+            File.WriteAllText(decisionsPath, "{ broken json");
+            var (malCode, malOut) = RunScript(tempRepo, "deploy/publish-decisions.sh", "--dry-run");
+            Assert.NotEqual(0, malCode);
+            Assert.Contains("Invalid JSON", malOut);
+            Assert.DoesNotContain("Traceback", malOut);
+
+            // Unknown option fails with usage.
+            var (argCode, argOut) = RunScript(tempRepo, "deploy/publish-decisions.sh", "--bogus");
+            Assert.NotEqual(0, argCode);
+            Assert.Contains("Unknown option", argOut);
         }
         finally
         {
@@ -164,7 +177,7 @@ public class DeployFilesTests
     }
 
     [Fact]
-    public void Publish_decisions_handles_fly_banners_first_publish_eof_cleanup_and_lock_contention()
+    public void Publish_decisions_handles_crlf_banners_eof_cleanup_failure_paths_and_lock_contention()
     {
         var tempRepo = Path.Combine(Path.GetTempPath(), "oad-pub-dec-fly-" + Guid.NewGuid().ToString("N"));
         try
@@ -191,7 +204,8 @@ public class DeployFilesTests
                 }
                 """);
 
-            // Stand-in `fly` that emits realistic console banners and maps /app/App_Data to remoteAppData.
+            // Stand-in `fly` that emits realistic CRLF (\r\n) console banners & output and maps
+            // /app/App_Data to remoteAppData.
             var fakeFly = Path.Combine(fakeBin, "fly");
             File.WriteAllText(fakeFly,
                 "#!/bin/sh\n" +
@@ -199,18 +213,27 @@ public class DeployFilesTests
                 "if [ \"$1\" = \"ssh\" ] && [ \"$2\" = \"sftp\" ] && [ \"$3\" = \"put\" ]; then\n" +
                 "  dst=\"$(echo \"$5\" | sed 's|^/app/App_Data|" + remoteAppData + "|')\"\n" +
                 "  cp \"$4\" \"$dst\"\n" +
+                "  if [ \"${FAKE_FLY_FAIL_PUT:-0}\" = \"1\" ]; then exit 1; fi\n" +
                 "  exit 0\n" +
                 "fi\n" +
                 "if [ \"$1\" = \"ssh\" ] && [ \"$2\" = \"console\" ] && [ \"$3\" = \"-C\" ]; then\n" +
-                "  echo 'Connecting to fdaa:0:1::1... complete'\n" +
+                "  printf 'Connecting to fdaa:0:1::1... complete\\r\\n'\n" +
                 "  cmd=\"$4\"\n" +
                 "  if [ \"${FAKE_FLY_SKIP_MV:-0}\" = \"1\" ] && echo \"$cmd\" | grep -q '^mv '; then\n" +
                 "    exit 0\n" +
                 "  fi\n" +
+                "  if [ \"${FAKE_FLY_EMPTY_LIVE_PROBE:-0}\" = \"1\" ] && echo \"$cmd\" | grep -q 'twentyfour-blitz-decisions.json\"'; then\n" +
+                "    exit 1\n" +
+                "  fi\n" +
                 "  mapped=\"$(echo \"$cmd\" | sed 's|/app/App_Data|" + remoteAppData + "|g')\"\n" +
                 "  out=$(sh -c \"$mapped\")\n" +
                 "  rc=$?\n" +
-                "  printf '%s\\n' \"$out\" | sed 's|" + remoteAppData + "|/app/App_Data|g'\n" +
+                "  if [ -n \"$out\" ]; then\n" +
+                "    printf '%s\\n' \"$out\" | sed 's|" + remoteAppData + "|/app/App_Data|g' | awk '{ printf \"%s\\r\\n\", $0 }'\n" +
+                "  fi\n" +
+                "  if [ \"${FAKE_FLY_MV_EXIT1:-0}\" = \"1\" ] && echo \"$cmd\" | grep -q '^mv '; then\n" +
+                "    exit 1\n" +
+                "  fi\n" +
                 "  exit $rc\n" +
                 "fi\n" +
                 "if [ \"$1\" = \"apps\" ] && [ \"$2\" = \"restart\" ]; then\n" +
@@ -236,15 +259,24 @@ public class DeployFilesTests
                 ["PUBLISH_DECISIONS_LOCK"] = lockPath,
             };
 
-            // 1. First-publish io.EOF (mv exits 0 without running): must fail AND clean up .tmp.
+            // 1. Failed sftp put cleans up any partial .tmp and aborts.
+            envVars["FAKE_FLY_FAIL_PUT"] = "1";
+            var (putCode, putOut) = RunScript(tempRepo, "deploy/publish-decisions.sh", "", envVars);
+            Assert.NotEqual(0, putCode);
+            Assert.Contains("Upload failed", putOut);
+            Assert.Empty(Directory.GetFiles(remoteAppData));
+            envVars["FAKE_FLY_FAIL_PUT"] = "0";
+
+            // 2. First-publish io.EOF (mv exits 0 without running) with CRLF output: fails AND cleans up .tmp.
             envVars["FAKE_FLY_SKIP_MV"] = "1";
             var (eofCode, eofOut) = RunScript(tempRepo, "deploy/publish-decisions.sh", "", envVars);
             Assert.NotEqual(0, eofCode);
             Assert.Contains("Swap failed", eofOut);
+            Assert.Contains("MISSING_TARGET", eofOut);
             Assert.Empty(Directory.GetFiles(remoteAppData));
             Assert.False(Directory.Exists(lockPath));
 
-            // 2. Lock contention: pre-existing lock refuses immediately.
+            // 3. Lock contention: pre-existing lock refuses immediately.
             Directory.CreateDirectory(lockPath);
             envVars["FAKE_FLY_SKIP_MV"] = "0";
             var (lockCode, lockOut) = RunScript(tempRepo, "deploy/publish-decisions.sh", "", envVars);
@@ -252,16 +284,39 @@ public class DeployFilesTests
             Assert.Contains("in progress", lockOut);
             Directory.Delete(lockPath);
 
-            // 3. Happy path with Fly banners: publishes cleanly and restarts without hardcoded app name.
+            // 4. Happy path with CRLF banners + --no-restart: publishes cleanly and skips restart.
             File.WriteAllText(flyLog, "");
+            var (noRestartCode, noRestartOut) = RunScript(tempRepo, "deploy/publish-decisions.sh", "--no-restart", envVars);
+            Assert.Equal(0, noRestartCode);
+            Assert.Contains("Published", noRestartOut);
+            Assert.Contains("Skipped restart", noRestartOut);
+            Assert.True(File.Exists(Path.Combine(remoteAppData, BlitzDecisionStore.FileName)));
+            Assert.DoesNotContain("apps restart", File.ReadAllLines(flyLog));
+
+            // 5. Re-publishing unchanged file when mv silently no-ops still cleans up orphaned .tmp.
+            envVars["FAKE_FLY_SKIP_MV"] = "1";
+            var (idemCode, _) = RunScript(tempRepo, "deploy/publish-decisions.sh", "--no-restart", envVars);
+            Assert.Equal(0, idemCode);
+            Assert.Single(Directory.GetFiles(remoteAppData));
+            envVars["FAKE_FLY_SKIP_MV"] = "0";
+
+            // 6. Swap runs mv on remote then connection drops (exit 1): confirmed by checksum and restarts.
+            File.WriteAllText(flyLog, "");
+            envVars["FAKE_FLY_MV_EXIT1"] = "1";
             var (okCode, okOut) = RunScript(tempRepo, "deploy/publish-decisions.sh", "", envVars);
             Assert.Equal(0, okCode);
             Assert.Contains("Published", okOut);
-            Assert.True(File.Exists(Path.Combine(remoteAppData, BlitzDecisionStore.FileName)));
             var logLines = File.ReadAllLines(flyLog);
             Assert.Contains("apps restart", logLines);
             Assert.DoesNotContain(logLines, l => l.Contains("apps restart stumpty"));
             Assert.False(Directory.Exists(lockPath));
+            envVars["FAKE_FLY_MV_EXIT1"] = "0";
+
+            // 7. Empty live probe after swap (connection dropped before verify): reports unconfirmed, exits 1.
+            envVars["FAKE_FLY_EMPTY_LIVE_PROBE"] = "1";
+            var (probeCode, probeOut) = RunScript(tempRepo, "deploy/publish-decisions.sh", "--no-restart", envVars);
+            Assert.NotEqual(0, probeCode);
+            Assert.Contains("could not be confirmed", probeOut);
         }
         finally
         {
