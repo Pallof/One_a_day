@@ -137,7 +137,9 @@ builder.Services.AddSingleton<ClosenessMeter>();
 AnticheatOptions.Register(builder.Services, builder.Configuration);
 builder.Services.AddSingleton<BlitzReviewStore>();
 builder.Services.AddSingleton<BlitzDecisionStore>();
-builder.Services.AddSingleton<TwentyFourBoard>();
+// Through ActivatorUtilities, which goes by the constructor marked for it. AddSingleton<TwentyFourBoard>()
+// ignores the mark, can't choose between the two, and stopped the site starting (2026-12-22).
+builder.Services.AddSingleton(services => ActivatorUtilities.CreateInstance<TwentyFourBoard>(services));
 builder.Services.AddScoped<ITwentyFourPlayerStorage, ProtectedTwentyFourPlayerStorage>();
 // 24 Blitz's clock (PRD 07): the server's time alone says when a game ends.
 builder.Services.AddSingleton(TimeProvider.System);
