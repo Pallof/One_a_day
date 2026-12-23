@@ -79,6 +79,7 @@ public partial class TwentyFour
         {
             Board.Record(player, _run);
         }
+        FlushPendingBlitzRecord();
     }
 
     /// <summary>

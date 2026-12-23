@@ -1,0 +1,403 @@
+@using System.Globalization
+@using OneADay.Models
+@using OneADay.Services
+@inject IServiceProvider Services
+
+@if (_reviews is not null && _decisions is not null)
+{
+    var all = _reviews.GetAll();
+    var held = all.Where(g => g.Held && !g.Promoted).ToList();
+    var other = all.Where(g => !g.Held || g.Promoted).ToList();
+    var pendingCount = held.Count(g => !g.Rejected && _decisions.GetDecision(g.Id) is null);
+
+    <details class="br-section">
+        <summary class="oad-banner br-summary">
+            <span>24 Blitz review</span>
+            @if (pendingCount > 0)
+            {
+                <span class="br-count br-pending-count">@pendingCount held</span>
+            }
+            <span class="br-chevron" aria-hidden="true"></span>
+        </summary>
+
+        <div class="oad-box">
+            <p class="br-lead">
+                Shadow-held 24 Blitz scores and recent high-scoring replays, newest first. This is this
+                Mac's copy: stop the site and run <code>sh deploy/pull-live-data.sh</code> for the live one.
+                Approving or rejecting writes only to <code>twentyfour-blitz-decisions.json</code>; run
+                <code>sh deploy/publish-decisions.sh</code> afterwards to apply rulings live.
+            </p>
+
+            @* Always mounted so screen readers hear every confirmation when a ruling changes. *@
+            <p class="br-note" role="status">@_note</p>
+
+            @if (held.Count == 0)
+            {
+                <p class="br-empty">No held Blitz scores waiting for review.</p>
+            }
+            else
+            {
+                <div class="br-list">
+                    @foreach (var game in held)
+                    {
+                        var decision = _decisions.GetDecision(game.Id);
+                        var cleared = _decisions.IsPlayerCleared(game.Player.Id);
+                        var labelContext = $"{game.Player.Name}'s score of {game.Score}";
+                        <div class="br-game br-game-held" @key="game.Id">
+                            <div class="br-meta">
+                                <span class="br-status @HeldStatusClass(game, decision)">@HeldStatusLabel(game, decision)</span>
+                                <strong class="br-player">@game.Player.Name</strong>
+                                <span class="br-score">Score @game.Score</span>
+                                <span>@game.HandsPlayed @Wording.Plural(game.HandsPlayed, "hand")</span>
+                                <span>@FormatPacific(game.PlayedAtUtc)</span>
+                                @if (cleared)
+                                {
+                                    <span class="br-chip br-trusted-chip">trusted player</span>
+                                }
+                            </div>
+
+                            <p class="br-signals">
+                                <span>Outcome: @game.Outcome</span>
+                                @if (game.HoneypotHits > 0)
+                                {
+                                    <span class="br-signal-alert">Honeypot hits: @game.HoneypotHits</span>
+                                }
+                                @if (game.PasteJumps > 0)
+                                {
+                                    <span>Paste jumps: @game.PasteJumps</span>
+                                }
+                                @if (game.TabLeaves > 0)
+                                {
+                                    <span>Tab leaves: @game.TabLeaves (@game.TabSwapPasses pass @Wording.Plural(game.TabSwapPasses, "swap"))</span>
+                                }
+                                @if (DifficultySummary(game) is { } diffSummary)
+                                {
+                                    <span>@diffSummary</span>
+                                }
+                            </p>
+
+                            @if (game.Flags.Count > 0)
+                            {
+                                <ul class="br-flags">
+                                    @foreach (var flag in game.Flags)
+                                    {
+                                        <li>@flag</li>
+                                    }
+                                </ul>
+                            }
+
+                            @if (game.Hands.Count > 0)
+                            {
+                                <details class="br-replay">
+                                    <summary>Hand-by-hand replay (@game.Hands.Count)</summary>
+                                    <div class="br-table-scroll">
+                                        <table class="br-hand-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>#</th>
+                                                    <th>Cards</th>
+                                                    <th>Difficulty</th>
+                                                    <th>Routes</th>
+                                                    <th>Move</th>
+                                                    <th>Time</th>
+                                                    <th>Input</th>
+                                                    <th>Wrong</th>
+                                                    <th>Paste</th>
+                                                    <th>Tab</th>
+                                                    <th>Answer</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @for (var i = 0; i < game.Hands.Count; i++)
+                                                {
+                                                    var h = game.Hands[i];
+                                                    <tr>
+                                                        <td>@(i + 1)</td>
+                                                        <td>@string.Join(' ', h.Hand)</td>
+                                                        <td>@DifficultyLabel(h.Difficulty)@(h.RequiresFraction ? " (frac)" : "")</td>
+                                                        <td>@h.RouteCount</td>
+                                                        <td>@h.Move</td>
+                                                        <td>@FormatSeconds(h.DurationMs)</td>
+                                                        <td>@(h.Move == BlitzMove.Solved ? (h.ByCards ? "Cards" : "Typed") : "-")</td>
+                                                        <td>@h.WrongAttempts</td>
+                                                        <td>@h.PasteJumps</td>
+                                                        <td>@TabCell(h)</td>
+                                                        <td class="br-answer">@(h.Answer ?? "-")</td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </details>
+                            }
+
+                            <div class="br-actions">
+                                <button type="button" class="oad-btn-green br-approve"
+                                        aria-label="Approve @labelContext"
+                                        disabled="@(decision == BlitzDecision.Approved)"
+                                        @onclick="() => Decide(game, BlitzDecision.Approved)">Approve</button>
+                                <button type="button" class="br-btn-danger br-reject"
+                                        aria-label="Reject @labelContext"
+                                        disabled="@(decision == BlitzDecision.Rejected)"
+                                        @onclick="() => Decide(game, BlitzDecision.Rejected)">Reject</button>
+                                @if (decision is not null)
+                                {
+                                    <button type="button" class="br-btn-plain br-clear"
+                                            aria-label="Clear ruling on @labelContext"
+                                            @onclick="() => Clear(game)">Clear ruling</button>
+                                }
+                                <button type="button" class="br-btn-plain br-trust"
+                                        aria-label="@(cleared ? $"Remove trust for {game.Player.Name}" : $"Trust player {game.Player.Name}")"
+                                        @onclick="() => ToggleTrust(game.Player, !cleared)">
+                                    @(cleared ? "Remove trust" : "Trust player")
+                                </button>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (other.Count > 0)
+            {
+                const int maxCleanShown = 25;
+                <details class="br-clean-section">
+                    <summary>Recent clean and promoted games (@other.Count)</summary>
+                    @if (other.Count > maxCleanShown)
+                    {
+                        <p class="br-truncated">Showing the newest @maxCleanShown of @other.Count games.</p>
+                    }
+                    <div class="br-list">
+                        @foreach (var game in other.Take(maxCleanShown))
+                        {
+                            var decision = _decisions.GetDecision(game.Id);
+                            var cleared = _decisions.IsPlayerCleared(game.Player.Id);
+                            var labelContext = $"{game.Player.Name}'s score of {game.Score}";
+                            <div class="br-game br-game-clean" @key="game.Id">
+                                <div class="br-meta">
+                                    <span class="br-status @CleanStatusClass(game, decision)">
+                                        @CleanStatusLabel(game, decision)
+                                    </span>
+                                    <strong class="br-player">@game.Player.Name</strong>
+                                    <span class="br-score">Score @game.Score</span>
+                                    <span>@game.HandsPlayed @Wording.Plural(game.HandsPlayed, "hand")</span>
+                                    <span>@FormatPacific(game.PlayedAtUtc)</span>
+                                    @if (cleared)
+                                    {
+                                        <span class="br-chip br-trusted-chip">trusted player</span>
+                                    }
+                                </div>
+
+                                <p class="br-signals">
+                                    <span>Outcome: @game.Outcome</span>
+                                    @if (game.HoneypotHits > 0)
+                                    {
+                                        <span class="br-signal-alert">Honeypot hits: @game.HoneypotHits</span>
+                                    }
+                                    @if (game.PasteJumps > 0)
+                                    {
+                                        <span>Paste jumps: @game.PasteJumps</span>
+                                    }
+                                    @if (game.TabLeaves > 0)
+                                    {
+                                        <span>Tab leaves: @game.TabLeaves (@game.TabSwapPasses pass @Wording.Plural(game.TabSwapPasses, "swap"))</span>
+                                    }
+                                    @if (DifficultySummary(game) is { } diffSummary)
+                                    {
+                                        <span>@diffSummary</span>
+                                    }
+                                </p>
+
+                                @if (game.Flags.Count > 0)
+                                {
+                                    <ul class="br-flags">
+                                        @foreach (var flag in game.Flags)
+                                        {
+                                            <li>@flag</li>
+                                        }
+                                    </ul>
+                                }
+
+                                @if (game.Hands.Count > 0)
+                                {
+                                    <details class="br-replay">
+                                        <summary>Hand-by-hand replay (@game.Hands.Count)</summary>
+                                        <div class="br-table-scroll">
+                                            <table class="br-hand-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>#</th>
+                                                        <th>Cards</th>
+                                                        <th>Difficulty</th>
+                                                        <th>Routes</th>
+                                                        <th>Move</th>
+                                                        <th>Time</th>
+                                                        <th>Input</th>
+                                                        <th>Wrong</th>
+                                                        <th>Paste</th>
+                                                        <th>Tab</th>
+                                                        <th>Answer</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @for (var i = 0; i < game.Hands.Count; i++)
+                                                    {
+                                                        var h = game.Hands[i];
+                                                        <tr>
+                                                            <td>@(i + 1)</td>
+                                                            <td>@string.Join(' ', h.Hand)</td>
+                                                            <td>@DifficultyLabel(h.Difficulty)@(h.RequiresFraction ? " (frac)" : "")</td>
+                                                            <td>@h.RouteCount</td>
+                                                            <td>@h.Move</td>
+                                                            <td>@FormatSeconds(h.DurationMs)</td>
+                                                            <td>@(h.Move == BlitzMove.Solved ? (h.ByCards ? "Cards" : "Typed") : "-")</td>
+                                                            <td>@h.WrongAttempts</td>
+                                                            <td>@h.PasteJumps</td>
+                                                            <td>@TabCell(h)</td>
+                                                            <td class="br-answer">@(h.Answer ?? "-")</td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </details>
+                                }
+
+                                <div class="br-actions">
+                                    <button type="button" class="br-btn-danger br-reject-clean"
+                                            aria-label="Reject and remove @labelContext"
+                                            disabled="@(decision == BlitzDecision.Rejected)"
+                                            @onclick="() => RejectClean(game)">Reject (remove from board)</button>
+                                    @if (decision == BlitzDecision.Rejected)
+                                    {
+                                        <button type="button" class="br-btn-plain br-clear-clean"
+                                                aria-label="Clear ruling on @labelContext"
+                                                @onclick="() => Clear(game)">Clear ruling</button>
+                                    }
+                                    <button type="button" class="br-btn-plain br-trust-clean"
+                                            aria-label="@(cleared ? $"Remove trust for {game.Player.Name}" : $"Trust player {game.Player.Name}")"
+                                            @onclick="() => ToggleTrust(game.Player, !cleared)">
+                                        @(cleared ? "Remove trust" : "Trust player")
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </details>
+            }
+        </div>
+    </details>
+}
+
+@code {
+    private BlitzReviewStore? _reviews;
+    private BlitzDecisionStore? _decisions;
+    private string? _note;
+
+    protected override void OnInitialized()
+    {
+        _reviews = Services.GetService<BlitzReviewStore>();
+        _decisions = Services.GetService<BlitzDecisionStore>();
+    }
+
+    private void Decide(BlitzGameRecord game, BlitzDecision decision)
+    {
+        _decisions!.SetDecision(game.Id, decision);
+        _note = decision == BlitzDecision.Approved
+            ? $"Approved {game.Player.Name}'s score of {game.Score}. Run sh deploy/publish-decisions.sh to promote it live."
+            : $"Rejected {game.Player.Name}'s score of {game.Score}. Run sh deploy/publish-decisions.sh to apply live.";
+    }
+
+    private void RejectClean(BlitzGameRecord game)
+    {
+        _decisions!.SetDecision(game.Id, BlitzDecision.Rejected);
+        _note = $"Rejected {game.Player.Name}'s score of {game.Score}. Run sh deploy/publish-decisions.sh to remove it from the public board.";
+    }
+
+    private void Clear(BlitzGameRecord game)
+    {
+        _decisions!.ClearDecision(game.Id);
+        _note = $"Cleared local ruling on {game.Player.Name}'s score of {game.Score}.";
+    }
+
+    private void ToggleTrust(TwentyFourPlayer player, bool trust)
+    {
+        _decisions!.SetPlayerCleared(player.Id, trust);
+        _note = trust
+            ? $"Marked {player.Name} as trusted (skips speed holds; still caught by honeypot, paste jumps, and tab-leave solves). Run sh deploy/publish-decisions.sh to apply live."
+            : $"Removed trust for {player.Name}. Run sh deploy/publish-decisions.sh to apply live.";
+    }
+
+    private static string HeldStatusLabel(BlitzGameRecord game, BlitzDecision? decision) => decision switch
+    {
+        BlitzDecision.Approved => "Approved (publish to apply)",
+        BlitzDecision.Rejected => game.Rejected ? "Rejected" : "Rejected (publish to apply)",
+        _ => game.Rejected ? "Rejected" : "Held",
+    };
+
+    private static string HeldStatusClass(BlitzGameRecord game, BlitzDecision? decision) => decision switch
+    {
+        BlitzDecision.Approved => "br-status-approved",
+        BlitzDecision.Rejected => "br-status-rejected",
+        _ => game.Rejected ? "br-status-rejected" : "br-status-held",
+    };
+
+    private static string CleanStatusLabel(BlitzGameRecord game, BlitzDecision? decision) =>
+        decision == BlitzDecision.Rejected ? "Rejected (publish to remove)"
+        : game.Promoted ? "Promoted"
+        : "Clean";
+
+    private static string CleanStatusClass(BlitzGameRecord game, BlitzDecision? decision) =>
+        decision == BlitzDecision.Rejected ? "br-status-rejected"
+        : game.Promoted ? "br-status-promoted"
+        : "br-status-clean";
+
+    private static string FormatPacific(DateTime utc) =>
+        AppTime.ToPacific(utc).ToString("d MMM yyyy, h:mm tt", CultureInfo.InvariantCulture) + " PT";
+
+    private static string FormatSeconds(int ms) =>
+        string.Format(CultureInfo.InvariantCulture, "{0:0.0}s", ms / 1000.0);
+
+    private static string DifficultyLabel(HandDifficulty tier) => tier switch
+    {
+        HandDifficulty.Easy => "Easy",
+        HandDifficulty.Medium => "Medium",
+        HandDifficulty.Hard => "Hard",
+        HandDifficulty.ObviousImpossible => "Obvious imp.",
+        HandDifficulty.DeceptiveImpossible => "Deceptive imp.",
+        _ => tier.ToString(),
+    };
+
+    private static string TabCell(BlitzHandRecord h) =>
+        !h.TabLeft ? "-"
+        : h.ReturnedToSolveMs is { } ms ? $"Left (+{FormatSeconds(ms)})"
+        : "Left";
+
+    private static string? DifficultySummary(BlitzGameRecord game)
+    {
+        var easy = game.Hands
+            .Where(h => h.DurationMs >= 0 && h.Move == BlitzMove.Solved && h.Difficulty == HandDifficulty.Easy)
+            .Select(h => (double)h.DurationMs)
+            .ToList();
+        var hard = game.Hands
+            .Where(h => h.DurationMs >= 0 && (
+                (h.Move == BlitzMove.Solved && h.Difficulty == HandDifficulty.Hard) ||
+                (h.Move == BlitzMove.CalledRight && h.Difficulty == HandDifficulty.DeceptiveImpossible)))
+            .Select(h => (double)h.DurationMs)
+            .ToList();
+
+        if (easy.Count == 0 && hard.Count == 0)
+        {
+            return null;
+        }
+        var parts = new List<string>();
+        if (easy.Count > 0)
+        {
+            parts.Add(string.Format(CultureInfo.InvariantCulture, "Easy med {0:0.0}s ({1})", BlitzAnticheat.Median(easy) / 1000.0, easy.Count));
+        }
+        if (hard.Count > 0)
+        {
+            parts.Add(string.Format(CultureInfo.InvariantCulture, "Hard med {0:0.0}s ({1})", BlitzAnticheat.Median(hard) / 1000.0, hard.Count));
+        }
+        return string.Join(", ", parts);
+    }
+}

@@ -646,7 +646,8 @@ public class TwentyFourBlitzPageTests : BunitContext
 
         page.Find("button.tf-call").Click();
 
-        Assert.Single(_board.AllTime);
+        Assert.Single(_board.Today);
+        Assert.Empty(_board.AllTime);
         Assert.Empty(_board.Blitz.AllTime);
     }
 
@@ -658,17 +659,19 @@ public class TwentyFourBlitzPageTests : BunitContext
         _board.Record(runner, 9);
         _board.Blitz.Record(blitzer, 4);
 
-        string[] Shown(IRenderedComponent<TwentyFour> page) =>
-            page.FindAll(".tf-board-list")[1].QuerySelectorAll("li")
+        string[] Shown(IRenderedComponent<TwentyFour> page, int listIndex) =>
+            page.FindAll(".tf-board-list")[listIndex].QuerySelectorAll("li")
                 .Select(r => Regex.Replace(r.TextContent, @"\s+", " ").Trim()).ToArray();
 
         var blitz = Blitz();
         Assert.Equal("Blitz high scores", Text(blitz, "button.tf-board-toggle"));
-        Assert.Equal([$"1 {blitzer.Name} 4"], Shown(blitz));
+        Assert.Equal(2, blitz.FindAll(".tf-board-list").Count);
+        Assert.Equal([$"1 {blitzer.Name} 4"], Shown(blitz, 1));
 
         var normal = Render<TwentyFour>();
         Assert.Equal("High scores", Text(normal, "button.tf-board-toggle"));
-        Assert.Equal([$"1 {runner.Name} 9"], Shown(normal));
+        Assert.Single(normal.FindAll(".tf-board-list"));
+        Assert.Equal([$"1 {runner.Name} 9"], Shown(normal, 0));
     }
 
     [Fact]

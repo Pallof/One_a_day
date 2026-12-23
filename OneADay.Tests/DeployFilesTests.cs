@@ -71,10 +71,12 @@ public class DeployFilesTests
             new[]
             {
                 "/app/App_Data/metrics.json", "/app/App_Data/stats.json", "/app/App_Data/rotation.json",
-                "/app/App_Data/judged-answers.json",
+                "/app/App_Data/judged-answers.json", "/app/App_Data/twentyfour-blitz-games.json",
             },
             run.Requested());
-        Assert.Equal(new[] { "judged-answers.json", "metrics.json", "rotation.json", "stats.json" }, run.Landed());
+        Assert.Equal(
+            new[] { "judged-answers.json", "metrics.json", "rotation.json", "stats.json", "twentyfour-blitz-games.json" },
+            run.Landed());
     }
 
     [Fact]
@@ -98,6 +100,256 @@ public class DeployFilesTests
         var startup = program[program.IndexOf("var app = builder.Build();", StringComparison.Ordinal)..];
 
         Assert.Contains("app.Services.GetRequiredService<JudgedAnswerStore>();", startup);
+        Assert.Contains("app.Services.GetRequiredService<BlitzReviewStore>();", startup);
+    }
+
+    [Fact]
+    public void A_site_with_no_Blitz_games_yet_still_has_a_games_file_to_download()
+    {
+        using var env = new TestEnvironment();
+
+        _ = new BlitzReviewStore(env, Microsoft.Extensions.Logging.Abstractions.NullLogger<BlitzReviewStore>.Instance);
+
+        Assert.Equal("[]", env.ReadDataFile(BlitzReviewStore.FileName));
+    }
+
+    [Fact]
+    public void Publish_decisions_dry_run_accepts_valid_decisions_and_rejects_malformed_json()
+    {
+        var tempRepo = Path.Combine(Path.GetTempPath(), "oad-pub-dec-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(tempRepo, "deploy"));
+            Directory.CreateDirectory(Path.Combine(tempRepo, "OneADay", "App_Data"));
+            File.WriteAllText(Path.Combine(tempRepo, "fly.toml"), "app = 'stumpty'\n");
+            File.Copy(
+                Path.Combine(FindRepoRoot(), "deploy", "publish-decisions.sh"),
+                Path.Combine(tempRepo, "deploy", "publish-decisions.sh"));
+
+            var decisionsPath = Path.Combine(tempRepo, "OneADay", "App_Data", BlitzDecisionStore.FileName);
+            File.WriteAllText(decisionsPath, """
+                {
+                  "Decisions": { "11111111-1111-4111-8111-111111111111": "Approved" },
+                  "ClearedPlayers": [ "22222222-2222-4222-8222-222222222222" ]
+                }
+                """);
+
+            var (okCode, okOut) = RunScript(tempRepo, "deploy/publish-decisions.sh", "--dry-run");
+            Assert.Equal(0, okCode);
+            Assert.Contains("Dry run OK", okOut);
+
+            string[] badPayloads =
+            [
+                """{ "Decisions": { "11111111-1111-4111-8111-111111111111": "Banned" }, "ClearedPlayers": [] }""",
+                """{ "Decisions": { "11111111111141118111111111111111": "Approved" }, "ClearedPlayers": [] }""",
+                """{ "Decisions": { "{11111111-1111-4111-8111-111111111111}": "Approved" }, "ClearedPlayers": [] }""",
+                """{ "Decisions": { "11111111-1111-4111-8111-111111111111\n": "Approved" }, "ClearedPlayers": [] }""",
+                """{ "decisions": { "11111111-1111-4111-8111-111111111111": "Approved" } }""",
+                """{ "Decisions": { "11111111-1111-4111-8111-111111111111": "Approved", "11111111-1111-4111-8111-111111111111": "Rejected" } }""",
+                """{ "Decisions": {}, "ClearedPlayers": [ "not-a-guid" ] }""",
+            ];
+            foreach (var bad in badPayloads)
+            {
+                File.WriteAllText(decisionsPath, bad);
+                var (badCode, _) = RunScript(tempRepo, "deploy/publish-decisions.sh", "--dry-run");
+                Assert.NotEqual(0, badCode);
+            }
+
+            // Malformed JSON prints a clean error message (no Python traceback).
+            File.WriteAllText(decisionsPath, "{ broken json");
+            var (malCode, malOut) = RunScript(tempRepo, "deploy/publish-decisions.sh", "--dry-run");
+            Assert.NotEqual(0, malCode);
+            Assert.Contains("Invalid JSON", malOut);
+            Assert.DoesNotContain("Traceback", malOut);
+
+            // Unknown option fails with usage.
+            var (argCode, argOut) = RunScript(tempRepo, "deploy/publish-decisions.sh", "--bogus");
+            Assert.NotEqual(0, argCode);
+            Assert.Contains("Unknown option", argOut);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRepo))
+            {
+                Directory.Delete(tempRepo, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void Publish_decisions_handles_crlf_banners_eof_cleanup_failure_paths_and_lock_contention()
+    {
+        var tempRepo = Path.Combine(Path.GetTempPath(), "oad-pub-dec-fly-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(tempRepo, "deploy"));
+            Directory.CreateDirectory(Path.Combine(tempRepo, "OneADay", "App_Data"));
+            var remoteAppData = Path.Combine(tempRepo, "remote_app_data");
+            Directory.CreateDirectory(remoteAppData);
+            var fakeBin = Path.Combine(tempRepo, "fake_bin");
+            Directory.CreateDirectory(fakeBin);
+            var flyLog = Path.Combine(tempRepo, "fly.log");
+            var lockPath = Path.Combine(tempRepo, "publish-decisions.lock");
+
+            File.WriteAllText(Path.Combine(tempRepo, "fly.toml"), "app = 'stumpty'\n");
+            File.Copy(
+                Path.Combine(FindRepoRoot(), "deploy", "publish-decisions.sh"),
+                Path.Combine(tempRepo, "deploy", "publish-decisions.sh"));
+
+            var decisionsPath = Path.Combine(tempRepo, "OneADay", "App_Data", BlitzDecisionStore.FileName);
+            File.WriteAllText(decisionsPath, """
+                {
+                  "Decisions": { "11111111-1111-4111-8111-111111111111": "Approved" },
+                  "ClearedPlayers": []
+                }
+                """);
+
+            // Stand-in `fly` that emits realistic CRLF (\r\n) console banners & output and maps
+            // /app/App_Data to remoteAppData.
+            var fakeFly = Path.Combine(fakeBin, "fly");
+            File.WriteAllText(fakeFly,
+                "#!/bin/sh\n" +
+                "echo \"$*\" >> \"" + flyLog + "\"\n" +
+                "if [ \"$1\" = \"ssh\" ] && [ \"$2\" = \"sftp\" ] && [ \"$3\" = \"put\" ]; then\n" +
+                "  dst=\"$(echo \"$5\" | sed 's|^/app/App_Data|" + remoteAppData + "|')\"\n" +
+                "  cp \"$4\" \"$dst\"\n" +
+                "  if [ \"${FAKE_FLY_FAIL_PUT:-0}\" = \"1\" ]; then exit 1; fi\n" +
+                "  exit 0\n" +
+                "fi\n" +
+                "if [ \"$1\" = \"ssh\" ] && [ \"$2\" = \"console\" ] && [ \"$3\" = \"-C\" ]; then\n" +
+                "  printf 'Connecting to fdaa:0:1::1... complete\\r\\n'\n" +
+                "  cmd=\"$4\"\n" +
+                "  if [ \"${FAKE_FLY_SKIP_MV:-0}\" = \"1\" ] && echo \"$cmd\" | grep -q '^mv '; then\n" +
+                "    exit 0\n" +
+                "  fi\n" +
+                "  if [ \"${FAKE_FLY_EMPTY_LIVE_PROBE:-0}\" = \"1\" ] && echo \"$cmd\" | grep -q 'twentyfour-blitz-decisions.json\"'; then\n" +
+                "    exit 1\n" +
+                "  fi\n" +
+                "  mapped=\"$(echo \"$cmd\" | sed 's|/app/App_Data|" + remoteAppData + "|g')\"\n" +
+                "  out=$(sh -c \"$mapped\")\n" +
+                "  rc=$?\n" +
+                "  if [ -n \"$out\" ]; then\n" +
+                "    printf '%s\\n' \"$out\" | sed 's|" + remoteAppData + "|/app/App_Data|g' | awk '{ printf \"%s\\r\\n\", $0 }'\n" +
+                "  fi\n" +
+                "  if [ \"${FAKE_FLY_MV_EXIT1:-0}\" = \"1\" ] && echo \"$cmd\" | grep -q '^mv '; then\n" +
+                "    exit 1\n" +
+                "  fi\n" +
+                "  exit $rc\n" +
+                "fi\n" +
+                "if [ \"$1\" = \"apps\" ] && [ \"$2\" = \"restart\" ]; then\n" +
+                "  exit 0\n" +
+                "fi\n" +
+                "exit 1\n");
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(fakeFly, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+
+            // Stand-in sha256sum (macOS has shasum -a 256).
+            var fakeSha = Path.Combine(fakeBin, "sha256sum");
+            File.WriteAllText(fakeSha, "#!/bin/sh\nshasum -a 256 \"$1\"\n");
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(fakeSha, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+
+            var envVars = new Dictionary<string, string>
+            {
+                ["PATH"] = fakeBin + ":" + Environment.GetEnvironmentVariable("PATH"),
+                ["PUBLISH_DECISIONS_LOCK"] = lockPath,
+            };
+
+            // 1. Failed sftp put cleans up any partial .tmp and aborts.
+            envVars["FAKE_FLY_FAIL_PUT"] = "1";
+            var (putCode, putOut) = RunScript(tempRepo, "deploy/publish-decisions.sh", "", envVars);
+            Assert.NotEqual(0, putCode);
+            Assert.Contains("Upload failed", putOut);
+            Assert.Empty(Directory.GetFiles(remoteAppData));
+            envVars["FAKE_FLY_FAIL_PUT"] = "0";
+
+            // 2. First-publish io.EOF (mv exits 0 without running) with CRLF output: fails AND cleans up .tmp.
+            envVars["FAKE_FLY_SKIP_MV"] = "1";
+            var (eofCode, eofOut) = RunScript(tempRepo, "deploy/publish-decisions.sh", "", envVars);
+            Assert.NotEqual(0, eofCode);
+            Assert.Contains("Swap failed", eofOut);
+            Assert.Contains("MISSING_TARGET", eofOut);
+            Assert.Empty(Directory.GetFiles(remoteAppData));
+            Assert.False(Directory.Exists(lockPath));
+
+            // 3. Lock contention: pre-existing lock refuses immediately.
+            Directory.CreateDirectory(lockPath);
+            envVars["FAKE_FLY_SKIP_MV"] = "0";
+            var (lockCode, lockOut) = RunScript(tempRepo, "deploy/publish-decisions.sh", "", envVars);
+            Assert.NotEqual(0, lockCode);
+            Assert.Contains("in progress", lockOut);
+            Directory.Delete(lockPath);
+
+            // 4. Happy path with CRLF banners + --no-restart: publishes cleanly and skips restart.
+            File.WriteAllText(flyLog, "");
+            var (noRestartCode, noRestartOut) = RunScript(tempRepo, "deploy/publish-decisions.sh", "--no-restart", envVars);
+            Assert.Equal(0, noRestartCode);
+            Assert.Contains("Published", noRestartOut);
+            Assert.Contains("Skipped restart", noRestartOut);
+            Assert.True(File.Exists(Path.Combine(remoteAppData, BlitzDecisionStore.FileName)));
+            Assert.DoesNotContain("apps restart", File.ReadAllLines(flyLog));
+
+            // 5. Re-publishing unchanged file when mv silently no-ops still cleans up orphaned .tmp.
+            envVars["FAKE_FLY_SKIP_MV"] = "1";
+            var (idemCode, _) = RunScript(tempRepo, "deploy/publish-decisions.sh", "--no-restart", envVars);
+            Assert.Equal(0, idemCode);
+            Assert.Single(Directory.GetFiles(remoteAppData));
+            envVars["FAKE_FLY_SKIP_MV"] = "0";
+
+            // 6. Swap runs mv on remote then connection drops (exit 1): confirmed by checksum and restarts.
+            File.WriteAllText(flyLog, "");
+            envVars["FAKE_FLY_MV_EXIT1"] = "1";
+            var (okCode, okOut) = RunScript(tempRepo, "deploy/publish-decisions.sh", "", envVars);
+            Assert.Equal(0, okCode);
+            Assert.Contains("Published", okOut);
+            var logLines = File.ReadAllLines(flyLog);
+            Assert.Contains("apps restart", logLines);
+            Assert.DoesNotContain(logLines, l => l.Contains("apps restart stumpty"));
+            Assert.False(Directory.Exists(lockPath));
+            envVars["FAKE_FLY_MV_EXIT1"] = "0";
+
+            // 7. Empty live probe after swap (connection dropped before verify): reports unconfirmed, exits 1.
+            envVars["FAKE_FLY_EMPTY_LIVE_PROBE"] = "1";
+            var (probeCode, probeOut) = RunScript(tempRepo, "deploy/publish-decisions.sh", "--no-restart", envVars);
+            Assert.NotEqual(0, probeCode);
+            Assert.Contains("could not be confirmed", probeOut);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRepo))
+            {
+                Directory.Delete(tempRepo, recursive: true);
+            }
+        }
+    }
+
+    private static (int ExitCode, string Output) RunScript(
+        string workDir, string script, string arg, Dictionary<string, string>? extraEnv = null)
+    {
+        var startInfo = new System.Diagnostics.ProcessStartInfo("sh", string.IsNullOrEmpty(arg) ? $"\"{script}\"" : $"\"{script}\" {arg}")
+        {
+            WorkingDirectory = workDir,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        if (extraEnv is not null)
+        {
+            foreach (var (k, v) in extraEnv)
+            {
+                startInfo.Environment[k] = v;
+            }
+        }
+        using var proc = new System.Diagnostics.Process { StartInfo = startInfo };
+        proc.Start();
+        var stdOutTask = proc.StandardOutput.ReadToEndAsync();
+        var stdErrTask = proc.StandardError.ReadToEndAsync();
+        Assert.True(proc.WaitForExit(10_000), "Script timed out.");
+        return (proc.ExitCode, stdOutTask.GetAwaiter().GetResult() + stdErrTask.GetAwaiter().GetResult());
     }
 
     [Fact]

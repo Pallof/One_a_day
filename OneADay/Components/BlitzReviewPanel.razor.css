@@ -1,0 +1,240 @@
+/* Self-contained styles for BlitzReviewPanel (Blazor CSS isolation does not inherit Admin.razor.css). */
+
+.br-section > summary {
+    display: block;
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+}
+
+.br-section > summary::-webkit-details-marker {
+    display: none;
+}
+
+.br-section > summary:focus-visible {
+    outline: 3px solid rgba(43, 123, 199, .35);
+    outline-offset: 4px;
+    border-radius: 8px;
+}
+
+.br-count {
+    display: inline-block;
+    margin-left: 0.5rem;
+    padding: 0.1rem 0.6rem;
+    border-radius: 999px;
+    background: var(--blue-tint);
+    color: var(--blue-deep);
+    font-family: 'Atkinson Hyperlegible', system-ui, sans-serif;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0;
+    vertical-align: middle;
+}
+
+.br-chevron {
+    display: inline-block;
+    width: 0.5em;
+    height: 0.5em;
+    margin-left: 0.65rem;
+    border-right: 2.5px solid var(--ink-soft);
+    border-bottom: 2.5px solid var(--ink-soft);
+    transform: translateY(-0.2em) rotate(45deg);
+    transition: transform .15s ease;
+    vertical-align: middle;
+}
+
+.br-section:not([open]) > summary .br-chevron {
+    transform: rotate(-45deg);
+}
+
+.br-section > summary:hover .br-chevron {
+    border-color: var(--ink);
+}
+
+.br-lead {
+    font-size: 0.95rem;
+    margin-bottom: 0.6rem;
+}
+
+.br-note {
+    margin: 0.5rem 0 0.75rem;
+    font-weight: 700;
+    color: #0a5c1d;
+}
+
+.br-note:empty {
+    margin: 0;
+}
+
+.br-truncated {
+    font-size: 0.88rem;
+    color: var(--ink-soft);
+    margin: 0.5rem 0 0;
+}
+
+.br-list {
+    display: flex;
+    flex-direction: column;
+    margin-top: 0.5rem;
+}
+
+.br-game {
+    padding: 0.9rem 0;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.2);
+}
+
+.br-game:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+.br-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem 0.75rem;
+    font-size: 0.88rem;
+    margin-bottom: 0.35rem;
+}
+
+.br-status {
+    border-radius: 999px;
+    padding: 0.1rem 0.6rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #fff;
+    white-space: nowrap;
+}
+
+.br-status-held {
+    background-color: #d23b34;
+}
+
+.br-status-approved,
+.br-status-promoted {
+    background-color: #2e9e3f;
+}
+
+.br-status-rejected {
+    background-color: #6b7280;
+}
+
+.br-status-clean {
+    background-color: #577590;
+}
+
+.br-score {
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.br-chip {
+    border-radius: 999px;
+    padding: 0.15rem 0.7rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.br-trusted-chip {
+    background: var(--green-tint);
+    color: var(--green-deep);
+}
+
+.br-signals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 1rem;
+    margin: 0.4rem 0 0;
+    font-size: 0.9rem;
+    color: var(--ink-soft);
+}
+
+.br-signal-alert {
+    font-weight: 700;
+    color: var(--red);
+}
+
+.br-flags {
+    margin: 0.5rem 0 0;
+    padding-left: 1.2rem;
+    font-size: 0.92rem;
+    color: var(--red);
+}
+
+.br-replay {
+    margin-top: 0.6rem;
+}
+
+.br-replay > summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 0.9rem;
+    color: var(--blue-deep);
+}
+
+.br-table-scroll {
+    overflow-x: auto;
+    margin-top: 0.5rem;
+}
+
+.br-hand-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+}
+
+.br-hand-table th,
+.br-hand-table td {
+    text-align: left;
+    padding: 0.45rem 0.55rem;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.2);
+    vertical-align: top;
+    white-space: nowrap;
+}
+
+.br-answer {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.br-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+}
+
+.br-btn-plain {
+    background: none;
+    border: 2px solid #1a1a1a;
+    color: #1a1a1a;
+    border-radius: 4px;
+    padding: 0.35rem 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.br-btn-danger {
+    background: none;
+    border: 2px solid #8f1a00;
+    color: #8f1a00;
+    border-radius: 4px;
+    padding: 0.35rem 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.br-btn-plain:disabled,
+.br-btn-danger:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.br-clean-section {
+    margin-top: 1.25rem;
+}
+
+.br-clean-section > summary {
+    cursor: pointer;
+    font-weight: 700;
+    color: var(--ink-soft);
+}

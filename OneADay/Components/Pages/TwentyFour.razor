@@ -76,7 +76,7 @@
                 <p class="tf-rules tf-blitz-rules">
                     You have <strong>5 minutes</strong>. Each hand you solve, or correctly call
                     impossible, scores +1. Calling a hand impossible when it can be done scores &minus;1.
-                    You get 3 passes, which score nothing.
+                    You get 3 passes, which score nothing. Leaving the tab uses a pass and deals a new hand.
                 </p>
             }
             <p class="tf-rules tf-more" id="tf-rule-numbers">
@@ -189,6 +189,17 @@
     else
     {
         <div class="oad-box tf-hand-box">
+            @* Honeypot decoy hand in 24 Blitz (OAD-33): hidden from people, keyboard focus, and
+               screen readers, carrying a distinct solvable hand that only a DOM scraper reads. *@
+            @if (Blitz && BlitzInPlay && _honeypotHand.Length == TwentyFourGame.HandSize)
+            {
+                <div class="tf-hand-values" data-hand="@string.Join(' ', _honeypotHand)" aria-hidden="true" inert>
+                    @for (var i = 0; i < _honeypotHand.Length; i++)
+                    {
+                        <span class="tf-hand-value" tabindex="-1">@_honeypotHand[i]</span>
+                    }
+                </div>
+            }
             @* The cards (PRD 07, "Combining cards"): pick two, by tapping, clicking or the keyboard, or
                drag one onto another, then + − × ÷ to combine them. Each is a button, so Tab reaches it
                and Enter or space picks it; + - * / do as the operation buttons do, Backspace undoes and
@@ -432,13 +443,12 @@
                 @foreach (var (title, runs, empty) in Blitz
                     ? new[]
                     {
-                        ("Today", Board.Blitz.Today, "No scores yet today. Finish a game on 1 or more to get on the board."),
-                        ("All time", Board.Blitz.AllTime, "No scores yet."),
+                        ("Today", Board.BlitzTodayFor(_player?.Id), "No scores yet today. Finish a game on 1 or more to get on the board."),
+                        ("All time", Board.BlitzAllTimeFor(_player?.Id), "No scores yet."),
                     }
                     : new[]
                     {
                         ("Today", Board.Today, "No runs yet today. Solve a hand to get on the board."),
-                        ("All time", Board.AllTime, "No runs yet."),
                     })
                 {
                     <div class="tf-board-list">

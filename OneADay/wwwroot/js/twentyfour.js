@@ -3,12 +3,18 @@
 // focused for a component-level handler to hang off.
 window.oadTwentyFour = {
     _handler: null,
+    _spaceOwner: null,
 
     // The focus-tracking listeners beside it, as [event, handler] pairs, to take off again.
     _focusListeners: [],
 
-    register: function (dotNetRef) {
-        this.unregister();
+    // Visibility listener for 24 Blitz tab-leave detection (OAD-33).
+    _visibilityHandler: null,
+    _blitzOwner: null,
+
+    register: function (dotNetRef, owner) {
+        this._clearSpace();
+        this._spaceOwner = owner ?? dotNetRef;
 
         // The button the player reached with the keyboard, if any: space presses that one, as on
         // any page. A button clicked with the mouse doesn't keep it, so clicking High scores and
@@ -45,7 +51,7 @@ window.oadTwentyFour = {
             }
             // Space scrolls the page by default; the deal is the intent here.
             event.preventDefault();
-            dotNetRef.invokeMethodAsync('DealFromSpaceBar');
+            dotNetRef.invokeMethodAsync('DealFromSpaceBar').catch(() => {});
         };
         document.addEventListener('keydown', this._handler);
     },
@@ -112,7 +118,22 @@ window.oadTwentyFour = {
         }
     },
 
-    unregister: function () {
+    // Registers visibilitychange listener for 24 Blitz (OAD-33): leaving the tab during a game
+    // notifies the server so it can swap the hand on return (spending a pass) or log the tab-leave.
+    registerBlitz: function (dotNetRef, owner) {
+        this._clearBlitz();
+        this._blitzOwner = owner ?? dotNetRef;
+        this._visibilityHandler = () => {
+            if (document.visibilityState === 'hidden') {
+                dotNetRef.invokeMethodAsync('OnTabHidden').catch(() => {});
+            } else if (document.visibilityState === 'visible') {
+                dotNetRef.invokeMethodAsync('OnTabVisible').catch(() => {});
+            }
+        };
+        document.addEventListener('visibilitychange', this._visibilityHandler);
+    },
+
+    _clearSpace: function () {
         if (this._handler) {
             document.removeEventListener('keydown', this._handler);
             this._handler = null;
@@ -121,6 +142,24 @@ window.oadTwentyFour = {
             document.removeEventListener(type, listener, true);
         }
         this._focusListeners = [];
+        this._spaceOwner = null;
+    },
+
+    _clearBlitz: function () {
+        if (this._visibilityHandler) {
+            document.removeEventListener('visibilitychange', this._visibilityHandler);
+            this._visibilityHandler = null;
+        }
+        this._blitzOwner = null;
+    },
+
+    unregister: function (owner) {
+        if (!owner || this._spaceOwner === owner) {
+            this._clearSpace();
+        }
+        if (!owner || this._blitzOwner === owner) {
+            this._clearBlitz();
+        }
     },
 };
 

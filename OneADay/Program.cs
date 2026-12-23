@@ -129,9 +129,14 @@ builder.Services.AddSingleton<AnswerGrader>();
 // How close a wrong number came, a few readings a question a day per address (PRD 02).
 builder.Services.AddSingleton<ClosenessMeter>();
 
-// The Twenty Four scoreboards (PRD 07): each player's longest run and best Blitz score, under a name no one else has,
-// an animal and the number they were given in order. Their browser keeps their id and number
-// encrypted; twentyfour-players.txt holds the last number given.
+// The Twenty Four scoreboards (PRD 07): each player's longest run today and best Blitz score,
+// under a name no one else has, an animal and the number they were given in order. Their browser
+// keeps their id and number encrypted; twentyfour-players.txt holds the last number given.
+// Anticheat (OAD-33) holds suspicious Blitz scores in twentyfour-blitz-games.json and applies
+// published rulings from twentyfour-blitz-decisions.json at startup.
+AnticheatOptions.Register(builder.Services, builder.Configuration);
+builder.Services.AddSingleton<BlitzReviewStore>();
+builder.Services.AddSingleton<BlitzDecisionStore>();
 builder.Services.AddSingleton<TwentyFourBoard>();
 builder.Services.AddScoped<ITwentyFourPlayerStorage, ProtectedTwentyFourPlayerStorage>();
 // 24 Blitz's clock (PRD 07): the server's time alone says when a game ends.
@@ -148,9 +153,13 @@ var app = builder.Build();
 // whoever happens to arrive first (PRD 10).
 app.Services.GetRequiredService<TeaserStore>();
 
-// Jev's verdicts too, so judged-answers.json exists from the first minute after a deploy:
-// deploy/pull-live-data.sh stops at a missing file, and the store writes an empty one.
+// Jev's verdicts and Blitz replays too, so judged-answers.json and twentyfour-blitz-games.json
+// exist from the first minute after a deploy: deploy/pull-live-data.sh stops at a missing file,
+// and each store writes an empty one. Loading TwentyFourBoard here also applies any newly
+// published Blitz approvals immediately at startup.
 app.Services.GetRequiredService<JudgedAnswerStore>();
+app.Services.GetRequiredService<BlitzReviewStore>();
+app.Services.GetRequiredService<TwentyFourBoard>();
 
 // Turn away anything that didn't come through Cloudflare — first, so nothing else runs for a
 // request the lock refuses. Below the static files, the biggest files would go out before the

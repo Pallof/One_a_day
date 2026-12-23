@@ -22,7 +22,7 @@ hints that fractions are allowed. Whether a hand *can* be done it tells only a p
 **Impossible**, staking their run on the call.
 
 To give players something to chase, hands solved in a row make a **run**, and the longest runs go on
-a **scoreboard**, today's and of all time *(author's decision, 2026-10-29)*.
+a **scoreboard** for today *(author's decision, 2026-10-29; changed to Today only in OAD-33)*.
 
 For players who want a race, **24 Blitz** gives them five minutes to score as many hands as they
 can, on a board of its own *(issue 84, 2026-11-16)*. It's the one timed part of the game. After
@@ -226,14 +226,14 @@ two cards" mechanic, in Stumpty's own look.
 14. **A run lasts the visit.** Leaving or reloading the page ends it, the same as Pass, so a reload
     can't be used to escape a hard hand.
 15. **The board**, titled **High scores** *(author's decision, 2026-10-30; it was "Longest runs")*,
-    lists the ten longest runs **today** (from midnight Pacific, like the daily teaser) and of
-    **all time**. One row per player, holding their best; longest first, and of
-    equal runs, whoever got there first. A run goes on the board as it grows, so a player who
-    leaves mid-run keeps the place they'd reached. A run that spans midnight counts in full on the
-    new day's list. **It folds to its title** *(author's decision, 2026-10-30)*, for a player who'd
-    rather not see it while they play, and opens the same way. Open until folded; the browser
-    remembers which way it was left, in `localStorage` (a preference, nothing the server needs).
-    It's beside or under the game, so folding it once the page is live moves nothing in play.
+    lists the ten longest runs **today** (from midnight Pacific, like the daily teaser; changed to
+    Today only in OAD-33 since normal runs have no timer). One row per player, holding their best;
+    longest first, and of equal runs, whoever got there first. A run goes on the board as it grows,
+    so a player who leaves mid-run keeps the place they'd reached. A run that spans midnight counts
+    in full on the new day's list. **It folds to its title** *(author's decision, 2026-10-30)*, for
+    a player who'd rather not see it while they play, and opens the same way. Open until folded; the
+    browser remembers which way it was left, in `localStorage` (a preference, nothing the server
+    needs). It's beside or under the game, so folding it once the page is live moves nothing in play.
 16. **No two players share a name** *(author's decisions, 2026-10-29)*. The first time a browser
     gets a hand right, the server makes it a player: a random id, and **the next number in line**,
     so the first player is number 1, the next number 2, and so on. Its name is an animal picked
@@ -280,10 +280,11 @@ two cards" mechanic, in Stumpty's own look.
     - **The cost:** after a restart, a player on neither board who puts back a copy of their
       player from before choosing can choose again, and if they later make a board it's under
       that second choice. Until then their name shows nowhere but their own screen.
-17. **What's stored:** `App_Data/twentyfour-board.json` on the live site holds the twenty rows:
+17. **What's stored:** `App_Data/twentyfour-board.json` on the live site holds today's ten rows:
     each player's id, number and name, the animal they chose if they have, their run, and when
     they reached it; no address, nothing about who they are. The name is saved so the file can be
-    read by eye. Blitz's board, `App_Data/twentyfour-blitz-board.json`, holds its rows the same way.
+    read by eye. Blitz's board, `App_Data/twentyfour-blitz-board.json`, holds its Today and All time
+    rows the same way.
     `App_Data/twentyfour-players.txt` holds the last number given out. It's saved before a number
     is given, and **a number that can't be saved isn't given**: that browser plays on off the
     board, as a restart could otherwise give the number again. A counter that's missing,
@@ -334,7 +335,9 @@ Impossible verdict, cards and keypad.
     answer costs nothing but time: try again, as in the normal game. The score **can go below
     zero**, so a wrong call always costs something.
 34. **Three passes a game.** Each deals a fresh hand and scores nothing. Once they're used up, Pass
-    goes grey, and the server ignores one sent anyway.
+    goes grey, and the server ignores one sent anyway. Leaving the tab during a Blitz game also
+    spends a pass and deals a fresh hand on return while passes remain; at 0 passes, the hand stays
+    and rapid post-return solves are logged for anticheat review (OAD-33).
 35. **The next hand comes at once** after a solve, a call or a pass, with a line saying how the
     last one went (*"Correct! 6 + 6 + 6 + 6 = 24. +1 point."*, *"It could be done. −1 point."*,
     *"Passed. 2 passes left."*). There's no *Deal a new hand*, and Blitz doesn't take over the
@@ -365,9 +368,8 @@ Impossible verdict, cards and keypad.
     ([PRD 09](09-visual-design.md#removed-on-purpose)), so the place still reads "1" to a screen
     reader. The normal board has none.
 38. **The server holds the game:** the clock, the score, the passes and the hand. Nothing a
-    browser sends can stretch the time, change the score or pick the numbers. Anticheat (issue
-    84's fifth criterion) is left for later, by the author's choice. It can be built on top of
-    this; see *Risks* for what the shadow ban taught.
+    browser sends can stretch the time, change the score or pick the numbers. Anticheat (OAD-33)
+    builds on this: see *Risks* below.
 39. Blitz hands count in the combined Twenty Four totals in the site metrics, while hand timings
     and fastest solves are kept separate from normal 24 and ended games also record completed hands
     per game ([PRD 16](16-site-metrics.md)).
@@ -571,9 +573,37 @@ Checked in this order, each failure naming what went wrong:
     - **It's hidden only from people who don't look.** A private window shows the real board,
       and a script can check that way and start again under a new name. Consider hiding just the
       run rather than banning the player, or being open about the rule.
-- **Blitz rewards a script most.** A program solves a hand in milliseconds, so it could fill five
-  minutes with points. Anticheat is issue 84's fifth criterion, left for later by the author's
-  choice; the server already holds everything it would need to check.
+- **Anticheat (OAD-33):**
+  - **Per-game Blitz replay recording:** every held Blitz game (and clean high scores for baseline
+    calibration) records per-hand timings, structural difficulty tier (715-hand classifier in
+    `Models/TwentyFourDifficulty.cs`: Easy, Medium, Hard, ObviousImpossible, DeceptiveImpossible),
+    route count, whether a fraction was required, move, card-combining vs typing, wrong attempts,
+    server-side paste jumps, tab leaves, post-tab-leave solve time, and winning answer into
+    `App_Data/twentyfour-blitz-games.json` (`Services/BlitzReviewStore.cs`).
+  - **Shadow-holding scores (not players):** suspicious Blitz scores (`Models/BlitzAnticheat.cs`)
+    stay off the public Blitz board while still displaying normally to that player on their own
+    board view (`TwentyFourBoard.BlitzTodayFor` / `BlitzAllTimeFor`), persisted on disk across
+    restarts. Exact thresholds live in private server config (`Anticheat__*`, `Services/AnticheatOptions.cs`).
+  - **Signals:** hidden decoy honeypot hand (visually hidden, `aria-hidden="true"`, `inert`,
+    `tabindex="-1"`, solvable and distinct from the real hand; honeypot runs are also excluded from
+    OAD-45 fastest-solve and Blitz game metrics), server-side empty-to-expression paste-jump
+    detection, overall and hard-hand median speed, hard-vs-easy timing flatness (catches fixed-delay
+    bots), fast deceptive-impossible calls with 0 wrong tries, and tab-leave handling (spends a pass
+    and swaps the hand while passes remain; at 0 passes, keeps the hand and flags rapid post-return
+    solves).
+  - **Normal board is Today only:** normal 24 runs have no timer, so the normal board shows only
+    Today's top 10 and clears at midnight Pacific (Blitz keeps both Today and All time).
+  - **One-writer-per-file admin review:** `deploy/pull-live-data.sh` pulls
+    `twentyfour-blitz-games.json` down to the author's Mac for review in `/admin`
+    (`Components/BlitzReviewPanel.razor`). Approve/Reject rulings (for both held games and clean
+    high-scoring replays) and trusted-player overrides are written locally to
+    `twentyfour-blitz-decisions.json` (`Services/BlitzDecisionStore.cs`) and uploaded with
+    `deploy/publish-decisions.sh`; on restart the live site promotes approved scores onto
+    `twentyfour-blitz-board.json` with their original timestamps and removes any rejected clean or
+    previously promoted scores back into shadow-held state (restoring any earlier clean recorded
+    score for that player).
+  - **What is avoided:** no IP bans (schools share addresses), no outright player bans, and no
+    secret thresholds committed to the public repository.
 - **Keys typed in the instant after a solve can land in the next hand's box.** Blitz deals the
   next hand into the same box at once, so what's typed before the new hand reaches the browser
   goes with it. It takes typing within one round trip, and the player just clears it.

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Copies the live site's counting files down to this machine, for admin's "Site metrics"
-# section (PRD 16), and Jev's verdicts on answers, for "Answers Jev judged" (PRD 02). Run
-# from the repo folder:
+# section (PRD 16), Jev's verdicts on answers ("Answers Jev judged", PRD 02), and 24 Blitz
+# review replays ("24 Blitz review", PRD 07). Run from the repo folder:
 #
 #     sh deploy/pull-live-data.sh
 #
@@ -18,7 +18,7 @@
 # over the download. So the script refuses while it's running (DeployFilesTests checks).
 set -eu
 
-FILES="metrics.json stats.json rotation.json judged-answers.json"
+FILES="metrics.json stats.json rotation.json judged-answers.json twentyfour-blitz-games.json"
 
 if [ ! -f fly.toml ]; then
     echo "Run this from the repo folder, where fly.toml is." >&2
@@ -44,7 +44,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 for name in $FILES; do
-    fly ssh sftp get "/app/App_Data/$name" "$tmp/$name"
+    fly ssh sftp get "/app/App_Data/$name" "$tmp/$name" </dev/null
 done
 
 # Swap them in only once every file has arrived, so a failed download never leaves this
@@ -53,4 +53,4 @@ for name in $FILES; do
     mv "$tmp/$name" "OneADay/App_Data/$name"
 done
 
-echo "Copied $FILES from the live site. Start the site and open /admin: Site metrics and Answers Jev judged."
+echo "Copied $FILES from the live site. Start the site and open /admin: Site metrics, Answers Jev judged, and 24 Blitz review."
