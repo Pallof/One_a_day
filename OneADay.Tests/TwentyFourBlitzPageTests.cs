@@ -617,9 +617,9 @@ public class TwentyFourBlitzPageTests : BunitContext
         await Tick(page, TimeSpan.FromMinutes(5));
 
         Assert.Equal([(me, 2)], Rows(_board.Blitz.AllTime));
-        Assert.Equal([(me, 2)], Rows(_board.Blitz.Today));
+        Assert.Equal([(me, 2)], Rows(_board.Blitz.ThisWeek));
         Assert.Empty(_board.AllTime);
-        Assert.Empty(_board.Today);
+        Assert.Empty(_board.ThisWeek);
     }
 
     [Fact]
@@ -646,7 +646,7 @@ public class TwentyFourBlitzPageTests : BunitContext
 
         page.Find("button.tf-call").Click();
 
-        Assert.Single(_board.Today);
+        Assert.Single(_board.ThisWeek);
         Assert.Empty(_board.AllTime);
         Assert.Empty(_board.Blitz.AllTime);
     }
@@ -729,7 +729,8 @@ public class TwentyFourBlitzPageTests : BunitContext
     {
         var lists = Blitz().FindAll(".tf-board-list");
 
-        Assert.Equal("No scores yet today. Finish a game on 1 or more to get on the board.",
+        Assert.Equal("This week", lists[0].QuerySelector("h3")!.TextContent);
+        Assert.Equal("No scores yet this week. Finish a game on 1 or more to get on the board.",
             lists[0].QuerySelector(".tf-board-empty")!.TextContent);
         Assert.Equal("No scores yet.", lists[1].QuerySelector(".tf-board-empty")!.TextContent);
     }

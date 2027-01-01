@@ -70,7 +70,7 @@ public sealed class TwentyFourBoard
         var dataDir = Path.Combine(env.ContentRootPath, "App_Data");
         Directory.CreateDirectory(dataDir);
         _numbersPath = Path.Combine(dataDir, NumbersFileName);
-        // Normal 24 runs have no timer, so the normal board is Today only (OAD-33).
+        // Normal 24 runs have no timer, so the normal board is weekly only (resets Monday 12:00 AM Pacific).
         _runs = new Scoreboard(Path.Combine(dataDir, FileName), log, _utcNow, keepAllTime: false);
         Blitz = new Scoreboard(Path.Combine(dataDir, BlitzFileName), log, _utcNow, keepAllTime: true);
         _reviews = reviews ?? new BlitzReviewStore(env, NullLogger<BlitzReviewStore>.Instance, Options.Create(_anticheat), _utcNow);
@@ -109,10 +109,10 @@ public sealed class TwentyFourBoard
         return BlitzAnticheat.Evaluate(game, _anticheat, playerCleared: cleared);
     }
 
-    /// <summary>Today's ten longest runs, longest first.</summary>
-    public IReadOnlyList<BoardEntry> Today => _runs.Today;
+    /// <summary>This week's ten longest runs (resets Monday 12:00 AM Pacific), longest first.</summary>
+    public IReadOnlyList<BoardEntry> ThisWeek => _runs.ThisWeek;
 
-    /// <summary>Always empty for normal 24 (Today only, OAD-33); kept for compatibility.</summary>
+    /// <summary>Always empty for normal 24 (weekly only); kept for compatibility.</summary>
     public IReadOnlyList<BoardEntry> AllTime => _runs.AllTime;
 
     /// <summary>
@@ -164,19 +164,20 @@ public sealed class TwentyFourBoard
     }
 
     /// <summary>
-    /// Today's Blitz board as <paramref name="viewerId"/> sees it: the public board, plus any
+    /// This week's Blitz board as <paramref name="viewerId"/> sees it: the public board, plus any
     /// shadow-held score of their own so a held player sees their score as normal (OAD-33).
+    /// Resets every Monday at 12:00 AM Pacific.
     /// </summary>
-    public IReadOnlyList<BoardEntry> BlitzTodayFor(Guid? viewerId)
+    public IReadOnlyList<BoardEntry> BlitzThisWeekFor(Guid? viewerId)
     {
-        var publicRows = Blitz.Today;
+        var publicRows = Blitz.ThisWeek;
         if (viewerId is not { } id)
         {
             return publicRows;
         }
-        var today = DateOnly.FromDateTime(AppTime.ToPacific(_utcNow()));
-        var (bestToday, _) = _reviews.HeldEntriesFor(id, today);
-        return bestToday is null ? publicRows : WithShadow(publicRows, bestToday);
+        var weekStart = AppTime.PacificWeekStart(_utcNow());
+        var (bestThisWeek, _) = _reviews.HeldEntriesFor(id, weekStart);
+        return bestThisWeek is null ? publicRows : WithShadow(publicRows, bestThisWeek);
     }
 
     /// <summary>
@@ -190,8 +191,8 @@ public sealed class TwentyFourBoard
         {
             return publicRows;
         }
-        var today = DateOnly.FromDateTime(AppTime.ToPacific(_utcNow()));
-        var (_, bestAllTime) = _reviews.HeldEntriesFor(id, today);
+        var weekStart = AppTime.PacificWeekStart(_utcNow());
+        var (_, bestAllTime) = _reviews.HeldEntriesFor(id, weekStart);
         return bestAllTime is null ? publicRows : WithShadow(publicRows, bestAllTime);
     }
 

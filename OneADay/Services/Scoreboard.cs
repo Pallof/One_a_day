@@ -6,19 +6,23 @@ namespace OneADay.Services;
 /// <summary>Everything in one scoreboard's file.</summary>
 public sealed class BoardData
 {
-    /// <summary>The Pacific day <see cref="Today"/> belongs to. Another day's list is empty.</summary>
+    /// <summary>
+    /// The Pacific Monday (or legacy date within that week) that <see cref="Today"/> belongs to.
+    /// Property names <c>Day</c> and <c>Today</c> are kept for backward compatibility with live JSON files.
+    /// </summary>
     public DateOnly? Day { get; set; }
     public List<BoardEntry> Today { get; set; } = [];
     public List<BoardEntry> AllTime { get; set; } = [];
 }
 
 /// <summary>
-/// One Twenty Four scoreboard and its file: the ten best today and of all time, one row per player
-/// (PRD 07). The longest runs are one; 24 Blitz's best scores are another, kept apart.
+/// One Twenty Four scoreboard and its file: the ten best this week (resetting every Monday at
+/// 12:00 AM Pacific) and, for Blitz, of all time, one row per player (PRD 07). The longest runs
+/// are one; 24 Blitz's best scores are another, kept apart.
 /// </summary>
 /// <remarks>
-/// <para>Today's list starts empty at midnight Pacific, like the daily teaser. A run that spans
-/// midnight counts in full on the new day's list.</para>
+/// <para>The weekly list starts empty every Monday at 12:00 AM Pacific. A run that spans Monday
+/// midnight counts in full on the new week's list.</para>
 ///
 /// <para>Made only by <see cref="TwentyFourBoard"/>, which gives out the players' numbers for
 /// every board.</para>
@@ -78,19 +82,19 @@ public sealed class Scoreboard
         }
     }
 
-    /// <summary>Today's ten best, best first.</summary>
-    public IReadOnlyList<BoardEntry> Today
+    /// <summary>This week's ten best (Monday 12:00 AM Pacific through Sunday 11:59 PM Pacific), best first.</summary>
+    public IReadOnlyList<BoardEntry> ThisWeek
     {
         get
         {
             lock (_lock)
             {
-                return _data.Day == PacificDay(_utcNow()) ? _data.Today : [];
+                return IsSameWeek(_data.Day, AppTime.PacificWeekStart(_utcNow())) ? _data.Today : [];
             }
         }
     }
 
-    /// <summary>The ten best ever, best first (empty on a Today-only board).</summary>
+    /// <summary>The ten best ever, best first (empty on a weekly-only board).</summary>
     public IReadOnlyList<BoardEntry> AllTime
     {
         get
@@ -113,14 +117,14 @@ public sealed class Scoreboard
         {
             var now = _utcNow();
             var reached = reachedAtUtc ?? now;
-            var todayDay = PacificDay(now);
-            var entryDay = PacificDay(reached);
+            var currentWeek = AppTime.PacificWeekStart(now);
+            var entryWeek = AppTime.PacificWeekStart(reached);
             var entry = new BoardEntry(player, run, reached);
-            var today = _data.Day == todayDay ? _data.Today : [];
+            var thisWeek = IsSameWeek(_data.Day, currentWeek) ? _data.Today : [];
 
-            var newToday = entryDay == todayDay ? RunBoard.With(today, entry) : null;
+            var newThisWeek = entryWeek == currentWeek ? RunBoard.With(thisWeek, entry) : null;
             var newAllTime = _keepAllTime ? RunBoard.With(_data.AllTime, entry) : null;
-            if (newToday is null && newAllTime is null)
+            if (newThisWeek is null && newAllTime is null)
             {
                 return;
             }
@@ -128,8 +132,8 @@ public sealed class Scoreboard
             // A new object, never the old one changed, so a list handed out stays as it was.
             _data = new BoardData
             {
-                Day = todayDay,
-                Today = newToday ?? today,
+                Day = currentWeek,
+                Today = newThisWeek ?? thisWeek,
                 AllTime = _keepAllTime ? (newAllTime ?? _data.AllTime) : [],
             };
             SaveLocked();
@@ -213,5 +217,6 @@ public sealed class Scoreboard
         }
     }
 
-    private static DateOnly PacificDay(DateTime utc) => DateOnly.FromDateTime(AppTime.ToPacific(utc));
+    private static bool IsSameWeek(DateOnly? savedDay, DateOnly weekStart) =>
+        savedDay is { } day && AppTime.WeekStart(day) == weekStart;
 }

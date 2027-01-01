@@ -22,7 +22,7 @@ hints that fractions are allowed. Whether a hand *can* be done it tells only a p
 **Impossible**, staking their run on the call.
 
 To give players something to chase, hands solved in a row make a **run**, and the longest runs go on
-a **scoreboard** for today *(author's decision, 2026-10-29; changed to Today only in OAD-33)*.
+a **scoreboard** for the week, resetting every Monday at 12:00 AM Pacific *(author's decision, 2026-10-29; weekly only since OAD-38)*.
 
 For players who want a race, **24 Blitz** gives them five minutes to score as many hands as they
 can, on a board of its own *(issue 84, 2026-11-16)*. It's the one timed part of the game. After
@@ -226,8 +226,8 @@ two cards" mechanic, in Stumpty's own look.
 14. **A run lasts the visit.** Leaving or reloading the page ends it, the same as Pass, so a reload
     can't be used to escape a hard hand.
 15. **The board**, titled **High scores** *(author's decision, 2026-10-30; it was "Longest runs")*,
-    lists the ten longest runs **today** (from midnight Pacific, like the daily teaser; changed to
-    Today only in OAD-33 since normal runs have no timer). One row per player, holding their best;
+    lists the ten longest runs **this week** (resetting every Monday at 12:00 AM Pacific; weekly
+    only since normal runs have no timer). One row per player, holding their best;
     longest first, and of equal runs, whoever got there first. A run goes on the board as it grows,
     so a player who leaves mid-run keeps the place they'd reached. A run that spans midnight counts
     in full on the new day's list. **It folds to its title** *(author's decision, 2026-10-30)*, for
@@ -582,7 +582,7 @@ Checked in this order, each failure naming what went wrong:
     `App_Data/twentyfour-blitz-games.json` (`Services/BlitzReviewStore.cs`).
   - **Shadow-holding scores (not players):** suspicious Blitz scores (`Models/BlitzAnticheat.cs`)
     stay off the public Blitz board while still displaying normally to that player on their own
-    board view (`TwentyFourBoard.BlitzTodayFor` / `BlitzAllTimeFor`), persisted on disk across
+    board view (`TwentyFourBoard.BlitzThisWeekFor` / `BlitzAllTimeFor`), persisted on disk across
     restarts. Exact thresholds live in private server config (`Anticheat__*`, `Services/AnticheatOptions.cs`).
   - **Signals:** hidden decoy honeypot hand (visually hidden, `aria-hidden="true"`, `inert`,
     `tabindex="-1"`, solvable and distinct from the real hand; honeypot runs are also excluded from
@@ -591,8 +591,9 @@ Checked in this order, each failure naming what went wrong:
     bots), fast deceptive-impossible calls with 0 wrong tries, and tab-leave handling (spends a pass
     and swaps the hand while passes remain; at 0 passes, keeps the hand and flags rapid post-return
     solves).
-  - **Normal board is Today only:** normal 24 runs have no timer, so the normal board shows only
-    Today's top 10 and clears at midnight Pacific (Blitz keeps both Today and All time).
+  - **Weekly scoreboards (Monday 12:00 AM Pacific reset):** normal 24 runs have no timer, so the
+    normal board shows only this week's top 10 and resets every Monday at 12:00 AM Pacific. Blitz
+    shows both This week (resetting Monday at 12:00 AM Pacific) and All time.
   - **One-writer-per-file admin review:** `deploy/pull-live-data.sh` pulls
     `twentyfour-blitz-games.json` down to the author's Mac for review in `/admin`
     (`Components/BlitzReviewPanel.razor`). Approve/Reject rulings (for both held games and clean
