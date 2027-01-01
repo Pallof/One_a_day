@@ -13,7 +13,7 @@ namespace OneADay.Tests;
 /// <summary>
 /// 24 Blitz anticheat (OAD-33): 715-hand difficulty classification, paste-jump and speed/flatness
 /// evaluation, shadow-held Blitz scores with one-writer-per-file decisions, honeypot and held-run
-/// exclusion from OAD-45 metrics, deferred tab-leave handling, Today-only normal board, and local
+/// exclusion from OAD-45 metrics, deferred tab-leave handling, weekly-only normal board, and local
 /// /admin review UI.
 /// </summary>
 public class TwentyFourAnticheatTests : BunitContext
@@ -525,6 +525,77 @@ public class TwentyFourAnticheatTests : BunitContext
         _now = new DateTime(2026, 12, 28, 8, 0, 0, DateTimeKind.Utc);
         Assert.Empty(board.ThisWeek);
         Assert.Empty(board.AllTime);
+    }
+
+    [Fact]
+    public void Same_week_different_day_approval_promotes_to_ThisWeek_and_AllTime_and_HeldEntriesFor_normalizes_date()
+    {
+        // Monday Dec 21, 2026 noon PST: Alice gets a held score of 35.
+        var monday = _now;
+        var board = NewBoard();
+        var held = new BlitzGameRecord { Score = 35, HandsPlayed = 35, PlayedAtUtc = monday, HoneypotHits = 1 };
+        board.RecordBlitzGame(Alice, held);
+
+        // HeldEntriesFor normalizes a non-Monday date (Wednesday Dec 23) to Monday Dec 21.
+        var reviews = new BlitzReviewStore(_env, NullLogger<BlitzReviewStore>.Instance);
+        var (bestThisWeek, bestAllTime) = reviews.HeldEntriesFor(Alice.Id, new DateOnly(2026, 12, 23));
+        Assert.NotNull(bestThisWeek);
+        Assert.Equal(35, bestThisWeek!.Run);
+        Assert.Equal(35, bestAllTime!.Run);
+
+        // Approve on Wednesday Dec 23 (same Mon-Sun week, different day) -> lands on BOTH ThisWeek and AllTime.
+        var decisions = new BlitzDecisionStore(_env, NullLogger<BlitzDecisionStore>.Instance);
+        decisions.SetDecision(held.Id, BlitzDecision.Approved);
+        _now = monday.AddDays(2);
+        var afterApproval = NewBoard();
+
+        Assert.Equal([(Alice, 35)], afterApproval.Blitz.ThisWeek.Select(e => (e.Player, e.Run)));
+        Assert.Equal([(Alice, 35)], afterApproval.Blitz.AllTime.Select(e => (e.Player, e.Run)));
+        Assert.Equal(monday, afterApproval.Blitz.ThisWeek[0].ReachedAtUtc);
+    }
+
+    [Fact]
+    public void Cross_day_and_cross_week_demotion_replay_restores_bumped_players_to_the_right_boards()
+    {
+        // Monday Dec 21: 10 legitimate players fill scores 16..25.
+        var board = NewBoard();
+        var mondayPlayers = Enumerable.Range(0, 10)
+            .Select(i => new TwentyFourPlayer(Guid.NewGuid(), 10 + i))
+            .ToArray();
+        var mondayGames = new BlitzGameRecord[10];
+        for (var i = 0; i < 10; i++)
+        {
+            _now = _now.AddMinutes(1);
+            mondayGames[i] = new BlitzGameRecord { Score = 16 + i, HandsPlayed = 16 + i, PlayedAtUtc = _now };
+            board.RecordBlitzGame(mondayPlayers[i], mondayGames[i]);
+        }
+
+        // Wednesday Dec 23 (same week, different day): Bob posts a sneaky clean 50, bumping mondayPlayers[0] (16).
+        _now = new DateTime(2026, 12, 23, 20, 0, 0, DateTimeKind.Utc);
+        var bobCheater = new BlitzGameRecord { Score = 50, HandsPlayed = 50, PlayedAtUtc = _now };
+        board.RecordBlitzGame(Bob, bobCheater);
+        Assert.DoesNotContain(board.Blitz.ThisWeek, e => e.Player == mondayPlayers[0]);
+
+        // Thursday Dec 24 (same week): reject Bob -> restores Monday's 16-point player onto BOTH ThisWeek and AllTime.
+        var decisions = new BlitzDecisionStore(_env, NullLogger<BlitzDecisionStore>.Instance);
+        decisions.SetDecision(bobCheater.Id, BlitzDecision.Rejected);
+        _now = new DateTime(2026, 12, 24, 20, 0, 0, DateTimeKind.Utc);
+        var thursdayBoard = NewBoard();
+        Assert.DoesNotContain(thursdayBoard.Blitz.ThisWeek, e => e.Player == Bob);
+        Assert.Contains(thursdayBoard.Blitz.ThisWeek, e => e.Player == mondayPlayers[0] && e.Run == 16);
+        Assert.Contains(thursdayBoard.Blitz.AllTime, e => e.Player == mondayPlayers[0] && e.Run == 16);
+
+        // Next week (Monday Dec 28): Charlie plays a clean 20 on Week 2's board.
+        _now = new DateTime(2026, 12, 28, 20, 0, 0, DateTimeKind.Utc);
+        var charlie = new TwentyFourPlayer(Guid.NewGuid(), 99);
+        thursdayBoard.RecordBlitzGame(charlie, new BlitzGameRecord { Score = 20, HandsPlayed = 20, PlayedAtUtc = _now });
+        Assert.Equal([(charlie, 20)], thursdayBoard.Blitz.ThisWeek.Select(e => (e.Player, e.Run)));
+
+        // Reject Week 1's 25-point score during Week 2 -> drops 25 from AllTime without leaking Week 1 onto Week 2's ThisWeek!
+        decisions.SetDecision(mondayGames[9].Id, BlitzDecision.Rejected);
+        var weekTwoBoard = NewBoard();
+        Assert.DoesNotContain(weekTwoBoard.Blitz.AllTime, e => e.Player == mondayPlayers[9]);
+        Assert.Equal([(charlie, 20)], weekTwoBoard.Blitz.ThisWeek.Select(e => (e.Player, e.Run)));
     }
 
     // ---- live Blitz page: honeypot, metrics exclusion, tab-leave, pending join ---------------

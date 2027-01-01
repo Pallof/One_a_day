@@ -229,8 +229,8 @@ two cards" mechanic, in Stumpty's own look.
     lists the ten longest runs **this week** (resetting every Monday at 12:00 AM Pacific; weekly
     only since normal runs have no timer). One row per player, holding their best;
     longest first, and of equal runs, whoever got there first. A run goes on the board as it grows,
-    so a player who leaves mid-run keeps the place they'd reached. A run that spans midnight counts
-    in full on the new day's list. **It folds to its title** *(author's decision, 2026-10-30)*, for
+    so a player who leaves mid-run keeps the place they'd reached. A run that spans Monday midnight
+    counts in full on the new week's list. **It folds to its title** *(author's decision, 2026-10-30)*, for
     a player who'd rather not see it while they play, and opens the same way. Open until folded; the
     browser remembers which way it was left, in `localStorage` (a preference, nothing the server
     needs). It's beside or under the game, so folding it once the page is live moves nothing in play.
@@ -263,7 +263,7 @@ two cards" mechanic, in Stumpty's own look.
       original list of 32 by their id, so that list is kept apart and never edited; growing the
       list to choose from renames no one.
     - **The choice is kept in the browser first**, in the encrypted player, and only then put on
-      the boards: their rows on both boards, today's and all time, go under the new name. When
+      the boards: their rows on both boards, weekly and all time, go under the new name. When
       the browser doesn't say it kept it, nothing changes and the page says *"Your browser didn't
       save that, so your animal hasn't changed"*, with the list left open to try again. If it was
       kept after all, and only the reply was lost, the boards catch up the next time the page
@@ -280,11 +280,12 @@ two cards" mechanic, in Stumpty's own look.
     - **The cost:** after a restart, a player on neither board who puts back a copy of their
       player from before choosing can choose again, and if they later make a board it's under
       that second choice. Until then their name shows nowhere but their own screen.
-17. **What's stored:** `App_Data/twentyfour-board.json` on the live site holds today's ten rows:
+17. **What's stored:** `App_Data/twentyfour-board.json` on the live site holds this week's ten rows
+    (keeping the JSON field names `Day` and `Today` for compatibility with existing live files):
     each player's id, number and name, the animal they chose if they have, their run, and when
     they reached it; no address, nothing about who they are. The name is saved so the file can be
-    read by eye. Blitz's board, `App_Data/twentyfour-blitz-board.json`, holds its Today and All time
-    rows the same way.
+    read by eye. Blitz's board, `App_Data/twentyfour-blitz-board.json`, holds its This week and All
+    time rows the same way.
     `App_Data/twentyfour-players.txt` holds the last number given out. It's saved before a number
     is given, and **a number that can't be saved isn't given**: that browser plays on off the
     board, as a restart could otherwise give the number again. A counter that's missing,
@@ -349,7 +350,7 @@ Impossible verdict, cards and keypad.
     fires for anyone who asks for reduced motion)*.
 36. **It reveals no more than the normal game.** A wrong call says only that the hand could be
     done, and Pass says nothing about the hand.
-37. **Its own board**, *Blitz high scores*, kept by the normal board's rules: Today and All time,
+37. **Its own board**, *Blitz high scores*, kept by the normal board's rules: This week and All time,
     ten rows each, one per player holding their best, and of equal scores, whoever got there
     first. Players and names are shared with the normal board, and a new player gets a number at
     their first point. The next hand is dealt before the wait for their browser to keep it, so a
@@ -359,7 +360,7 @@ Impossible verdict, cards and keypad.
     or more go on. Stored in `App_Data/twentyfour-blitz-board.json` and set aside like the other
     board if it can't be read. A lost player counter carries on past the highest number on
     either board. **First place wears a ribbon** *(author's requests, 2026-12-08: a ribbon, then
-    "a bit more bling")*: on both lists, Today and All time, the top row's 1 sits on a shiny blue
+    "a bit more bling")*: on both lists, This week and All time, the top row's 1 sits on a shiny blue
     medal in a ruffled dark blue rosette, with two notched tails, in the site's own blues (the
     author chose blue over gold, the same day). When the board appears a glint
     crosses the medal twice and two small sparkles twinkle three times, then go. Nothing loops,
@@ -492,8 +493,8 @@ board after a hand. Moving the board beside the game wasn't enough on its own: t
 column made the rules wrap onto more lines, and the answer box fell below the fold. So
 *(author's decision, 2026-10-30)*:
 
-27. **From 1100px wide, two columns**: the game on the left, the board on the right, Today beside
-    All time. Narrower than that, on phones and tablets, it's the single column as before.
+27. **From 1100px wide, two columns**: the game on the left, the board on the right (This week
+    beside All time on Blitz). Narrower than that, on phones and tablets, it's the single column as before.
 28. **The rules fold under "How to play"**, except the first line and "Not every hand can make
     24", which show (the second came from players' frustration, so How to play never folds it).
     "Show less" folds them again. Each visit starts folded.
@@ -683,7 +684,7 @@ Checked in this order, each failure naming what went wrong:
       while it's answering; a stored player with no number or no id counts as none; a browser that
       stores nothing, or won't keep its player, plays on off the board, using one number at most
 - [x] The board: one row per player holding their best, longest first, ties to whoever got there
-      first, ten rows, today's list empty from midnight Pacific, all time kept
+      first, ten rows, weekly list empty from Monday 12:00 AM Pacific, Blitz all time kept
 - [x] The board names each player and marks the viewer's own row; an empty board says how to get on
 - [x] The board survives a restart, isn't rewritten when nothing changed, stores each player's id,
       number and name and nothing else about them, and keeps counting in memory when it can't be
@@ -866,7 +867,7 @@ taps don't zoom the page.
 - [x] A game's score goes on the Blitz board when it ends, or when the player leaves, and never on
       the runs board; a normal run never goes on the Blitz board; each page shows its own board
 - [x] A score of 0 or less stays off; a new player gets a number at their first point
-- [x] First place on each Blitz list, Today and All time, wears the ribbon, and only first place;
+- [x] First place on each Blitz list, This week and All time, wears the ribbon, and only first place;
       the place still reads "1", from the medal, and the drawn parts are hidden from screen
       readers; the normal board has none (`First_place_on_each_Blitz_list_wears_a_ribbon`,
       `The_normal_board_has_no_ribbon`); the glint runs twice and the sparkles three times, never

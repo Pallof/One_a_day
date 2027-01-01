@@ -5,9 +5,9 @@ using OneADay.Models;
 namespace OneADay.Services;
 
 /// <summary>
-/// The Twenty Four scoreboards and their players (PRD 07): the ten longest runs today and of all
-/// time (App_Data/twentyfour-board.json), 24 Blitz's ten best scores beside them
-/// (twentyfour-blitz-board.json), one row per player on each, and the players' numbers.
+/// The Twenty Four scoreboards and their players (PRD 07): the ten longest runs this week
+/// (App_Data/twentyfour-board.json), 24 Blitz's ten best scores this week and of all time beside
+/// them (twentyfour-blitz-board.json), one row per player on each, and the players' numbers.
 /// </summary>
 /// <remarks>
 /// <para>Written by the live site as visitors play, and read only there. Each row holds a
@@ -116,7 +116,7 @@ public sealed class TwentyFourBoard
     public IReadOnlyList<BoardEntry> AllTime => _runs.AllTime;
 
     /// <summary>
-    /// The player's run has reached this length. Goes on today's list if it earns a place, under
+    /// The player's run has reached this length. Goes on this week's list if it earns a place, under
     /// the animal they chose (<see cref="Known"/>), and saves only when it changed.
     /// </summary>
     public void Record(TwentyFourPlayer player, int run) => _runs.Record(Known(player), run);

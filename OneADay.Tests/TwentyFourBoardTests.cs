@@ -8,8 +8,8 @@ using OneADay.Services;
 namespace OneADay.Tests;
 
 /// <summary>
-/// The Twenty Four scoreboard (PRD 07): ten longest runs today and of all time, one row per
-/// player, under a name made from their id.
+/// The Twenty Four scoreboard (PRD 07): ten longest runs this week (and Blitz all time), one row
+/// per player, under a name made from their id.
 /// </summary>
 public class TwentyFourBoardTests : IDisposable
 {
@@ -192,6 +192,27 @@ public class TwentyFourBoardTests : IDisposable
     }
 
     [Fact]
+    public void ThisWeek_resets_at_Monday_midnight_across_DST_spring_forward()
+    {
+        // Friday Mar 6, 2026 noon PST (UTC-8, week of Monday Mar 2).
+        _now = new DateTime(2026, 3, 6, 20, 0, 0, DateTimeKind.Utc);
+        var board = NewBoard();
+        board.Record(Ann, 6);
+        board.Blitz.Record(Ann, 9);
+
+        // Sunday Mar 8 springs forward at 2am PST -> PDT (UTC-7), so Sunday 11:59:59pm PDT is 06:59:59Z Mar 9.
+        _now = new DateTime(2026, 3, 9, 6, 59, 59, DateTimeKind.Utc);
+        Assert.Equal([(Ann, 6)], Rows(board.ThisWeek));
+        Assert.Equal([(Ann, 9)], Rows(board.Blitz.ThisWeek));
+
+        // Monday Mar 9 12:00:00am PDT is 07:00:00Z -> clears both weekly boards, keeps Blitz AllTime.
+        _now = new DateTime(2026, 3, 9, 7, 0, 0, DateTimeKind.Utc);
+        Assert.Empty(board.ThisWeek);
+        Assert.Empty(board.Blitz.ThisWeek);
+        Assert.Equal([(Ann, 9)], Rows(board.Blitz.AllTime));
+    }
+
+    [Fact]
     public void Legacy_board_file_with_midweek_Day_migrates_into_ThisWeek_until_Monday_midnight()
     {
         var row = $$"""{ "Player": { "Id": "{{Ann.Id}}", "Number": 1 }, "Run": 7, "ReachedAtUtc": "2026-10-29T18:00:00Z" }""";
@@ -202,8 +223,19 @@ public class TwentyFourBoardTests : IDisposable
         var board = NewBoard();
         Assert.Equal([(Ann, 7)], Rows(board.ThisWeek));
 
-        // Monday Nov 2 at 12:00am PST clears it.
+        // Renaming and recording a new player on Friday must keep the legacy row AND normalize Day to Monday.
+        var fox = board.Choose(Ann, "Fox")!;
+        board.Rename(fox);
+        Assert.Equal([(fox, 7)], Rows(board.ThisWeek));
+
+        board.Record(Bo, 4);
+        Assert.Equal([(fox, 7), (Bo, 4)], Rows(board.ThisWeek));
+        Assert.Contains("\"Day\": \"2026-10-26\"", _env.ReadDataFile(TwentyFourBoard.FileName));
+
+        // Monday Nov 2 at 12:00am PST clears it, and Rename on a stale prior-week file never resurrects it.
         _now = new DateTime(2026, 11, 2, 8, 0, 0, DateTimeKind.Utc);
+        Assert.Empty(board.ThisWeek);
+        board.Rename(board.Choose(Bo, "Owl")!);
         Assert.Empty(board.ThisWeek);
     }
 

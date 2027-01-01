@@ -142,7 +142,7 @@ public sealed class Scoreboard
 
     /// <summary>
     /// The animal this player's rows show they chose, or null when there's none: they haven't
-    /// chosen, or have no row here. Any row counts, even one from a day that's over.
+    /// chosen, or have no row here. Any row counts, even one from a week that's over.
     /// </summary>
     internal string? ChosenAnimal(Guid player)
     {
@@ -180,8 +180,9 @@ public sealed class Scoreboard
     }
 
     /// <summary>
-    /// Removes a specific entry (identified by player, score and timestamp) from Today and AllTime,
-    /// e.g. when a clean Blitz score is later rejected in /admin (OAD-33). Saves only if removed.
+    /// Removes a specific entry (identified by player, score and timestamp) from the weekly list
+    /// (stored in <c>Today</c> for live JSON compatibility) and AllTime, e.g. when a clean Blitz
+    /// score is later rejected in /admin (OAD-33). Saves only if removed.
     /// </summary>
     internal bool Remove(Guid playerId, int run, DateTime reachedAtUtc)
     {

@@ -133,6 +133,7 @@ public sealed class BlitzReviewStore
     /// </summary>
     public (BoardEntry? BestThisWeek, BoardEntry? BestAllTime) HeldEntriesFor(Guid playerId, DateOnly weekStartPacific)
     {
+        var weekStart = AppTime.WeekStart(weekStartPacific);
         lock (_lock)
         {
             BoardEntry? bestThisWeek = null;
@@ -151,7 +152,7 @@ public sealed class BlitzReviewStore
                     bestAllTime = entry;
                 }
 
-                if (AppTime.PacificWeekStart(g.PlayedAtUtc) == weekStartPacific && IsBetter(entry, bestThisWeek))
+                if (AppTime.PacificWeekStart(g.PlayedAtUtc) == weekStart && IsBetter(entry, bestThisWeek))
                 {
                     bestThisWeek = entry;
                 }

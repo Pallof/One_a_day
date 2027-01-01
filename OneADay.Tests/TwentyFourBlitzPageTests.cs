@@ -685,7 +685,7 @@ public class TwentyFourBlitzPageTests : BunitContext
 
         var lists = Blitz().FindAll(".tf-board-list");
 
-        Assert.Equal(2, lists.Count);   // Today and All time
+        Assert.Equal(2, lists.Count);   // This week and All time
         foreach (var list in lists)
         {
             var places = list.QuerySelectorAll(".tf-place");

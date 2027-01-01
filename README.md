@@ -35,7 +35,7 @@ Built with **C# / Blazor Server (.NET 10)**.
 - **Suggest a teaser** — visitors can submit their own (rate-limited to one per day)
 - **Twenty Four** — make 24 from four dealt cards, as many hands as you like. Not every hand can:
   press **Impossible** if you think yours can't. Hands solved in a row make a run, and the longest
-  runs go on a scoreboard, today's and of all time, under given names like *Otter 17*, numbered in the order players joined.
+  runs go on a weekly scoreboard (resetting Monday at 12:00 AM Pacific), under given names like *Otter 17*, numbered in the order players joined.
   **24 Blitz** gives you five minutes to score as many as you can, and then challenge a friend to beat your score: the link shows them the number before they press Go
 
 **For the author (`/admin`)**
