@@ -129,7 +129,7 @@ builder.Services.AddSingleton<AnswerGrader>();
 // How close a wrong number came, a few readings a question a day per address (PRD 02).
 builder.Services.AddSingleton<ClosenessMeter>();
 
-// The Twenty Four scoreboards (PRD 07): each player's longest run today and best Blitz score,
+// The Twenty Four scoreboards (PRD 07): each player's longest run this week and best Blitz score,
 // under a name no one else has, an animal and the number they were given in order. Their browser
 // keeps their id and number encrypted; twentyfour-players.txt holds the last number given.
 // Anticheat (OAD-33) holds suspicious Blitz scores in twentyfour-blitz-games.json and applies

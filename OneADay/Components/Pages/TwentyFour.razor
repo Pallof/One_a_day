@@ -443,12 +443,12 @@
                 @foreach (var (title, runs, empty) in Blitz
                     ? new[]
                     {
-                        ("Today", Board.BlitzTodayFor(_player?.Id), "No scores yet today. Finish a game on 1 or more to get on the board."),
+                        ("This week", Board.BlitzThisWeekFor(_player?.Id), "No scores yet this week. Finish a game on 1 or more to get on the board."),
                         ("All time", Board.BlitzAllTimeFor(_player?.Id), "No scores yet."),
                     }
                     : new[]
                     {
-                        ("Today", Board.Today, "No runs yet today. Solve a hand to get on the board."),
+                        ("This week", Board.ThisWeek, "No runs yet this week. Solve a hand to get on the board."),
                     })
                 {
                     <div class="tf-board-list">

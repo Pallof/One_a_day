@@ -701,7 +701,7 @@ button.tf-card:disabled:hover {
     margin: 0;
 }
 
-/* Today beside All time, stacked where two won't fit. */
+/* This week beside All time, stacked where two won't fit. */
 .tf-board-lists {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
@@ -1214,7 +1214,7 @@ button.tf-card:disabled:hover {
         margin: 0;
     }
 
-    /* Today beside All time even in this narrower column: stacked, the board is twice as tall
+    /* This week beside All time even in this narrower column: stacked, the board is twice as tall
        as the window. */
     .tf-board-lists {
         grid-template-columns: repeat(2, minmax(0, 1fr));

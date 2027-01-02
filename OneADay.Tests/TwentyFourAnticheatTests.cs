@@ -13,7 +13,7 @@ namespace OneADay.Tests;
 /// <summary>
 /// 24 Blitz anticheat (OAD-33): 715-hand difficulty classification, paste-jump and speed/flatness
 /// evaluation, shadow-held Blitz scores with one-writer-per-file decisions, honeypot and held-run
-/// exclusion from OAD-45 metrics, deferred tab-leave handling, Today-only normal board, and local
+/// exclusion from OAD-45 metrics, deferred tab-leave handling, weekly-only normal board, and local
 /// /admin review UI.
 /// </summary>
 public class TwentyFourAnticheatTests : BunitContext
@@ -371,28 +371,33 @@ public class TwentyFourAnticheatTests : BunitContext
         Assert.True(eval.Hold);
 
         // Public board and Bob don't see Alice's held score; Alice does.
-        Assert.Empty(board.Blitz.Today);
+        Assert.Empty(board.Blitz.ThisWeek);
         Assert.Empty(board.Blitz.AllTime);
-        Assert.Empty(board.BlitzTodayFor(Bob.Id));
-        Assert.Equal([(Alice, 35)], board.BlitzTodayFor(Alice.Id).Select(e => (e.Player, e.Run)));
+        Assert.Empty(board.BlitzThisWeekFor(Bob.Id));
+        Assert.Equal([(Alice, 35)], board.BlitzThisWeekFor(Alice.Id).Select(e => (e.Player, e.Run)));
         Assert.Equal([(Alice, 35)], board.BlitzAllTimeFor(Alice.Id).Select(e => (e.Player, e.Run)));
 
-        // Survives restart, animal rename, and Known/LoadLastNumber memory even when only in BlitzReviewStore.
+        // Survives restart, mid-week rollover, animal rename, and Known/LoadLastNumber memory.
         var renamed = Alice with { Animal = "Otter" };
         board.Rename(renamed);
+        _now = _now.AddDays(2);   // Wednesday Dec 23 (same Mon-Sun week)
         var restarted = NewBoard();
-        Assert.Empty(restarted.Blitz.Today);
-        Assert.Equal([(renamed, 35)], restarted.BlitzTodayFor(Alice.Id).Select(e => (e.Player, e.Run)));
+        Assert.Empty(restarted.Blitz.ThisWeek);
+        Assert.Equal([(renamed, 35)], restarted.BlitzThisWeekFor(Alice.Id).Select(e => (e.Player, e.Run)));
         Assert.Equal("Otter", restarted.Known(Alice).Animal);
 
-        // Author approves in twentyfour-blitz-decisions.json; next restart promotes it onto the public board.
+        // Next week (Monday Dec 28 at 12:00am PST): shadow-held clears from ThisWeek, stays in AllTime.
+        _now = new DateTime(2026, 12, 28, 8, 0, 0, DateTimeKind.Utc);
+        Assert.Empty(restarted.BlitzThisWeekFor(Alice.Id));
+        Assert.Equal([(renamed, 35)], restarted.BlitzAllTimeFor(Alice.Id).Select(e => (e.Player, e.Run)));
+
+        // Author approves in twentyfour-blitz-decisions.json; next restart promotes it onto AllTime
+        // with its original timestamp, and NOT onto the new week's board.
         var decisions = new BlitzDecisionStore(_env, NullLogger<BlitzDecisionStore>.Instance);
         decisions.SetDecision(heldGame.Id, BlitzDecision.Approved);
 
-        // Next day: promoted score goes to AllTime with original timestamp, not today's board.
-        _now = _now.AddDays(1);
         var afterApproval = NewBoard();
-        Assert.Empty(afterApproval.Blitz.Today);
+        Assert.Empty(afterApproval.Blitz.ThisWeek);
         Assert.Equal([(renamed, 35)], afterApproval.Blitz.AllTime.Select(e => (e.Player, e.Run)));
         Assert.Equal(heldGame.PlayedAtUtc, afterApproval.Blitz.AllTime[0].ReachedAtUtc);
     }
@@ -442,8 +447,8 @@ public class TwentyFourAnticheatTests : BunitContext
         _now = _now.AddMinutes(1);
         var bobCheater = new BlitzGameRecord { Score = 50, HandsPlayed = 50, PlayedAtUtc = _now };
         board.RecordBlitzGame(Bob, bobCheater);
-        Assert.Equal(Bob, board.Blitz.Today[0].Player);
-        Assert.DoesNotContain(board.Blitz.Today, e => e.Player == players[0]);   // 16 was bumped off by Bob's 50
+        Assert.Equal(Bob, board.Blitz.ThisWeek[0].Player);
+        Assert.DoesNotContain(board.Blitz.ThisWeek, e => e.Player == players[0]);   // 16 was bumped off by Bob's 50
 
         // Author rejects Bob's sneaky 50 in /admin.
         var decisions = new BlitzDecisionStore(_env, NullLogger<BlitzDecisionStore>.Instance);
@@ -451,12 +456,12 @@ public class TwentyFourAnticheatTests : BunitContext
 
         var reloaded = NewBoard();
         // Public board drops Bob's 50 AND restores players[0] (16) back into the top 10!
-        Assert.DoesNotContain(reloaded.Blitz.Today, e => e.Player == Bob);
-        Assert.Contains(reloaded.Blitz.Today, e => e.Player == players[0] && e.Run == 16);
-        Assert.Equal(10, reloaded.Blitz.Today.Count);
+        Assert.DoesNotContain(reloaded.Blitz.ThisWeek, e => e.Player == Bob);
+        Assert.Contains(reloaded.Blitz.ThisWeek, e => e.Player == players[0] && e.Run == 16);
+        Assert.Equal(10, reloaded.Blitz.ThisWeek.Count);
         // Bob still sees his 50 on his own shadow view.
-        Assert.Equal(Bob, reloaded.BlitzTodayFor(Bob.Id)[0].Player);
-        Assert.Equal(50, reloaded.BlitzTodayFor(Bob.Id)[0].Run);
+        Assert.Equal(Bob, reloaded.BlitzThisWeekFor(Bob.Id)[0].Player);
+        Assert.Equal(50, reloaded.BlitzThisWeekFor(Bob.Id)[0].Run);
     }
 
     [Fact]
@@ -503,17 +508,94 @@ public class TwentyFourAnticheatTests : BunitContext
     }
 
     [Fact]
-    public void Normal_board_is_Today_only_and_clears_at_midnight()
+    public void Normal_board_is_weekly_only_and_resets_Monday_at_midnight_Pacific()
     {
+        // _now starts Monday Dec 21, 2026 noon Pacific.
         var board = NewBoard();
         board.Record(Alice, 12);
 
-        Assert.Equal([(Alice, 12)], board.Today.Select(e => (e.Player, e.Run)));
+        Assert.Equal([(Alice, 12)], board.ThisWeek.Select(e => (e.Player, e.Run)));
         Assert.Empty(board.AllTime);
 
-        _now = _now.AddDays(1);
-        Assert.Empty(board.Today);
+        // Still present mid-week and Sunday night at 11:59pm PST.
+        _now = new DateTime(2026, 12, 28, 7, 59, 0, DateTimeKind.Utc);
+        Assert.Equal([(Alice, 12)], board.ThisWeek.Select(e => (e.Player, e.Run)));
+
+        // Resets Monday Dec 28 at 12:00am PST.
+        _now = new DateTime(2026, 12, 28, 8, 0, 0, DateTimeKind.Utc);
+        Assert.Empty(board.ThisWeek);
         Assert.Empty(board.AllTime);
+    }
+
+    [Fact]
+    public void Same_week_different_day_approval_promotes_to_ThisWeek_and_AllTime_and_HeldEntriesFor_normalizes_date()
+    {
+        // Monday Dec 21, 2026 noon PST: Alice gets a held score of 35.
+        var monday = _now;
+        var board = NewBoard();
+        var held = new BlitzGameRecord { Score = 35, HandsPlayed = 35, PlayedAtUtc = monday, HoneypotHits = 1 };
+        board.RecordBlitzGame(Alice, held);
+
+        // HeldEntriesFor normalizes a non-Monday date (Wednesday Dec 23) to Monday Dec 21.
+        var reviews = new BlitzReviewStore(_env, NullLogger<BlitzReviewStore>.Instance);
+        var (bestThisWeek, bestAllTime) = reviews.HeldEntriesFor(Alice.Id, new DateOnly(2026, 12, 23));
+        Assert.NotNull(bestThisWeek);
+        Assert.Equal(35, bestThisWeek!.Run);
+        Assert.Equal(35, bestAllTime!.Run);
+
+        // Approve on Wednesday Dec 23 (same Mon-Sun week, different day) -> lands on BOTH ThisWeek and AllTime.
+        var decisions = new BlitzDecisionStore(_env, NullLogger<BlitzDecisionStore>.Instance);
+        decisions.SetDecision(held.Id, BlitzDecision.Approved);
+        _now = monday.AddDays(2);
+        var afterApproval = NewBoard();
+
+        Assert.Equal([(Alice, 35)], afterApproval.Blitz.ThisWeek.Select(e => (e.Player, e.Run)));
+        Assert.Equal([(Alice, 35)], afterApproval.Blitz.AllTime.Select(e => (e.Player, e.Run)));
+        Assert.Equal(monday, afterApproval.Blitz.ThisWeek[0].ReachedAtUtc);
+    }
+
+    [Fact]
+    public void Cross_day_and_cross_week_demotion_replay_restores_bumped_players_to_the_right_boards()
+    {
+        // Monday Dec 21: 10 legitimate players fill scores 16..25.
+        var board = NewBoard();
+        var mondayPlayers = Enumerable.Range(0, 10)
+            .Select(i => new TwentyFourPlayer(Guid.NewGuid(), 10 + i))
+            .ToArray();
+        var mondayGames = new BlitzGameRecord[10];
+        for (var i = 0; i < 10; i++)
+        {
+            _now = _now.AddMinutes(1);
+            mondayGames[i] = new BlitzGameRecord { Score = 16 + i, HandsPlayed = 16 + i, PlayedAtUtc = _now };
+            board.RecordBlitzGame(mondayPlayers[i], mondayGames[i]);
+        }
+
+        // Wednesday Dec 23 (same week, different day): Bob posts a sneaky clean 50, bumping mondayPlayers[0] (16).
+        _now = new DateTime(2026, 12, 23, 20, 0, 0, DateTimeKind.Utc);
+        var bobCheater = new BlitzGameRecord { Score = 50, HandsPlayed = 50, PlayedAtUtc = _now };
+        board.RecordBlitzGame(Bob, bobCheater);
+        Assert.DoesNotContain(board.Blitz.ThisWeek, e => e.Player == mondayPlayers[0]);
+
+        // Thursday Dec 24 (same week): reject Bob -> restores Monday's 16-point player onto BOTH ThisWeek and AllTime.
+        var decisions = new BlitzDecisionStore(_env, NullLogger<BlitzDecisionStore>.Instance);
+        decisions.SetDecision(bobCheater.Id, BlitzDecision.Rejected);
+        _now = new DateTime(2026, 12, 24, 20, 0, 0, DateTimeKind.Utc);
+        var thursdayBoard = NewBoard();
+        Assert.DoesNotContain(thursdayBoard.Blitz.ThisWeek, e => e.Player == Bob);
+        Assert.Contains(thursdayBoard.Blitz.ThisWeek, e => e.Player == mondayPlayers[0] && e.Run == 16);
+        Assert.Contains(thursdayBoard.Blitz.AllTime, e => e.Player == mondayPlayers[0] && e.Run == 16);
+
+        // Next week (Monday Dec 28): Charlie plays a clean 20 on Week 2's board.
+        _now = new DateTime(2026, 12, 28, 20, 0, 0, DateTimeKind.Utc);
+        var charlie = new TwentyFourPlayer(Guid.NewGuid(), 99);
+        thursdayBoard.RecordBlitzGame(charlie, new BlitzGameRecord { Score = 20, HandsPlayed = 20, PlayedAtUtc = _now });
+        Assert.Equal([(charlie, 20)], thursdayBoard.Blitz.ThisWeek.Select(e => (e.Player, e.Run)));
+
+        // Reject Week 1's 25-point score during Week 2 -> drops 25 from AllTime without leaking Week 1 onto Week 2's ThisWeek!
+        decisions.SetDecision(mondayGames[9].Id, BlitzDecision.Rejected);
+        var weekTwoBoard = NewBoard();
+        Assert.DoesNotContain(weekTwoBoard.Blitz.AllTime, e => e.Player == mondayPlayers[9]);
+        Assert.Equal([(charlie, 20)], weekTwoBoard.Blitz.ThisWeek.Select(e => (e.Player, e.Run)));
     }
 
     // ---- live Blitz page: honeypot, metrics exclusion, tab-leave, pending join ---------------
@@ -562,8 +644,8 @@ public class TwentyFourAnticheatTests : BunitContext
         page.Find("button.tf-end").Click();
 
         // Shadow-held: off public Blitz board, visible to Alice, recorded with exactly 1 honeypot hit.
-        Assert.Empty(board.Blitz.Today);
-        Assert.Single(board.BlitzTodayFor(Alice.Id));
+        Assert.Empty(board.Blitz.ThisWeek);
+        Assert.Single(board.BlitzThisWeekFor(Alice.Id));
         var saved = Assert.Single(reviews.GetAll());
         Assert.True(saved.Held);
         Assert.Equal(1, saved.HoneypotHits);
@@ -717,7 +799,7 @@ public class TwentyFourAnticheatTests : BunitContext
         await page.InvokeAsync(() => playerStorage.Hold.SetResult());
 
         Assert.NotNull(playerStorage.Player);
-        Assert.Equal([(playerStorage.Player!, 1)], board.Blitz.Today.Select(e => (e.Player, e.Run)));
+        Assert.Equal([(playerStorage.Player!, 1)], board.Blitz.ThisWeek.Select(e => (e.Player, e.Run)));
     }
 
     // ---- local /admin review UI --------------------------------------------------------------
@@ -974,7 +1056,7 @@ public class TwentyFourAnticheatTests : BunitContext
         Assert.Equal(43, board.NewPlayer()!.Number);
 
         board.Record(Alice, 7);
-        Assert.Equal([(Alice, 7)], board.Today.Select(e => (e.Player, e.Run)));
+        Assert.Equal([(Alice, 7)], board.ThisWeek.Select(e => (e.Player, e.Run)));
         Assert.Empty(board.AllTime);
     }
 
@@ -993,24 +1075,24 @@ public class TwentyFourAnticheatTests : BunitContext
         board.RecordBlitzGame(Alice, new BlitzGameRecord { Score = 20, HandsPlayed = 20, PlayedAtUtc = t12 });
 
         // Alice sees her earlier 10:00 held 20 ranked #1 ahead of Bob (no duplicate Alice row).
-        var aliceView = board.BlitzTodayFor(Alice.Id);
+        var aliceView = board.BlitzThisWeekFor(Alice.Id);
         Assert.Equal([Alice, Bob], aliceView.Select(e => e.Player));
         Assert.Equal(t10, aliceView[0].ReachedAtUtc);
 
         // Bob sees public order: Bob (11:00) ahead of Alice (12:00).
-        Assert.Equal([Bob, Alice], board.BlitzTodayFor(Bob.Id).Select(e => e.Player));
+        Assert.Equal([Bob, Alice], board.BlitzThisWeekFor(Bob.Id).Select(e => e.Player));
 
         // After approval, public board ALSO puts Alice (10:00) #1 ahead of Bob (11:00).
         var decisions = new BlitzDecisionStore(_env, NullLogger<BlitzDecisionStore>.Instance);
         decisions.SetDecision(aliceHeld.Id, BlitzDecision.Approved);
         var afterApproval = NewBoard();
-        Assert.Equal([Alice, Bob], afterApproval.Blitz.Today.Select(e => e.Player));
-        Assert.Equal(t10, afterApproval.Blitz.Today[0].ReachedAtUtc);
+        Assert.Equal([Alice, Bob], afterApproval.Blitz.ThisWeek.Select(e => e.Player));
+        Assert.Equal(t10, afterApproval.Blitz.ThisWeek[0].ReachedAtUtc);
 
         // Higher public score beats lower held score without duplicating the player.
         afterApproval.RecordBlitzGame(Bob, new BlitzGameRecord { Score = 25, HandsPlayed = 25, PlayedAtUtc = t12.AddMinutes(5) });
         afterApproval.RecordBlitzGame(Bob, new BlitzGameRecord { Score = 18, HandsPlayed = 18, PlayedAtUtc = t12.AddMinutes(10), HoneypotHits = 1 });
-        var bobView = afterApproval.BlitzTodayFor(Bob.Id);
+        var bobView = afterApproval.BlitzThisWeekFor(Bob.Id);
         Assert.Single(bobView, e => e.Player == Bob);
         Assert.Equal(25, bobView.First(e => e.Player == Bob).Run);
     }

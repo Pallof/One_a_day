@@ -8,8 +8,8 @@ using OneADay.Services;
 namespace OneADay.Tests;
 
 /// <summary>
-/// The Twenty Four scoreboard (PRD 07): ten longest runs today and of all time, one row per
-/// player, under a name made from their id.
+/// The Twenty Four scoreboard (PRD 07): ten longest runs this week (and Blitz all time), one row
+/// per player, under a name made from their id.
 /// </summary>
 public class TwentyFourBoardTests : IDisposable
 {
@@ -40,7 +40,7 @@ public class TwentyFourBoardTests : IDisposable
         board.Record(Ann, 3);
         board.Record(Ann, 2);   // a later, shorter run doesn't lower it
 
-        Assert.Equal([(Ann, 3)], Rows(board.Today));
+        Assert.Equal([(Ann, 3)], Rows(board.ThisWeek));
         Assert.Empty(board.AllTime);
     }
 
@@ -55,7 +55,7 @@ public class TwentyFourBoardTests : IDisposable
         var cy = NewPlayer();
         board.Record(cy, 6);
 
-        Assert.Equal([(cy, 6), (Bo, 4), (Ann, 4)], Rows(board.Today));
+        Assert.Equal([(cy, 6), (Bo, 4), (Ann, 4)], Rows(board.ThisWeek));
     }
 
     [Fact]
@@ -69,13 +69,13 @@ public class TwentyFourBoardTests : IDisposable
         }
 
         board.Record(Ann, 2);   // ties the shortest, but got there last
-        Assert.DoesNotContain(board.Today, e => e.Player == Ann);
-        Assert.Equal(10, board.Today.Count);
+        Assert.DoesNotContain(board.ThisWeek, e => e.Player == Ann);
+        Assert.Equal(10, board.ThisWeek.Count);
 
         board.Record(Ann, 3);   // beats the shortest, which goes
-        Assert.Equal(10, board.Today.Count);
-        Assert.Contains(board.Today, e => e.Player == Ann && e.Run == 3);
-        Assert.DoesNotContain(board.Today, e => e.Player == players[0]);
+        Assert.Equal(10, board.ThisWeek.Count);
+        Assert.Contains(board.ThisWeek, e => e.Player == Ann && e.Run == 3);
+        Assert.DoesNotContain(board.ThisWeek, e => e.Player == players[0]);
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public class TwentyFourBoardTests : IDisposable
         // The page reads the lists while rendering; the next record mustn't rewrite them mid-loop.
         var board = NewBoard();
         board.Record(Ann, 1);
-        var read = board.Today;
+        var read = board.ThisWeek;
 
         board.Record(Bo, 5);
 
@@ -103,7 +103,7 @@ public class TwentyFourBoardTests : IDisposable
         board.Record(Bo, score);
 
         Assert.Empty(board.Blitz.AllTime);
-        Assert.Empty(board.Blitz.Today);
+        Assert.Empty(board.Blitz.ThisWeek);
         Assert.Empty(board.AllTime);
     }
 
@@ -119,13 +119,13 @@ public class TwentyFourBoardTests : IDisposable
         board.Blitz.Record(Ann, 4);   // ties Bo, but got there later
         board.Blitz.Record(Bo, 2);    // a worse game doesn't lower Bo's best
 
-        Assert.Equal([(Ann, 9)], Rows(board.Today));
+        Assert.Equal([(Ann, 9)], Rows(board.ThisWeek));
         Assert.Empty(board.AllTime);
         Assert.Equal([(Bo, 4), (Ann, 4)], Rows(board.Blitz.AllTime));
-        Assert.Equal([(Bo, 4), (Ann, 4)], Rows(board.Blitz.Today));
+        Assert.Equal([(Bo, 4), (Ann, 4)], Rows(board.Blitz.ThisWeek));
 
         var reloaded = NewBoard();
-        Assert.Equal([(Ann, 9)], Rows(reloaded.Today));
+        Assert.Equal([(Ann, 9)], Rows(reloaded.ThisWeek));
         Assert.Equal([(Bo, 4), (Ann, 4)], Rows(reloaded.Blitz.AllTime));
         Assert.Contains($"\"Number\": {Bo.Number}", _env.ReadDataFile(TwentyFourBoard.BlitzFileName));
         Assert.DoesNotContain(Bo.Id.ToString(), _env.ReadDataFile(TwentyFourBoard.FileName));
@@ -151,36 +151,106 @@ public class TwentyFourBoardTests : IDisposable
         var board = new TwentyFourBoard(_env, log, () => _now);
 
         Assert.Empty(board.Blitz.AllTime);
-        Assert.Equal([(Ann, 5)], Rows(board.Today));
+        Assert.Equal([(Ann, 5)], Rows(board.ThisWeek));
         var aside = Assert.Single(Directory.GetFiles(Path.Combine(_env.ContentRootPath, "App_Data"), "twentyfour-*.unreadable-*.json"));
         Assert.StartsWith("twentyfour-blitz-board.unreadable-", Path.GetFileName(aside));
         Assert.Contains(log.Entries, e => e.Level == LogLevel.Error && e.Message.Contains(TwentyFourBoard.BlitzFileName));
     }
 
-    // ---- days ------------------------------------------------------------------------
+    // ---- weeks -----------------------------------------------------------------------
 
     [Fact]
-    public void Today_starts_empty_at_midnight_pacific_while_Blitz_all_time_keeps_its_scores()
+    public void ThisWeek_keeps_scores_across_midweek_midnights_and_resets_Monday_at_midnight_Pacific()
     {
+        // _now starts Thursday 2026-10-29 at noon Pacific (week of Monday 2026-10-26).
         var board = NewBoard();
         board.Record(Ann, 5);
         board.Blitz.Record(Ann, 8);
 
-        _now = new DateTime(2026, 10, 30, 6, 59, 0, DateTimeKind.Utc);   // 11:59pm Pacific
-        Assert.Equal([(Ann, 5)], Rows(board.Today));
-        Assert.Equal([(Ann, 8)], Rows(board.Blitz.Today));
+        // Mid-week midnight (Thursday -> Friday) keeps both weekly boards intact.
+        _now = new DateTime(2026, 10, 30, 7, 1, 0, DateTimeKind.Utc);    // Fri 12:01am PDT
+        Assert.Equal([(Ann, 5)], Rows(board.ThisWeek));
+        Assert.Equal([(Ann, 8)], Rows(board.Blitz.ThisWeek));
 
-        _now = _now.AddMinutes(2);                                        // 12:01am
-        Assert.Empty(board.Today);
-        Assert.Empty(board.AllTime);                                      // Normal 24 is Today only (OAD-33)
-        Assert.Empty(board.Blitz.Today);
+        // Sunday 11:59pm PST (Nov 1 is DST fallback to UTC-8) is still the same week.
+        _now = new DateTime(2026, 11, 2, 7, 59, 0, DateTimeKind.Utc);    // Sun Nov 1 11:59pm PST
+        Assert.Equal([(Ann, 5)], Rows(board.ThisWeek));
+        Assert.Equal([(Ann, 8)], Rows(board.Blitz.ThisWeek));
+
+        // Monday 12:00am PST clears both weekly boards; Blitz AllTime keeps its scores.
+        _now = new DateTime(2026, 11, 2, 8, 0, 0, DateTimeKind.Utc);     // Mon Nov 2 12:00am PST
+        Assert.Empty(board.ThisWeek);
+        Assert.Empty(board.AllTime);                                      // Normal 24 is weekly only
+        Assert.Empty(board.Blitz.ThisWeek);
         Assert.Equal([(Ann, 8)], Rows(board.Blitz.AllTime));
 
         board.Record(Bo, 2);
         board.Blitz.Record(Bo, 3);
-        Assert.Equal([(Bo, 2)], Rows(board.Today));
-        Assert.Equal([(Bo, 3)], Rows(board.Blitz.Today));
+        Assert.Equal([(Bo, 2)], Rows(board.ThisWeek));
+        Assert.Equal([(Bo, 3)], Rows(board.Blitz.ThisWeek));
         Assert.Equal([(Ann, 8), (Bo, 3)], Rows(board.Blitz.AllTime));
+    }
+
+    [Fact]
+    public void ThisWeek_resets_at_Monday_midnight_across_DST_spring_forward()
+    {
+        // Friday Mar 6, 2026 noon PST (UTC-8, week of Monday Mar 2).
+        _now = new DateTime(2026, 3, 6, 20, 0, 0, DateTimeKind.Utc);
+        var board = NewBoard();
+        board.Record(Ann, 6);
+        board.Blitz.Record(Ann, 9);
+
+        // Sunday Mar 8 springs forward at 2am PST -> PDT (UTC-7), so Sunday 11:59:59pm PDT is 06:59:59Z Mar 9.
+        _now = new DateTime(2026, 3, 9, 6, 59, 59, DateTimeKind.Utc);
+        Assert.Equal([(Ann, 6)], Rows(board.ThisWeek));
+        Assert.Equal([(Ann, 9)], Rows(board.Blitz.ThisWeek));
+
+        // Monday Mar 9 12:00:00am PDT is 07:00:00Z -> clears both weekly boards, keeps Blitz AllTime.
+        _now = new DateTime(2026, 3, 9, 7, 0, 0, DateTimeKind.Utc);
+        Assert.Empty(board.ThisWeek);
+        Assert.Empty(board.Blitz.ThisWeek);
+        Assert.Equal([(Ann, 9)], Rows(board.Blitz.AllTime));
+    }
+
+    [Fact]
+    public void Legacy_board_file_with_midweek_Day_migrates_into_ThisWeek_until_Monday_midnight()
+    {
+        var row = $$"""{ "Player": { "Id": "{{Ann.Id}}", "Number": 1 }, "Run": 7, "ReachedAtUtc": "2026-10-29T18:00:00Z" }""";
+        _env.WriteDataFile(TwentyFourBoard.FileName, $$"""{ "Day": "2026-10-29", "Today": [{{row}}], "AllTime": [] }""");
+
+        // Friday Oct 30 is in the same Mon-Sun week as legacy Day 2026-10-29 -> scores stay visible.
+        _now = new DateTime(2026, 10, 30, 19, 0, 0, DateTimeKind.Utc);
+        var board = NewBoard();
+        Assert.Equal([(Ann, 7)], Rows(board.ThisWeek));
+
+        // Renaming and recording a new player on Friday must keep the legacy row AND normalize Day to Monday.
+        var fox = board.Choose(Ann, "Fox")!;
+        board.Rename(fox);
+        Assert.Equal([(fox, 7)], Rows(board.ThisWeek));
+
+        board.Record(Bo, 4);
+        Assert.Equal([(fox, 7), (Bo, 4)], Rows(board.ThisWeek));
+        Assert.Contains("\"Day\": \"2026-10-26\"", _env.ReadDataFile(TwentyFourBoard.FileName));
+
+        // Monday Nov 2 at 12:00am PST clears it, and Rename on a stale prior-week file never resurrects it.
+        _now = new DateTime(2026, 11, 2, 8, 0, 0, DateTimeKind.Utc);
+        Assert.Empty(board.ThisWeek);
+        board.Rename(board.Choose(Bo, "Owl")!);
+        Assert.Empty(board.ThisWeek);
+    }
+
+    [Theory]
+    [InlineData("2026-12-21", "2026-12-21")]   // Monday
+    [InlineData("2026-12-22", "2026-12-21")]   // Tuesday
+    [InlineData("2026-12-23", "2026-12-21")]   // Wednesday
+    [InlineData("2026-12-24", "2026-12-21")]   // Thursday
+    [InlineData("2026-12-25", "2026-12-21")]   // Friday
+    [InlineData("2026-12-26", "2026-12-21")]   // Saturday
+    [InlineData("2026-12-27", "2026-12-21")]   // Sunday
+    [InlineData("2026-12-28", "2026-12-28")]   // Next Monday
+    public void AppTime_WeekStart_maps_every_day_to_its_Monday(string date, string expectedMonday)
+    {
+        Assert.Equal(DateOnly.Parse(expectedMonday), AppTime.WeekStart(DateOnly.Parse(date)));
     }
 
     // ---- the file --------------------------------------------------------------------
@@ -192,7 +262,7 @@ public class TwentyFourBoardTests : IDisposable
 
         var reloaded = NewBoard();
 
-        Assert.Equal([(Ann, 3)], Rows(reloaded.Today));
+        Assert.Equal([(Ann, 3)], Rows(reloaded.ThisWeek));
         Assert.Empty(reloaded.AllTime);
     }
 
@@ -310,7 +380,7 @@ public class TwentyFourBoardTests : IDisposable
 
         board.Record(Ann, 3);   // throws if the failure escaped
 
-        Assert.Equal([(Ann, 3)], Rows(board.Today));
+        Assert.Equal([(Ann, 3)], Rows(board.ThisWeek));
     }
 
     [Fact]
@@ -322,7 +392,7 @@ public class TwentyFourBoardTests : IDisposable
         var board = new TwentyFourBoard(_env, log, () => _now);
         board.Record(Ann, 2);
 
-        Assert.Equal([(Ann, 2)], Rows(board.Today));
+        Assert.Equal([(Ann, 2)], Rows(board.ThisWeek));
         var aside = Assert.Single(Directory.GetFiles(Path.Combine(_env.ContentRootPath, "App_Data"), "twentyfour-board.unreadable-*.json"));
         Assert.Contains("\"Today\": [ ,", File.ReadAllText(aside));   // kept as it was, for mending
         Assert.Contains(log.Entries, e => e.Level == LogLevel.Error && e.Message.Contains(Path.GetFileName(aside)));
@@ -343,9 +413,9 @@ public class TwentyFourBoardTests : IDisposable
 
         Assert.Equal("Fox 1", fox.Name);
         Assert.Empty(board.AllTime);
-        Assert.Equal([(fox, 5), (Bo, 3)], Rows(board.Today));
+        Assert.Equal([(fox, 5), (Bo, 3)], Rows(board.ThisWeek));
         Assert.Equal([(fox, 7)], Rows(board.Blitz.AllTime));
-        Assert.Equal([(fox, 7)], Rows(board.Blitz.Today));
+        Assert.Equal([(fox, 7)], Rows(board.Blitz.ThisWeek));
         Assert.Contains("\"Name\": \"Fox 1\"", _env.ReadDataFile(TwentyFourBoard.FileName));
         Assert.Contains("\"Name\": \"Fox 1\"", _env.ReadDataFile(TwentyFourBoard.BlitzFileName));
     }
@@ -359,7 +429,7 @@ public class TwentyFourBoardTests : IDisposable
 
         var reloaded = NewBoard();
 
-        Assert.Equal("Fox 1", reloaded.Today.Single().Player.Name);
+        Assert.Equal("Fox 1", reloaded.ThisWeek.Single().Player.Name);
         Assert.Equal("Fox", reloaded.Known(Ann).Animal);
     }
 
@@ -431,7 +501,7 @@ public class TwentyFourBoardTests : IDisposable
         board.Record(Ann, 6);
         board.RecordBlitz(Ann, 9);
 
-        Assert.Equal([(fox, 6)], Rows(board.Today));
+        Assert.Equal([(fox, 6)], Rows(board.ThisWeek));
         Assert.Equal([(fox, 9)], Rows(board.Blitz.AllTime));
     }
 
@@ -451,7 +521,7 @@ public class TwentyFourBoardTests : IDisposable
         board.Record(Bo, 3);
 
         Assert.Equal([(fox, 4)], Rows(board.Blitz.AllTime));
-        Assert.Equal([(Bo with { Animal = "Owl" }, 3), (fox, 2)], Rows(board.Today));
+        Assert.Equal([(Bo with { Animal = "Owl" }, 3), (fox, 2)], Rows(board.ThisWeek));
     }
 
     [Fact]
@@ -505,7 +575,7 @@ public class TwentyFourBoardTests : IDisposable
 
         var board = NewBoard();
 
-        var player = board.Today.Single().Player;
+        var player = board.ThisWeek.Single().Player;
         Assert.Equal((id, 17, (string?)null, "Penguin 17"), (player.Id, player.Number, player.Animal, player.Name));
     }
 
@@ -542,7 +612,7 @@ public class TwentyFourBoardTests : IDisposable
 
         var json = _env.ReadDataFile(TwentyFourBoard.FileName);
 
-        Assert.Single(Regex.Matches(json, "\"Animal\": \"Fox\""));   // today's row only (Normal 24 is Today only)
+        Assert.Single(Regex.Matches(json, "\"Animal\": \"Fox\""));   // weekly row only (Normal 24 is weekly only)
         Assert.Single(Regex.Matches(json, "\"Animal\""));             // and Bo's row has none
     }
 

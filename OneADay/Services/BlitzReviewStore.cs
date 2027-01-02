@@ -131,11 +131,12 @@ public sealed class BlitzReviewStore
     /// Best shadow-held score(s) for <paramref name="playerId"/> so they see their own score on
     /// the Blitz board without anyone else seeing it. Returns null when the player has none.
     /// </summary>
-    public (BoardEntry? BestToday, BoardEntry? BestAllTime) HeldEntriesFor(Guid playerId, DateOnly todayPacific)
+    public (BoardEntry? BestThisWeek, BoardEntry? BestAllTime) HeldEntriesFor(Guid playerId, DateOnly weekStartPacific)
     {
+        var weekStart = AppTime.WeekStart(weekStartPacific);
         lock (_lock)
         {
-            BoardEntry? bestToday = null;
+            BoardEntry? bestThisWeek = null;
             BoardEntry? bestAllTime = null;
 
             foreach (var g in _games)
@@ -151,13 +152,13 @@ public sealed class BlitzReviewStore
                     bestAllTime = entry;
                 }
 
-                if (DateOnly.FromDateTime(AppTime.ToPacific(g.PlayedAtUtc)) == todayPacific && IsBetter(entry, bestToday))
+                if (AppTime.PacificWeekStart(g.PlayedAtUtc) == weekStart && IsBetter(entry, bestThisWeek))
                 {
-                    bestToday = entry;
+                    bestThisWeek = entry;
                 }
             }
 
-            return (bestToday, bestAllTime);
+            return (bestThisWeek, bestAllTime);
         }
     }
 

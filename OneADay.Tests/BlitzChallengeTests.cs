@@ -280,7 +280,7 @@ public class BlitzChallengeTests : BunitContext
 
         Assert.Equal("Time's up. You scored 1. Your friend's 999 still stands.", Text(page, ".tf-result"));
         Assert.Equal([(me, 1)], _board.Blitz.AllTime.Select(e => (e.Player, e.Run)));
-        Assert.Equal([(me, 1)], _board.Blitz.Today.Select(e => (e.Player, e.Run)));
+        Assert.Equal([(me, 1)], _board.Blitz.ThisWeek.Select(e => (e.Player, e.Run)));
         var today = _metrics.Read().Days[MetricsData.Key(AppTime.Today)].TwentyFour;
         Assert.Equal((1, 1, (int?)1), (today.BlitzGames, today.BlitzPoints, today.BlitzBest));
     }
